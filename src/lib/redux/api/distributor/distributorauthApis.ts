@@ -17,7 +17,6 @@ import {
   DistributorLoginRequest,
   DistributorLoginResponse,
   VerifyOTPResponse,
-  Step2SponsorRequest,
   Step2SponsorResponse,
   Step3AadhaarRequest,
   Step3AadhaarResponse,
@@ -42,6 +41,70 @@ import {
   CorrectionRequest,
   CorrectionResponse,
 } from "@/lib/redux/api/distributor/authtype";
+
+export interface PlacementSide {
+  label: string;
+  value: string;
+  side: number;
+}
+
+export interface TrackingCentre {
+  label: string;
+  value: string;
+  ba_id: string;
+  placement_sides: PlacementSide[];
+}
+
+export interface VerifyPlacementRequest {
+  phone: string;
+  sponsor_id: string;
+  preferred_placement_ba_id: string;
+}
+
+export interface VerifiedPlacement {
+  sponsor_id: string;
+  preferred_placement_ba_id: string;
+  distributor_name: string | null;
+  tracking_centres: TrackingCentre[];
+}
+
+export interface VerifyPlacementResponse {
+  status: boolean;
+  message: string;
+  data?: VerifiedPlacement;
+}
+
+export interface Step2PlacementRequest extends VerifyPlacementRequest {
+  placement_tracking_centre: string;
+  placement_leg: string;
+}
+
+// Keep the original Step 2 response fields and support the placement API status.
+export type Step2PlacementResponse = Omit<
+  Step2SponsorResponse,
+  "status" | "success" | "message"
+> & {
+  status?: boolean | string;
+  success?: boolean;
+  message?: string;
+};
+
+// Prefer the registration session token; never hardcode a token.
+function registrationHeaders(): Record<string, string> {
+  const token =
+    typeof window !== "undefined"
+      ? (
+          localStorage.getItem("distributor_temp_token") ||
+          localStorage.getItem("temp_token") ||
+          ""
+        ).trim()
+      : "";
+  return {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+    ...(token ? { "X-Registration-Token": token } : {}),
+  };
+}
 
 // =====================================================
 // DISTRIBUTOR APP CHECK
@@ -167,16 +230,14 @@ export const distributorAuthApi = baseApi.injectEndpoints({
         if (!response?.status) return response;
         if (!isDistributorApp()) return response;
 
-        const accessToken =
-          response?.access_token || response?.token;
+        const accessToken = response?.access_token || response?.token;
         const refreshToken = response?.refresh_token || "";
 
         if (accessToken) {
           TokenManager.setTokens(accessToken, refreshToken, "distributor");
         }
 
-        const userData =
-          response?.user_data || response?.user;
+        const userData = response?.user_data || response?.user;
         if (userData) {
           TokenManager.setUserData(userData);
         }
@@ -316,13 +377,48 @@ export const distributorAuthApi = baseApi.injectEndpoints({
     // STEP 2 - SPONSOR
     // =================================================
 
-    step2Sponsor: builder.mutation<Step2SponsorResponse, Step2SponsorRequest>({
+    // Verify button: read available tracking centres and placement sides.
+    // Verification does not save registration or invalidate completed steps.
+    verifyDistributorPlacement: builder.mutation<
+      VerifyPlacementResponse,
+      VerifyPlacementRequest
+    >({
+      query: (data) => ({
+        url: "/distributor/verify-placement",
+        method: "POST",
+        headers: registrationHeaders(),
+        body: {
+          phone: data.phone,
+          sponsor_id: data.sponsor_id,
+          preferred_placement_ba_id: data.preferred_placement_ba_id,
+        },
+      }),
+    }),
+
+    // Continue button: save the verified placement and complete Step 2.
+    step2Sponsor: builder.mutation<
+      Step2PlacementResponse,
+      Step2PlacementRequest
+    >({
       query: (data) => ({
         url: "/distributor/step2-sponsor",
         method: "POST",
-        body: data,
+        headers: registrationHeaders(),
+        body: {
+          phone: data.phone,
+          sponsor_id: data.sponsor_id,
+          preferred_placement_ba_id: data.preferred_placement_ba_id,
+          placement_tracking_centre: data.placement_tracking_centre,
+          placement_leg: data.placement_leg,
+        },
       }),
-      invalidatesTags: [...stepChainTags(2), DISTRIBUTOR_TAGS.SPONSOR],
+      invalidatesTags: (result, error) =>
+        !error &&
+        (result?.status === true ||
+          result?.status === "success" ||
+          result?.success === true)
+          ? [...stepChainTags(2), DISTRIBUTOR_TAGS.SPONSOR]
+          : [],
     }),
 
     // =================================================
@@ -550,6 +646,7 @@ export const {
   useVerifyPhoneOTPMutation,
   useVerifyEmailOTPMutation,
   useStep1PersonalMutation,
+  useVerifyDistributorPlacementMutation,
   useStep2SponsorMutation,
   useStep3AadhaarMutation,
   useStep4PANMutation,
