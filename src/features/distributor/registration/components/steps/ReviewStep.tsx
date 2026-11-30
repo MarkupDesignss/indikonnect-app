@@ -16,6 +16,7 @@ import {
   Building2,
   User,
 } from "lucide-react";
+import { getDistributorDomain } from "@/lib/appConfig";
 import { StepProps } from "@/features/distributor/registration/types/index";
 import { useAppDispatch } from "@/lib/redux/hooks";
 import { showToast } from "@/lib/slices/toastSlice";
@@ -36,10 +37,7 @@ const theme = {
 };
 
 /** Final redirect target after successful submission. */
-const LOGIN_REDIRECT_URL =
-  typeof window !== "undefined"
-    ? `${window.location.origin}/indiekonnect-distributor/auth/distributor/login/`
-    : "/indiekonnect-distributor/auth/distributor/login/";
+const LOGIN_REDIRECT_URL = `${getDistributorDomain()}/auth/distributor/login/`;
 
 type LegalType = "terms" | "agreement" | "code-of-conduct";
 type AcceptanceType = LegalType | "refund-policy";

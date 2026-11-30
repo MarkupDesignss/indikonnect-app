@@ -395,6 +395,7 @@ export default function Sidebar() {
         callApi: true,
         clearReduxState: true,
         clearPersistedState: true,
+        redirectTo: "/auth/distributor/login/",
 
         onSuccess: () => {
           dispatch(
@@ -408,7 +409,6 @@ export default function Sidebar() {
           setShowLogoutModal(false);
           setIsMobileOpen(false);
 
-          router.push("/indiekonnect-web/login/");
         },
 
         onError: () => {

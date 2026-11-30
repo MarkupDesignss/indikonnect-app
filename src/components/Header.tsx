@@ -14,8 +14,7 @@ import { getFont, FONT_WEIGHT } from "@/lib/constants/font-family";
 import { ROUTES } from "@/lib/constants/routes";
 import Logo from "../../public/indiekonnect-web/images/logo.png";
 
-const CUSTOMER_APP_PATH = "/indiekonnect-web";
-const DISTRIBUTOR_APP_PATH = "/indiekonnect-distributor";
+import { getCustomerDomain, getDistributorDomain } from "@/lib/appConfig";
 
 export default function Header() {
   const mounted = useHydrated();
@@ -99,24 +98,12 @@ export default function Header() {
     },
   ];
 
-  const buildExternalUrl = (basePath: string, path: string): string => {
-    if (typeof window === "undefined") return "";
-    const cleanBasePath = basePath.replace(/\/+$/, "");
-    let cleanPath = path || "/";
-    cleanPath = cleanPath.replace(/^\/indiekonnect-web(?=\/|$)/, "");
-    cleanPath = cleanPath.replace(/^\/indiekonnect-distributor(?=\/|$)/, "");
-    if (!cleanPath.startsWith("/")) cleanPath = `/${cleanPath}`;
-    return `${window.location.origin}${cleanBasePath}${cleanPath}`;
-  };
-
   const goToCustomerLogin = () => {
-    const targetUrl = buildExternalUrl(CUSTOMER_APP_PATH, ROUTES.auth.customer.login);
-    if (targetUrl) window.location.assign(targetUrl);
+    window.location.assign(`${getCustomerDomain()}${ROUTES.auth.customer.login}`);
   };
 
   const goToDistributorLogin = () => {
-    const targetUrl = buildExternalUrl(DISTRIBUTOR_APP_PATH, ROUTES.auth.distributor.login);
-    if (targetUrl) window.location.assign(targetUrl);
+    window.location.assign(`${getDistributorDomain()}${ROUTES.auth.distributor.login}`);
   };
 
   const handleJoinOption = (type: "customer" | "distributor") => {

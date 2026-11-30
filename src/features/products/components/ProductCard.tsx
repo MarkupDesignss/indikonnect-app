@@ -32,7 +32,6 @@ import {
 } from "@/lib/redux/api/productApi";
 
 import Fallback from "../../../../public/indiekonnect-web/images/test.jpg";
-import { getAppType } from "@/lib/appConfig";
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
 
 
@@ -442,11 +441,7 @@ function ProductCardInner({
 
   /* -------------------------------- APP TYPE ----------------------------- */
 
-  const currentAppType = useMemo(() => {
-    if (typeof window !== "undefined") return getAppType();
-
-    return appType;
-  }, [appType]);
+  const currentAppType = appType;
 
   const isDistributor = currentAppType === "distributor";
   const placeholder = Fallback;

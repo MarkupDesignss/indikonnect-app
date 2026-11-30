@@ -2,74 +2,37 @@ import type { NextConfig } from "next";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
 const nextConfig = (phase: string): NextConfig => {
-  const appBasePath = process.env.NEXT_PUBLIC_APP_BASE_PATH || "";
+  const panel = process.env.NEXT_PUBLIC_APP_PANEL || "customer";
+
+  if (panel !== "customer" && panel !== "distributor") {
+    throw new Error(`Invalid NEXT_PUBLIC_APP_PANEL: ${panel}`);
+  }
 
   const isDevelopment = phase === PHASE_DEVELOPMENT_SERVER;
 
-  // Production static export folders
-  const productionDistDirectory =
-    appBasePath === "/indiekonnect-distributor"
-      ? "out-distributor"
-      : appBasePath === "/indiekonnect-web"
-        ? "out-customer"
-        : "out";
-
   return {
-    // ==========================================
-    // STATIC EXPORT FOR CPANEL HOSTING
-    // ==========================================
+    // Both production sites are hosted at the root of their own domain.
     output: "export",
-
-    // ==========================================
-    // APP BASE PATH
-    // ==========================================
-    basePath: appBasePath,
-
-    // ==========================================
-    // IMAGE CONFIG
-    // ==========================================
-    images: {
-      unoptimized: true,
-    },
-
-    // Generate route/index.html structure
-    // suitable for static cPanel hosting.
+    basePath: "",
     trailingSlash: true,
 
-    // ==========================================
-    // BUILD DIRECTORY
-    // ==========================================
-    //
-    // Development:
-    //   .next
-    //
-    // Production:
-    //   Customer     -> out-customer
-    //   Distributor  -> out-distributor
-    //
-    distDir: isDevelopment ? ".next" : productionDistDirectory,
+    // Static hosting has no Next.js image optimization server.
+    images: { unoptimized: true },
 
-    // ==========================================
-    // IGNORE TYPESCRIPT ERRORS DURING BUILD
-    // ==========================================
+    // Keep each panel's output separate.
+    distDir: isDevelopment ? `.next-${panel}` : `out-${panel}`,
+
+    // Strict by default; explicit emergency workflow override only.
     typescript: {
-      ignoreBuildErrors: true,
+      ignoreBuildErrors: process.env.ALLOW_QUALITY_BYPASS === "true",
     },
 
-    // ==========================================
-    // LOCAL DEVELOPMENT
-    // ==========================================
     allowedDevOrigins: [
       "customer.indiekonnect.test",
       "distributor.indiekonnect.test",
     ],
 
-    // ==========================================
-    // TURBOPACK
-    // ==========================================
-    turbopack: {
-      root: __dirname,
-    },
+    turbopack: { root: __dirname },
   };
 };
 

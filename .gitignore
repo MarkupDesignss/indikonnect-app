@@ -12,6 +12,11 @@
 
 # testing
 /coverage
+.env
+.env.*
+!.env.example
+.next-customer/
+.next-distributor/
 
 # next.js
 /.next/

@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { getCustomerDomain } from "@/lib/appConfig";
 import Image from "next/image";
 import { Gift, CreditCard, Zap } from "lucide-react";
 import Banner from "../../../../public/indiekonnect-web/images/made_in_india_homepage_m.webp";
 import { useGetContentsQuery } from "@/lib/redux/api/Home/contentApi";
 export default function SignupBenefitsBanner() {
-  const router = useRouter();
 
   const [hasToken, setHasToken] = useState<boolean | null>(null);
 
@@ -46,7 +45,7 @@ export default function SignupBenefitsBanner() {
   }, []);
 
   const handleSignUp = () => {
-    router.push("/auth/customer/login");
+    window.location.assign(`${getCustomerDomain()}/auth/customer/login/`);
   };
 
   // =========================================================

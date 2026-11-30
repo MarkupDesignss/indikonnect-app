@@ -2,7 +2,6 @@
 
 import React, { useEffect, useState } from "react";
 
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 
 import { Input } from "@/components/common/Input";
@@ -13,7 +12,7 @@ import ConstellationBackground from "@/components/common/ConstellationBackground
 
 import { useDistributorLoginMutation } from "@/lib/redux/api/distributor/distributorauthApis";
 
-import { getAppType, getAppHomeUrl, getCustomerDomain } from "@/lib/appConfig";
+import { getAppHomeUrl, getCustomerDomain, getDistributorDomain, getAppType } from "@/lib/appConfig";
 
 import {
   User,
@@ -68,7 +67,6 @@ const STAR_POINTS: StarPoint[] = [
 ];
 
 export const DistributorLogin: React.FC = () => {
-  const router = useRouter();
 
   const [distributorLogin, { isLoading }] = useDistributorLoginMutation();
 
@@ -171,6 +169,10 @@ export const DistributorLogin: React.FC = () => {
     e.preventDefault();
 
     setFormError(null);
+    if (getAppType() !== "distributor") {
+      window.location.replace(`${getDistributorDomain()}/auth/distributor/login/`);
+      return;
+    }
 
     if (!validateForm()) {
       return;
@@ -181,7 +183,7 @@ export const DistributorLogin: React.FC = () => {
       // Clear only the current distributor token.
       //
       // DO NOT clear customer authentication because
-      // both apps now share the same origin.
+      // the two apps use separate origins.
       // -------------------------------------------------
 
       localStorage.removeItem("distributor_token");
@@ -256,43 +258,6 @@ export const DistributorLogin: React.FC = () => {
         localStorage.removeItem("distributor_login");
       }
 
-      // -------------------------------------------------
-      // VERIFY CURRENT APP
-      // -------------------------------------------------
-
-      const currentAppType = getAppType();
-
-      if (currentAppType !== "distributor") {
-        /**
-         * This normally should never happen because the
-         * distributor login page belongs to the
-         * distributor build.
-         *
-         * Safety fallback:
-         * redirect to distributor application home.
-         */
-        const distributorHome =
-          window.location.origin + "/indiekonnect-distributor/";
-
-        window.location.replace(distributorHome);
-
-        return;
-      }
-
-      // -------------------------------------------------
-      // DISTRIBUTOR HOME
-      //
-      // With basePath:
-      //
-      // router.replace("/")
-      //
-      // resolves to:
-      // /indiekonnect-distributor/
-      //
-      // We use getAppHomeUrl() + location.replace()
-      // so there is no ambiguity in static export.
-      // -------------------------------------------------
-
       window.location.replace(getAppHomeUrl());
     } catch (err: any) {
       setFormError(
@@ -309,27 +274,7 @@ export const DistributorLogin: React.FC = () => {
   // =====================================================
 
   const handleCustomerLogin = () => {
-    const customerPath = "/auth/customer/login";
-
-    /**
-     * OPTION B:
-     *
-     * Customer:
-     * /indiekonnect-web
-     *
-     * Distributor:
-     * /indiekonnect-distributor
-     *
-     * We MUST NOT use router.push() here because
-     * router on distributor build would resolve the path
-     * against distributor's basePath.
-     */
-
-    const customerBaseUrl = getCustomerDomain().replace(/\/+$/, "");
-
-    const customerLoginUrl = `${customerBaseUrl}${customerPath}`;
-
-    window.location.href = customerLoginUrl;
+    window.location.assign(`${getCustomerDomain()}/auth/customer/login/`);
   };
 
   // =====================================================

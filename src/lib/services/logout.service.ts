@@ -18,48 +18,7 @@ export interface LogoutOptions {
   onError?: (error: unknown) => void;
 }
 
-/**
- * ---------------------------------------------------------
- * BASE PATH
- * ---------------------------------------------------------
- *
- * Supports deployments such as:
- *
- * https://customer.domain.com/
- * https://customer.domain.com/indiekonnect-web/
- */
-const getBasePath = (): string => {
-  if (typeof window === "undefined") {
-    return "";
-  }
-
-  const pathname = window.location.pathname;
-
-  if (pathname.startsWith("/indiekonnect-web")) {
-    return "/indiekonnect-web";
-  }
-
-  return "";
-};
-
-/**
- * ---------------------------------------------------------
- * DEFAULT REDIRECT
- * ---------------------------------------------------------
- *
- * Redirects to the HOME of the CURRENT domain.
- *
- * Customer:
- * customer.domain.com/
- *
- * Distributor:
- * distributor.domain.com/
- */
-const getRedirectUrl = (): string => {
-  const basePath = getBasePath();
-
-  return basePath ? `${basePath}/` : "/";
-};
+const getRedirectUrl = (): string => "/";
 
 /**
  * ---------------------------------------------------------
@@ -67,10 +26,6 @@ const getRedirectUrl = (): string => {
  * ---------------------------------------------------------
  */
 const getCurrentAppType = (): AppType => {
-  if (typeof window === "undefined") {
-    return "customer";
-  }
-
   return getAppType();
 };
 
@@ -242,9 +197,6 @@ const clearAppCookies = () => {
         0,
       ).toUTCString()};path=/`;
 
-      document.cookie = `${cookieName}=;expires=${new Date(
-        0,
-      ).toUTCString()};path=/indiekonnect-web`;
     });
   } catch {
     // Ignore cookie cleanup failures.

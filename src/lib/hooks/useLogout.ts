@@ -18,20 +18,7 @@ export const useLogout = () => {
   const router = useRouter();
   const store = useStore() as AppStore;
 
-  /**
-   * Normal logout
-   *
-   * IMPORTANT:
-   * Next.js router automatically applies the current app basePath.
-   *
-   * Customer:
-   * router.push("/")
-   * -> /indiekonnect-web/
-   *
-   * Distributor:
-   * router.push("/")
-   * -> /indiekonnect-distributor/
-   */
+  // Logout on the current domain.
   const logout = useCallback(
     async (options?: LogoutOptions) => {
       const redirectTo = options?.redirectTo || "/";
@@ -47,7 +34,7 @@ export const useLogout = () => {
   /**
    * Force logout
    *
-   * Also uses "/" because Next.js adds the current basePath.
+   * Uses the root of the current domain.
    */
   const forceLogoutNow = useCallback(
     (redirectTo = "/") => {

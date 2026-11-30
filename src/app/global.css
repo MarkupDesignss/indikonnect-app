@@ -1,7 +1,7 @@
 /* src/app/globals.css */
 @import url("https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
-@import "./tokens.css";
+
 
 
 @theme {
@@ -20,7 +20,7 @@
 }
 
 :root {
-  --base-path: "/indiekonnect-web";
+  --base-path: "";
   --font-poppins: "Poppins", sans-serif;
 }
 
@@ -90,7 +90,7 @@ body {
    ================================ */
 
 :root {
-  --base-path: "/indiekonnect-web";
+  --base-path: "";
 }
 
 @layer base {

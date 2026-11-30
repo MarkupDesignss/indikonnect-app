@@ -2,38 +2,16 @@
 
 
 
-/* =========================================================
-   DISTRIBUTOR / WEB BASE PATH
-========================================================= */
+import { PUBLIC_ASSET_PREFIX } from "@/lib/paths";
 
-/**
- * Distributor route:  /indiekonnect-distributor/home/
- * Web route:         /indiekonnect-web/home/
- *
- * We detect distributor by the current pathname.
- * All fallback images and asset paths are resolved from this base.
- */
-export const getBasePath = (): string => {
-  if (typeof window === "undefined") {
-    return "/indiekonnect-web";
-  }
-
-  const path = window.location.pathname || "";
-
-  if (path.startsWith("/indiekonnect-distributor")) {
-    return "/indiekonnect-distributor";
-  }
-
-  return "/indiekonnect-web";
-};
-
+export const getBasePath = (): string => "";
 
 export const getPlaceholderImage = (): string =>
-  `${getBasePath()}/images/placeholder.png`;
+  `${PUBLIC_ASSET_PREFIX}/images/placeholder.png`;
 
 
 export const getPromoPlaceholderImage = (): string =>
-  `${getBasePath()}/images/prod.png`;
+  `${PUBLIC_ASSET_PREFIX}/images/prod.png`;
 
 
 /* =========================================================

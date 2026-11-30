@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { getAppType, DISTRIBUTOR_BASE_PATH, type AppType } from "@/lib/appConfig";
+import { getAppType, type AppType } from "@/lib/appConfig";
 
 const authKeys = new Set([
   "auth_token", "refresh_token", "distributor_token", "distributor_refresh_token",
@@ -22,7 +22,7 @@ function subscribe(notify: () => void) {
 }
 
 function getServerSnapshot(): string {
-  const appType = process.env.NEXT_PUBLIC_APP_BASE_PATH === DISTRIBUTOR_BASE_PATH ? "distributor" : "customer";
+  const appType = getAppType();
   return `${appType}:pending`;
 }
 

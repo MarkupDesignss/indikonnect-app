@@ -7,8 +7,9 @@ interface PageProps {
 }
 
 export async function generateStaticParams() {
+  const api = (process.env.NEXT_PUBLIC_API_URL || "https://www.markupdesigns.net/indikonnect/api/").replace(/\/+$/, "");
   const res = await fetch(
-    "https://www.markupdesigns.net/indikonnect/api/products?per_page=1000&page=1",
+    `${api}/products?per_page=1000&page=1`,
     {
       cache: "no-store",
     }

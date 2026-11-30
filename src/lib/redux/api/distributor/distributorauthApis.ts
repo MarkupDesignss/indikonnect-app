@@ -111,7 +111,6 @@ function registrationHeaders(): Record<string, string> {
 // =====================================================
 
 const isDistributorApp = (): boolean => {
-  if (typeof window === "undefined") return true;
   return getAppType() === "distributor";
 };
 

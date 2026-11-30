@@ -43,7 +43,11 @@
     "out-customer/types/**/*.ts",
     "out-customer/dev/types/**/*.ts",
     "out-distributor/types/**/*.ts",
-    "out-distributor/dev/types/**/*.ts"
+    "out-distributor/dev/types/**/*.ts",
+    ".next-customer/types/**/*.ts",
+    ".next-customer/dev/types/**/*.ts",
+    ".next-distributor/types/**/*.ts",
+    ".next-distributor/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

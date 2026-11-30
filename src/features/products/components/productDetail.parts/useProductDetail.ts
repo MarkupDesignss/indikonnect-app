@@ -8,7 +8,6 @@ import { useAppDispatch } from "@/lib/redux/hooks";
 import { showToast } from "@/lib/slices/toastSlice";
 import { useAddRatingReviewMutation, useGetMyOrdersQuery } from "@/lib/redux/api/order/orderApi";
 import { useGetUserProfileQuery } from "@/lib/redux/api/authApi";
-import { getAppType } from "@/lib/appConfig";
 import { useTokenCheck } from "@/hooks/useTokenCheck";
 import { ProductDetailProps, fireRipple, flyImageToCart, getUserAccountType, getUserId, parseJsonObject, popHeart } from "@/features/products/components/productDetail.parts/support";
 import { useProductModel } from "./useProductModel";
@@ -31,7 +30,7 @@ const dispatch = useAppDispatch();
 
 const { hasToken, appType } = useTokenCheck();
 
-const currentAppType = typeof window !== "undefined" ? getAppType() : appType;
+const currentAppType = appType;
 
 const isDistributorApp = currentAppType === "distributor";
 

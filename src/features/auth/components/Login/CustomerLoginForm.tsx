@@ -78,8 +78,7 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
   // CURRENT APP
   // =========================================================
 
-  const currentAppType =
-    typeof window !== "undefined" ? getAppType() : "customer";
+  const currentAppType = getAppType();
 
   // =========================================================
   // NORMALIZE PHONE
@@ -192,44 +191,11 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
   // =========================================================
 
   const handleDistributorLogin = () => {
-    const distributorPath = "/auth/distributor/login";
-
-    /**
-     * If this component somehow renders while the
-     * distributor build is active, use Next router.
-     *
-     * basePath will automatically resolve:
-     *
-     * /auth/distributor/login
-     *        ↓
-     * /indiekonnect-distributor/auth/distributor/login
-     */
     if (currentAppType === "distributor") {
-      router.push(distributorPath);
+      router.push("/auth/distributor/login/");
       return;
     }
-
-    /**
-     * OPTION B:
-     *
-     * Customer and distributor share the same domain,
-     * but use different subdirectories.
-     *
-     * getDistributorDomain() returns:
-     *
-     * https://www.markupdesigns.net/indiekonnect-distributor
-     *
-     * So final URL becomes:
-     *
-     * https://www.markupdesigns.net/
-     * indiekonnect-distributor/
-     * auth/distributor/login
-     */
-    const distributorBaseUrl = getDistributorDomain().replace(/\/+$/, "");
-
-    const targetUrl = `${distributorBaseUrl}${distributorPath}`;
-
-    window.location.href = targetUrl;
+    window.location.assign(`${getDistributorDomain()}/auth/distributor/login/`);
   };
 
   // =========================================================

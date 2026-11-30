@@ -20,6 +20,7 @@ import {
 } from "@/lib/redux/api/authApi";
 
 import { showToast } from "@/lib/slices/toastSlice";
+import { getCustomerDomain, getDistributorDomain } from "@/lib/appConfig";
 import { useTokenCheck } from "@/hooks/useTokenCheck";
 
 import { useDistributorLoginMutation } from "@/lib/redux/api/distributor/distributorauthApis";
@@ -126,7 +127,7 @@ export default function GetStartedDrawer() {
     handleCloseDrawer();
 
     setTimeout(() => {
-      router.push("/auth/customer/login");
+      window.location.assign(`${getCustomerDomain()}/auth/customer/login/`);
     }, 50);
   };
 
@@ -134,7 +135,7 @@ export default function GetStartedDrawer() {
     handleCloseDrawer();
 
     setTimeout(() => {
-      router.push("/auth/distributor/login");
+      window.location.assign(`${getDistributorDomain()}/auth/distributor/login/`);
     }, 50);
   };
 
@@ -142,6 +143,10 @@ export default function GetStartedDrawer() {
     setDistributorLoginError("");
     setDistributorPasswordError("");
 
+    if (!isDistributor) {
+      window.location.assign(`${getDistributorDomain()}/auth/distributor/login/`);
+      return;
+    }
     if (isDistributorLoggingIn) {
       return;
     }
@@ -168,11 +173,6 @@ export default function GetStartedDrawer() {
         login: loginValue,
         password: passwordValue,
       }).unwrap();
-
-      console.log(
-        "DISTRIBUTOR LOGIN RESPONSE:",
-        result,
-      );
 
       const token =
         result?.token ||

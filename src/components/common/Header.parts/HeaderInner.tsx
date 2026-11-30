@@ -7,7 +7,6 @@ import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useDispatch } from "react-redux";
 import { useTokenCheck } from "@/hooks/useTokenCheck";
-import { getAppType } from "@/lib/appConfig";
 import { Heart, ShoppingBag, Menu, X, UserCircle, Search, Grid3x3, ArrowRight, Package, LogOut as LogOutIcon, Loader2, Tag, MapPin, ChevronRight, Mic, BadgeCheck, Headphones, ChevronDown } from "lucide-react";
 import Logo from "../../../../public/indiekonnect-web/images/logo.png";
 import PlaceholderImage from "../../../../public/indiekonnect-web/images/placeholder.jpg";
@@ -43,13 +42,7 @@ export function HeaderInner({
   const { logout } = useLogout();
   const { hasToken, appType } = useTokenCheck();
 
-  const currentAppType = (() => {
-    if (typeof window === "undefined") return appType;
-    const websitePath = window.location.pathname.toLowerCase();
-    if (websitePath.startsWith("/indiekonnect-distributor")) return "distributor";
-    if (websitePath.startsWith("/indiekonnect-web")) return "customer";
-    return getAppType();
-  })();
+  const currentAppType = appType;
 
   const isDistributor = currentAppType === "distributor";
 

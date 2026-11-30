@@ -17,39 +17,16 @@ import { getAppType, type AppType } from "@/lib/appConfig";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ||
-  "https://www.markupdesigns.net/indiekonnect/api/";
-
-// =========================================================
-// BASE PATH
-// =========================================================
-
-const getBasePath = (): string => {
-  if (typeof window === "undefined") {
-    return process.env.NEXT_PUBLIC_APP_BASE_PATH || "";
-  }
-
-  const currentAppType = getAppType();
-
-  if (currentAppType === "distributor") {
-    return "/indiekonnect-distributor";
-  }
-
-  return "/indiekonnect-web";
-};
+  "https://www.markupdesigns.net/indikonnect/api/";
 
 // =========================================================
 // LOGIN REDIRECT URL
 // =========================================================
 
-const getRedirectUrl = (): string => {
-  const appType = getAppType();
-
-  if (appType === "distributor") {
-    return `${getBasePath()}/auth/distributor/login/`;
-  }
-
-  return `${getBasePath()}/auth/customer/login/`;
-};
+const getRedirectUrl = (): string =>
+  getAppType() === "distributor"
+    ? "/auth/distributor/login/"
+    : "/auth/customer/login/";
 
 // =========================================================
 // STORAGE KEY CONFIG

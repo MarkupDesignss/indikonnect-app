@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "@/app/tokens.css";
 import "@/app/global.css";
 
 import { ReduxProvider } from "@/lib/providers/ReduxProvider";

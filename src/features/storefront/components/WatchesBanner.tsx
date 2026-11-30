@@ -2,6 +2,7 @@
 "use client";
 
 import Image from "next/image";
+import { PUBLIC_ASSET_PREFIX } from "@/lib/paths";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import React, { useEffect, useRef, useState } from "react";
@@ -11,20 +12,8 @@ import { useGetCategoriesQuery } from "@/lib/redux/api/categoryApi";
    BASE PATH CONFIGURATION
 ========================================================= */
 
-const getBasePath = (): string => {
-  if (typeof window === "undefined") {
-    return "/indiekonnect-web";
-  }
-
-  const path = window.location.pathname || "";
-
-  return path.startsWith("/indiekonnect-distributor")
-    ? "/indiekonnect-distributor"
-    : "/indiekonnect-web";
-};
-
 const getPlaceholderImage = (): string =>
-  `${getBasePath()}/images/placeholder.png`;
+  `${PUBLIC_ASSET_PREFIX}/images/placeholder.png`;
 
 /* =========================================================
    IMAGE URL HANDLER
@@ -60,11 +49,9 @@ const resolveImageUrl = (image?: string | null): string => {
   }
 
   // Local application image
-  if (
-    value.startsWith("/indiekonnect-web/") ||
-    value.startsWith("/indiekonnect-distributor/")
-  ) {
-    return value;
+  if (value.startsWith(`${PUBLIC_ASSET_PREFIX}/`)) return value;
+  if (value.startsWith("/indiekonnect-distributor/images/")) {
+    return value.replace("/indiekonnect-distributor/", `${PUBLIC_ASSET_PREFIX}/`);
   }
 
   // API image path
@@ -225,7 +212,7 @@ function BannerCard({
     }
 
     router.push(
-      `${getBasePath()}/products?${params.toString()}`,
+      `/products?${params.toString()}`,
     );
   };
 

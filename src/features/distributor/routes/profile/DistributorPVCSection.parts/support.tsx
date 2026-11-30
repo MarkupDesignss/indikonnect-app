@@ -341,187 +341,28 @@ export function getProfilePhotoUrl(user: User): string | null {
 }
 
 
-// External storage images must be fetched through a same-origin server route.
-
-// Canvas export cannot embed cross-origin images without appropriate CORS headers.
-
+// Static cPanel hosting has no Next.js runtime photo proxy.
 export function exportablePhotoUrl(rawUrl: string): string {
   const value = rawUrl.trim();
-
-  if (/^data:image\/(png|jpeg|webp);base64,/i.test(value)) return value;
-
-  if (value.startsWith("blob:")) return value;
-
+  if (/^data:image\/(png|jpeg|webp);base64,/i.test(value) || value.startsWith("blob:")) return value;
   const url = new URL(value, window.location.origin);
-
-  if (!/^(https?):$/.test(url.protocol)) {
-    throw new Error("Unsupported profile photo URL");
-  }
-
-  if (url.origin === window.location.origin) return url.href;
-
-  return `/api/distributor-card/profile-photo?url=${encodeURIComponent(url.href)}`;
+  if (!/^https?:$/.test(url.protocol)) throw new Error("Unsupported profile photo URL");
+  return url.href;
 }
 
-
-// Try a direct CORS-safe image first, then the same-origin image route.
-
-// This keeps the original on-screen photo independent from PDF embedding.
-
 export async function loadPhotoForCanvas(rawUrl: string): Promise<HTMLImageElement> {
-  const value = rawUrl.trim();
-
-  const direct = new URL(value, window.location.origin).href;
-
-  const directErrors: string[] = [];
-
-  // First try the original photo in a CORS-safe canvas (works for same-origin images).
-
+  const direct = exportablePhotoUrl(rawUrl);
   try {
     const image = await img(direct, true);
-
-    const test = document.createElement("canvas");
-
-    test.width = test.height = 1;
-
-    const ctx = test.getContext("2d");
-
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas unavailable");
-
     ctx.drawImage(image, 0, 0, 1, 1);
-
-    test.toDataURL("image/png");
-
+    canvas.toDataURL("image/png");
     return image;
   } catch (err) {
-    directErrors.push(err instanceof Error ? err.message : String(err));
-  }
-
-  // A cross-origin image visible in <img> is not automatically exportable.
-
-  // Fetch it through our trusted server route, which exposes the actual HTTP error.
-
-  const proxy = exportablePhotoUrl(value);
-
-  if (
-    proxy === direct ||
-    proxy.startsWith("data:") ||
-    proxy.startsWith("blob:")
-  ) {
-    throw new Error(
-      `Direct image is not canvas-exportable: ${directErrors.join(", ")}`,
-    );
-  }
-
-  // Next.js basePath deployments can expose the same route under a prefix.
-
-  // Try the configured/base-path URL first, then the site-root API route.
-
-  const pathPrefix = window.location.pathname.startsWith("/indiekonnect-web/")
-    ? "/indiekonnect-web"
-    : "";
-
-  const routePath = `/api/distributor-card/profile-photo?url=${encodeURIComponent(direct)}`;
-
-  const candidates = Array.from(
-    new Set([
-      `${pathPrefix}${routePath}`,
-
-      proxy,
-
-      `/indiekonnect-web${routePath}`,
-    ]),
-  );
-
-  let response: Response | null = null;
-
-  const attempts: string[] = [];
-
-  for (const candidate of candidates) {
-    try {
-      const result = await fetch(candidate, {
-        credentials: "same-origin",
-
-        cache: "no-store",
-      });
-
-      if (result.ok) {
-        response = result;
-
-        break;
-      }
-
-      let detail = "";
-
-      try {
-        const data: unknown = await result.json();
-
-        if (data && typeof data === "object" && "error" in data) {
-          detail = String((data as { error?: unknown }).error || "");
-        }
-      } catch {
-        /* e.g. HTML 404 */
-      }
-
-      attempts.push(
-        `${candidate}: HTTP ${result.status}${detail ? ` (${detail})` : ""}`,
-      );
-
-      // 404 means try the alternate route. Other errors also report details.
-    } catch (err) {
-      attempts.push(
-        `${candidate}: ${err instanceof Error ? err.message : "Network error"}`,
-      );
-    }
-  }
-
-  if (!response) {
-    throw new Error(
-      `Photo proxy failed. ${attempts.join("; ")}. Verify route.ts is in the running Next.js app and deployed.`,
-    );
-  }
-
-  const type = (response.headers.get("content-type") || "").toLowerCase();
-
-  if (!type.startsWith("image/"))
-    throw new Error(`Photo proxy returned ${type || "non-image content"}`);
-
-  const blob = await response.blob();
-
-  const objectUrl = URL.createObjectURL(blob);
-
-  try {
-    const image = await img(objectUrl, false);
-
-    // Image has decoded before the object URL is revoked.
-
-    const canvas = document.createElement("canvas");
-
-    canvas.width = canvas.height = 1;
-
-    const ctx = canvas.getContext("2d");
-
-    if (!ctx) throw new Error("Canvas unavailable");
-
-    ctx.drawImage(image, 0, 0, 1, 1);
-
-    canvas.toDataURL("image/png");
-
-    // Convert to data URL so the image stays valid after revoking the object URL.
-
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-
-      reader.onload = () => resolve(String(reader.result));
-
-      reader.onerror = () => reject(new Error("Image could not be decoded"));
-
-      reader.readAsDataURL(blob);
-    });
-
-    return await img(dataUrl, false);
-  } finally {
-    URL.revokeObjectURL(objectUrl);
+    throw new Error(`Profile photo cannot be exported. Enable image CORS for the distributor domain on the storage server. ${err instanceof Error ? err.message : "Image unavailable"}`);
   }
 }
 

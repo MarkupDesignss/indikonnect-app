@@ -1,37 +1,85 @@
 name: Indiekonnect cPanel Deployment
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
     inputs:
       release_ref:
-        description: "Git commit SHA or release tag to deploy (blank = current main)"
+        description: "Git commit SHA or release tag (blank = main)"
         required: false
         type: string
+      mode:
+        description: "Build only, preview FTPS changes, or deploy live"
+        type: choice
+        options:
+          - build-only
+          - dry-run
+          - deploy
+        default: build-only
+      allow_quality_bypass:
+        description: "Emergency only: allow failed lint, architecture and TypeScript checks"
+        type: boolean
+        default: false
+
 permissions:
   contents: read
+
 concurrency:
   group: indiekonnect-deployment
   cancel-in-progress: false
+
 jobs:
   deploy:
-    name: Build and Deploy Both Panels (Temporary Quality Bypass)
+    name: Build and deploy Customer and Distributor
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       CI: "true"
+      ALLOW_QUALITY_BYPASS: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_quality_bypass || false }}
+      NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+      NEXT_PUBLIC_CUSTOMER_APP_URL: https://indiekonnect.com
+      NEXT_PUBLIC_DISTRIBUTOR_APP_URL: https://distributor.indiekonnect.com
+      DEPLOY_ENABLED: ${{ vars.DEPLOY_ENABLED }}
+      REQUESTED_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'auto' }}
     steps:
-      # ==========================================
-      # CHECKOUT
-      # ==========================================
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && (inputs.release_ref || 'refs/heads/main') || github.sha }}
           persist-credentials: false
-      # ==========================================
-      # RELEASE METADATA
-      # ==========================================
+
+      - name: Select deployment mode and validate API URL
+        id: mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$NEXT_PUBLIC_API_URL" != https://* ]]; then
+            echo "::error::Set NEXT_PUBLIC_API_URL to an HTTPS API URL"
+            exit 1
+          fi
+          mode="$REQUESTED_MODE"
+          if [[ "$mode" == auto ]]; then
+            mode=build-only
+            if [[ "$DEPLOY_ENABLED" == true ]]; then mode=deploy; fi
+          fi
+          case "$mode" in
+            build-only) ;;
+            dry-run|deploy)
+              if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+                echo "::error::FTPS operations must be dispatched from main"
+                exit 1
+              fi
+              if [[ "$mode" == deploy && "$DEPLOY_ENABLED" != true ]]; then
+                echo "::error::Live deployment is disabled. Set DEPLOY_ENABLED=true after dry-run."
+                exit 1
+              fi
+              ;;
+            *) echo "::error::Invalid mode"; exit 1 ;;
+          esac
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Selected mode: $mode"
+
       - name: Set release metadata
         shell: bash
         run: |
@@ -39,147 +87,118 @@ jobs:
           SHA="$(git rev-parse HEAD)"
           SHORT_SHA="$(git rev-parse --short=7 HEAD)"
           RELEASE="v1.0.${GITHUB_RUN_NUMBER}"
-          DEPLOYED_AT="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-          echo "RELEASE=$RELEASE" >> "$GITHUB_ENV"
-          echo "SHORT_SHA=$SHORT_SHA" >> "$GITHUB_ENV"
-          echo "DEPLOYED_AT=$DEPLOYED_AT" >> "$GITHUB_ENV"
-          echo "SOURCE_SHA=$SHA" >> "$GITHUB_ENV"
-          echo "NEXT_PUBLIC_RELEASE_VERSION=$RELEASE" >> "$GITHUB_ENV"
-          echo "NEXT_PUBLIC_RELEASE_COMMIT=$SHORT_SHA" >> "$GITHUB_ENV"
-          echo "NEXT_PUBLIC_RELEASE_DATE=$DEPLOYED_AT" >> "$GITHUB_ENV"
-          echo "Release: $RELEASE ($SHA)"
-      # ==========================================
-      # NODE AND DEPENDENCIES
-      # ==========================================
+          BUILD_AT="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          {
+            echo "RELEASE=$RELEASE"
+            echo "SHORT_SHA=$SHORT_SHA"
+            echo "SOURCE_SHA=$SHA"
+            echo "BUILD_AT=$BUILD_AT"
+            echo "NEXT_PUBLIC_APP_VERSION=$RELEASE"
+            echo "NEXT_PUBLIC_COMMIT_SHA=$SHORT_SHA"
+            echo "NEXT_PUBLIC_RELEASE_VERSION=$RELEASE"
+            echo "NEXT_PUBLIC_RELEASE_COMMIT=$SHORT_SHA"
+            echo "NEXT_PUBLIC_RELEASE_DATE=$BUILD_AT"
+          } >> "$GITHUB_ENV"
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
+
       - name: Install dependencies
         run: npm ci
-      # ==========================================
-      # ENVIRONMENT VALIDATION
-      # ==========================================
-      - name: Check environment variables
-        shell: bash
-        env:
-          API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
-          CUSTOMER_URL: ${{ secrets.CUSTOMER_APP_URL }}
-          DISTRIBUTOR_URL: ${{ secrets.DISTRIBUTOR_APP_URL }}
-        run: |
-          set -euo pipefail
-          for key in API_URL CUSTOMER_URL DISTRIBUTOR_URL; do
-            if [ -z "${!key}" ]; then
-              echo "::error::$key missing"
-              exit 1
-            fi
-          done
-      # ==========================================
-      # TEMPORARY NON-BLOCKING QUALITY CHECKS
-      # ==========================================
-      - name: Architecture and Import Verification (non-blocking)
+
+      - name: Architecture and import verification
         id: architecture
-        continue-on-error: true
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_quality_bypass || false }}
         run: npm run verify
-      - name: ESLint Validation (non-blocking)
+
+      - name: ESLint validation
         id: lint
-        continue-on-error: true
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_quality_bypass || false }}
         run: npm run lint
-      - name: TypeScript Validation (non-blocking)
+
+      - name: TypeScript validation
         id: typecheck
-        continue-on-error: true
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_quality_bypass || false }}
         run: npm run typecheck
-      - name: Temporary Quality Bypass Notice
-        run: |
-          echo "::warning::Quality checks are temporarily non-blocking. Deployment can proceed despite lint or type errors."
-      # ==========================================
-      # CUSTOMER BUILD
-      # ==========================================
-      - name: Build Customer Panel
-        env:
-          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
-          NEXT_PUBLIC_APP_URL: ${{ secrets.CUSTOMER_APP_URL }}
-          NEXT_PUBLIC_APP_BASE_PATH: /indiekonnect-web
+
+      - name: Emergency quality bypass warning
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_quality_bypass }}
+        run: echo '::warning::Manual emergency quality bypass is enabled. Build and deployment checks still apply.'
+
+      - name: Build Customer
+        id: customer_build
         run: npm run build:customer
-      # ==========================================
-      # DISTRIBUTOR BUILD
-      # ==========================================
-      - name: Build Distributor Panel
-        env:
-          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
-          NEXT_PUBLIC_APP_URL: ${{ secrets.DISTRIBUTOR_APP_URL }}
-          NEXT_PUBLIC_APP_BASE_PATH: /indiekonnect-distributor
+
+      - name: Build Distributor
+        id: distributor_build
         run: npm run build:distributor
-      # ==========================================
-      # VERIFY BUILD OUTPUTS
-      # ==========================================
-      - name: Verify outputs and write release manifests
+
+      - name: Verify static outputs and write release manifests
         shell: bash
-        env:
-          RUN_ID: ${{ github.run_id }}
-          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          test -f out-customer/index.html
-          test -f out-distributor/index.html
           for panel in customer distributor; do
+            test -s "out-$panel/index.html"
+            test -d "out-$panel/_next/static"
+            test -s "out-$panel/404.html"
             PANEL="$panel" node - <<'NODE'
           const fs = require('node:fs');
           const panel = process.env.PANEL;
           const data = {
             version: process.env.RELEASE,
             commit: process.env.SOURCE_SHA,
-            deployedAt: process.env.DEPLOYED_AT,
-            runId: process.env.RUN_ID,
-            repository: process.env.REPOSITORY,
+            builtAt: process.env.BUILD_AT,
+            runId: process.env.GITHUB_RUN_ID,
+            runAttempt: process.env.GITHUB_RUN_ATTEMPT,
             panel
           };
-          fs.writeFileSync(
-            `out-${panel}/release.json`,
-            JSON.stringify(data, null, 2) + '\n'
-          );
+          fs.writeFileSync(`out-${panel}/release.json`, JSON.stringify(data, null, 2) + '\n');
           NODE
           done
           du -sh out-customer out-distributor
-      # ==========================================
-      # BACKUP BUILD ARTIFACTS
-      # ==========================================
-      - name: Archive built panels for rollback
+
+      - name: Archive both static builds
         uses: actions/upload-artifact@v4
         with:
-          name: indiekonnect-${{ env.RELEASE }}-${{ env.SHORT_SHA }}
+          name: indiekonnect-${{ env.RELEASE }}-${{ env.SHORT_SHA }}-${{ github.run_attempt }}
           path: |
             out-customer/
             out-distributor/
           retention-days: 90
           if-no-files-found: error
-      # ==========================================
-      # FTP CREDENTIAL VALIDATION
-      # ==========================================
-      - name: Validate FTP credentials
+
+      - name: Validate both FTPS configurations
+        if: ${{ steps.mode.outputs.mode != 'build-only' }}
         shell: bash
         env:
-          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_CUSTOMER_HOST: ${{ secrets.FTP_CUSTOMER_HOST }}
           FTP_CUSTOMER_USERNAME: ${{ secrets.FTP_CUSTOMER_USERNAME }}
           FTP_CUSTOMER_PASSWORD: ${{ secrets.FTP_CUSTOMER_PASSWORD }}
+          FTP_DISTRIBUTOR_HOST: ${{ secrets.FTP_DISTRIBUTOR_HOST }}
           FTP_DISTRIBUTOR_USERNAME: ${{ secrets.FTP_DISTRIBUTOR_USERNAME }}
           FTP_DISTRIBUTOR_PASSWORD: ${{ secrets.FTP_DISTRIBUTOR_PASSWORD }}
         run: |
           set -euo pipefail
-          for key in FTP_HOST FTP_CUSTOMER_USERNAME FTP_CUSTOMER_PASSWORD FTP_DISTRIBUTOR_USERNAME FTP_DISTRIBUTOR_PASSWORD; do
-            if [ -z "${!key}" ]; then
-              echo "::error::$key missing"
+          for key in FTP_CUSTOMER_HOST FTP_CUSTOMER_USERNAME FTP_CUSTOMER_PASSWORD FTP_DISTRIBUTOR_HOST FTP_DISTRIBUTOR_USERNAME FTP_DISTRIBUTOR_PASSWORD; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Missing configuration: $key"
               exit 1
             fi
           done
-      # ==========================================
-      # DEPLOY CUSTOMER
-      # ==========================================
+          if [[ "$FTP_CUSTOMER_HOST" == "$FTP_DISTRIBUTOR_HOST" && "$FTP_CUSTOMER_USERNAME" == "$FTP_DISTRIBUTOR_USERNAME" ]]; then
+            echo "::error::Both panels must not use the same FTPS account"
+            exit 1
+          fi
+
       - name: Deploy Customer to cPanel
+        id: customer_deploy
+        if: ${{ steps.mode.outputs.mode != 'build-only' }}
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
-          server: ${{ secrets.FTP_HOST }}
+          server: ${{ secrets.FTP_CUSTOMER_HOST }}
           username: ${{ secrets.FTP_CUSTOMER_USERNAME }}
           password: ${{ secrets.FTP_CUSTOMER_PASSWORD }}
           protocol: ftps
@@ -191,14 +210,20 @@ jobs:
           timeout: 60000
           log-level: standard
           dangerous-clean-slate: false
-          dry-run: false
-      # ==========================================
-      # DEPLOY DISTRIBUTOR
-      # ==========================================
+          dry-run: ${{ steps.mode.outputs.mode == 'dry-run' }}
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
+            **/.htaccess
+            **/.well-known/**
+
       - name: Deploy Distributor to cPanel
+        id: distributor_deploy
+        if: ${{ steps.mode.outputs.mode != 'build-only' }}
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
-          server: ${{ secrets.FTP_HOST }}
+          server: ${{ secrets.FTP_DISTRIBUTOR_HOST }}
           username: ${{ secrets.FTP_DISTRIBUTOR_USERNAME }}
           password: ${{ secrets.FTP_DISTRIBUTOR_PASSWORD }}
           protocol: ftps
@@ -210,40 +235,70 @@ jobs:
           timeout: 60000
           log-level: standard
           dangerous-clean-slate: false
-          dry-run: false
-      # ==========================================
-      # SUCCESS SUMMARY
-      # ==========================================
-      - name: Deployment Success Summary
-        if: ${{ success() }}
-        env:
-          RUN_ID: ${{ github.run_id }}
-          REPOSITORY: ${{ github.repository }}
+          dry-run: ${{ steps.mode.outputs.mode == 'dry-run' }}
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
+            **/.htaccess
+            **/.well-known/**
+
+      - name: Verify live releases on both domains
+        id: smoke
+        if: ${{ steps.mode.outputs.mode == 'deploy' }}
+        shell: bash
         run: |
-          echo "## Deployment completed successfully" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Release: **$RELEASE**" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Commit: \`$SOURCE_SHA\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- UTC build time: $DEPLOYED_AT" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Architecture: ${{ steps.architecture.outcome }} (non-blocking)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- ESLint: ${{ steps.lint.outcome }} (non-blocking)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- TypeScript: ${{ steps.typecheck.outcome }} (non-blocking)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Temporary quality bypass: Enabled" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Customer build: Passed" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Distributor build: Passed" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Customer FTPS deployment: Completed" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Distributor FTPS deployment: Completed" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Run: https://github.com/$REPOSITORY/actions/runs/$RUN_ID" >> "$GITHUB_STEP_SUMMARY"
-      # ==========================================
-      # FAILURE SUMMARY
-      # ==========================================
-      - name: Workflow Failure Summary
-        if: ${{ failure() }}
+          set -euo pipefail
+          verify_panel() {
+            local panel="$1" url="$2" tmp
+            tmp="$(mktemp)"
+            for attempt in 1 2 3 4 5 6; do
+              if curl -fsS --connect-timeout 10 --max-time 30 \
+                -H 'Cache-Control: no-cache' \
+                "$url/release.json?run=$GITHUB_RUN_ID&attempt=$GITHUB_RUN_ATTEMPT&check=$attempt" -o "$tmp" \
+                && PANEL="$panel" MANIFEST="$tmp" node -e '
+                  const d=JSON.parse(require("node:fs").readFileSync(process.env.MANIFEST,"utf8"));
+                  if(d.panel!==process.env.PANEL || d.commit!==process.env.SOURCE_SHA || d.runId!==process.env.GITHUB_RUN_ID || d.runAttempt!==process.env.GITHUB_RUN_ATTEMPT) process.exit(1);
+                ' \
+                && curl -fsS --connect-timeout 10 --max-time 30 "$url/" -o /dev/null; then
+                rm -f "$tmp"
+                echo "$panel live release verified"
+                return 0
+              fi
+              sleep 10
+            done
+            rm -f "$tmp"
+            echo "::error::Live release verification failed for $panel"
+            return 1
+          }
+          result=0
+          verify_panel customer https://indiekonnect.com || result=1
+          verify_panel distributor https://distributor.indiekonnect.com || result=1
+          exit "$result"
+
+      - name: Deployment summary
+        if: ${{ always() }}
+        shell: bash
         env:
-          RUN_ID: ${{ github.run_id }}
-          REPOSITORY: ${{ github.repository }}
+          FINAL_STATUS: ${{ job.status }}
+          DEPLOY_MODE: ${{ steps.mode.outputs.mode }}
         run: |
-          echo "## Workflow failed" >> "$GITHUB_STEP_SUMMARY"
-          echo "- One or more mandatory steps failed." >> "$GITHUB_STEP_SUMMARY"
-          echo "- Remaining build or deployment steps were blocked." >> "$GITHUB_STEP_SUMMARY"
-          echo "- Check the failed step in GitHub Actions." >> "$GITHUB_STEP_SUMMARY"
-          echo "- Run: https://github.com/$REPOSITORY/actions/runs/$RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo '## IndieKonnect deployment'
+            echo "- Job status: $FINAL_STATUS"
+            echo "- Mode: ${DEPLOY_MODE:-not-selected}"
+            echo "- Automatic live deployment enabled: ${DEPLOY_ENABLED:-false}"
+            echo "- Quality bypass: $ALLOW_QUALITY_BYPASS"
+            echo "- Release: ${RELEASE:-not-created}"
+            echo "- Commit: ${SOURCE_SHA:-unknown}"
+            echo '- Architecture: ${{ steps.architecture.outcome }}'
+            echo '- ESLint: ${{ steps.lint.outcome }}'
+            echo '- TypeScript: ${{ steps.typecheck.outcome }}'
+            echo '- Customer build: ${{ steps.customer_build.outcome }}'
+            echo '- Distributor build: ${{ steps.distributor_build.outcome }}'
+            echo '- Customer FTPS: ${{ steps.customer_deploy.outcome }}'
+            echo '- Distributor FTPS: ${{ steps.distributor_deploy.outcome }}'
+            echo '- Live release verification: ${{ steps.smoke.outcome }}'
+            echo "- Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo '- FTPS is not atomic; if a deployment fails, check each domain separately.'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -40,8 +40,6 @@ function CustomerRegisterContent() {
         // Also check for temp token to verify the user came from OTP flow
         const tempToken = localStorage.getItem('temp_token') || sessionStorage.getItem('temp_token') || '';
 
-        console.log('📱 Phone from page:', phone);
-        console.log('🔑 Temp token:', tempToken);
 
         // If no phone OR no temp token, redirect to login (not phone input)
         if (!phone || !tempToken) {

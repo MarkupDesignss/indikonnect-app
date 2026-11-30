@@ -1,15 +1,7 @@
 // lib/constants/routes.ts
 
-// Get base path from environment or default
-const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || '';
-
-// Helper to add base path to routes
-const withBasePath = (path: string): string => {
-    if (!BASE_PATH) return path;
-    // Remove trailing slash from base path if exists
-    const cleanBasePath = BASE_PATH.replace(/\/$/, '');
-    return `${cleanBasePath}${path}`;
-};
+// All routes are relative to the current domain root.
+const withBasePath = (path: string): string => path;
 
 export const ROUTES = {
     // Auth Routes
@@ -90,20 +82,15 @@ export const isActiveRoute = (pathname: string, route: string): boolean => {
 
 // Helper to get full URL with base path
 export const getFullUrl = (route: string, params?: Record<string, string | number>): string => {
-    const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
-    const cleanBasePath = basePath.replace(/\/$/, '');
-    const fullPath = `${cleanBasePath}${route}`;
-    return getRoute(fullPath, params);
+    return getRoute(route, params);
 };
 
 // Helper to remove base path from URL (for matching)
 export const removeBasePath = (pathname: string): string => {
-    const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
-    if (!basePath) return pathname;
-    return pathname.replace(new RegExp(`^${basePath}`), '') || '/';
+    return pathname || "/";
 };
 
 // Export base path for use in other files
 export const getBasePath = (): string => {
-    return process.env.NEXT_PUBLIC_BASE_PATH || '';
+    return "";
 };
