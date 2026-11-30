@@ -245,7 +245,7 @@ export const orderApi = baseApi.injectEndpoints({
       query: ({ orderReference, orderLineId }) => ({
         url: `/orders/${encodeURIComponent(
           orderReference,
-        )}/withdrawCancel/${orderLineId}`,
+        )}/withdrawCancel`,
         method: "POST",
         body: {},
       }),
@@ -262,9 +262,6 @@ export const orderApi = baseApi.injectEndpoints({
     >({
       query: ({
         order_reference,
-        return_method,
-        courier,
-        tracking_id,
         items,
       }) => {
         const formData = new FormData();
@@ -274,27 +271,7 @@ export const orderApi = baseApi.injectEndpoints({
           String(order_reference),
         );
 
-        formData.append("return_method", return_method);
-
-        if (return_method === "courier" && courier) {
-          formData.append("courier", courier);
-        }
-
-        if (return_method === "courier" && tracking_id) {
-          formData.append("tracking_id", tracking_id);
-        }
-
         items.forEach((item, index) => {
-          formData.append(
-            `items[${index}][order_line_id]`,
-            String(item.order_line_id),
-          );
-
-          formData.append(
-            `items[${index}][quantity]`,
-            String(item.quantity),
-          );
-
           formData.append(
             `items[${index}][reason]`,
             item.reason,

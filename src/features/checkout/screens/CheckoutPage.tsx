@@ -33,7 +33,7 @@ import AddressFormModal from "@/features/checkout/screens/AddressFormModal";
 
 import { useRetryOrderMutation } from "@/lib/redux/api/order/orderApi";
 import { useGetUserProfileQuery } from "@/lib/redux/api/authApi";
-import { AXISPG_ENDPOINTS, AxisPgPaymentTarget, CheckoutSkeleton, CheckoutSummaryData, GatewayBrandIcon, INK, PAYMENT_GATEWAY_OPTIONS, PaymentGatewayId, RazorpayOrderData, closeAxisPgPaymentTab, formatPrice, getAxisPgFields, getErrorMessage, getInitialGatewayId, getSafeHdfcUrl, isStockBypassEnabled, normalizeSummaryItems, openAxisPgPaymentTab, unwrapHdfc } from "@/features/checkout/screens/CheckoutPage.parts/support";
+import { AXISPG_ENDPOINTS, AxisPgPaymentTarget, CheckoutSkeleton, CheckoutSummaryData, GatewayBrandIcon, INK, PAYMENT_GATEWAY_OPTIONS, PaymentGatewayId, RazorpayOrderData, closeAxisPgPaymentTab, formatPrice, getErrorMessage, getInitialGatewayId, getSafeHdfcUrl, isStockBypassEnabled, normalizeSummaryItems, openAxisPgPaymentTab, unwrapHdfc } from "@/features/checkout/screens/CheckoutPage.parts/support";
 import { CartSummary } from "@/features/checkout/screens/CheckoutPage.parts/CartSummary";
 import { PlaceOrderButton } from "@/features/checkout/screens/CheckoutPage.parts/PlaceOrderButton";
 import { DeleteConfirmModal } from "@/features/checkout/screens/CheckoutPage.parts/DeleteConfirmModal";
@@ -94,16 +94,34 @@ const poppins = Poppins({
   display: "swap",
 });
 
-/** Submit signed Axis PG fields through a hidden HTML form in the new tab. */
-function submitAxisPgForm(
+/**
+ * Send the new Freecharge checkout payload to the gateway.
+ * The gateway request must contain ONLY `clientId` and `encData`.
+ */
+function submitFreechargeForm(
   checkoutPayload: unknown,
   target: AxisPgPaymentTarget,
 ): void {
   if (target.window.closed) {
-    throw new Error("The Freecharge payment tab was closed. Please click Place Order again.");
+    throw new Error(
+      "The Freecharge payment tab was closed. Please click Place Order again.",
+    );
   }
 
-  const fields = getAxisPgFields(checkoutPayload);
+  const payload = checkoutPayload as {
+    clientId?: unknown;
+    encData?: unknown;
+  } | null;
+
+  const clientId = String(payload?.clientId ?? "").trim();
+  const encData = String(payload?.encData ?? "").trim();
+
+  if (!clientId || !encData) {
+    throw new Error(
+      "Freecharge checkout details are incomplete. The API must return both clientId and encData.",
+    );
+  }
+
   const paymentDocument = target.window.document;
   const form = paymentDocument.createElement("form");
 
@@ -112,6 +130,12 @@ function submitAxisPgForm(
   form.target = "_self";
   form.style.display = "none";
   form.acceptCharset = "UTF-8";
+
+  // Do not add legacy Axis PG fields here. Freecharge expects these two fields.
+  const fields = [
+    { name: "clientId", value: clientId },
+    { name: "encData", value: encData },
+  ];
 
   fields.forEach(({ name, value }) => {
     const input = paymentDocument.createElement("input");
@@ -1211,7 +1235,7 @@ export default function CheckoutPage() {
           throw new Error("Unable to open the Freecharge payment tab.");
         }
 
-        submitAxisPgForm(axisPgCheckout, axisPaymentTarget);
+        submitFreechargeForm(axisPgCheckout, axisPaymentTarget);
         dispatch(
           showToast({
             message: "Opening secure Freecharge payment...",
@@ -1615,7 +1639,7 @@ export default function CheckoutPage() {
           throw new Error("Unable to open the Freecharge payment tab.");
         }
 
-        submitAxisPgForm(axisPgCheckout, axisPaymentTarget);
+        submitFreechargeForm(axisPgCheckout, axisPaymentTarget);
         dispatch(
           showToast({
             message: "Opening secure Freecharge payment...",

@@ -1,11 +1,111 @@
 "use client";
 
-import { X, Package } from "lucide-react";
+import {
+  X,
+  Package,
+  MapPin,
+  Receipt,
+  RotateCcw,
+  Clock,
+  CheckCircle2,
+} from "lucide-react";
 import { useMemo } from "react";
 import Image from "next/image";
 import { LuReceiptIndianRupee } from "react-icons/lu";
-import { BreakupModalProps, BreakupPanel, BreakupRow, ModalShell, OrderLineItem, ReturnRecord, formatCurrency, formatDate, formatStatusLabel, hasAmount, isPaymentFailed, moneyValue, normalizeStatus, showMoney } from "@/features/distributor/routes/order-history/OrderHistory.parts/support";
+import {
+  BreakupModalProps,
+  ModalShell,
+  OrderLineItem,
+  ReturnRecord,
+  formatCurrency,
+  formatDate,
+  formatStatusLabel,
+  hasAmount,
+  isPaymentFailed,
+  moneyValue,
+  normalizeStatus,
+} from "@/features/distributor/routes/order-history/OrderHistory.parts/support";
 
+/* ---------- small UI helpers ---------- */
+
+const SectionTitle = ({
+  icon,
+  title,
+  subtitle,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  subtitle?: string;
+}) => (
+  <div className="mb-4 flex items-center gap-3">
+    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#EEF3FA] to-[#E2EBF6] text-[#315B87] shadow-sm">
+      {icon}
+    </div>
+    <div>
+      <h4 className="text-[14px] font-bold tracking-[-0.01em] text-[#182137]">
+        {title}
+      </h4>
+      {subtitle && (
+        <p className="text-[11px] leading-4 text-[#8992A2]">{subtitle}</p>
+      )}
+    </div>
+  </div>
+);
+
+const Stat = ({
+  label,
+  value,
+  tone = "normal",
+  icon,
+}: {
+  label: string;
+  value: string;
+  tone?: "normal" | "green" | "red";
+  icon?: React.ReactNode;
+}) => (
+  <div className="group relative min-w-0 overflow-hidden rounded-2xl border border-[#E5EAF0] bg-white p-4 transition-all hover:border-[#D0DAE8] hover:shadow-md">
+    <div className="flex items-start justify-between gap-2">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#8992A2]">
+        {label}
+      </p>
+      {icon && (
+        <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#F4F7FB] text-[#7A8BA1]">
+          {icon}
+        </span>
+      )}
+    </div>
+    <p
+      className={`mt-2 break-words text-[16px] font-bold tracking-[-0.02em] sm:text-[18px] ${
+        tone === "green"
+          ? "text-[#23775A]"
+          : tone === "red"
+            ? "text-[#BE4A4A]"
+            : "text-[#182137]"
+      }`}
+    >
+      {value}
+    </p>
+  </div>
+);
+
+const InfoBlock = ({ label, value }: { label: string; value: string }) => (
+  <div className="min-w-0">
+    <p className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[#8C96A5]">
+      {label}
+    </p>
+    <p className="mt-1 break-words text-[12px] leading-5 text-[#263247]">
+      {value}
+    </p>
+  </div>
+);
+
+const Card = ({ children }: { children: React.ReactNode }) => (
+  <section className="rounded-2xl border border-[#E8ECF2] bg-white p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5">
+    {children}
+  </section>
+);
+
+/* ---------- main component ---------- */
 
 export const OrderBreakupModal = ({
   isOpen,
@@ -25,40 +125,15 @@ export const OrderBreakupModal = ({
 
   if (!isOpen || !order) return null;
 
-  const summary = orderLines[0] || order;
+  const summary: any = orderLines[0] || order;
   const taxSummary = summary.tax_breakdown?.summary;
-  const taxableSubtotal = hasAmount(taxSummary?.subtotal_after_discount)
-    ? moneyValue(taxSummary.subtotal_after_discount)
-    : hasAmount(summary.subtotal)
-      ? moneyValue(summary.subtotal)
-      : orderLines.reduce(
-        (acc, line) =>
-          acc + moneyValue(line.unit_price) * moneyValue(line.quantity),
-        0,
-      );
-  const gstTotal = hasAmount(taxSummary?.total_tax)
-    ? moneyValue(taxSummary.total_tax)
-    : hasAmount(summary.total_gst)
-      ? moneyValue(summary.total_gst)
-      : orderLines.reduce((acc, line) => acc + moneyValue(line.gst_amount), 0);
-  const shippingTotal = hasAmount(taxSummary?.shipping_charge)
-    ? moneyValue(taxSummary.shipping_charge)
-    : hasAmount(summary.shipping_charge)
-      ? moneyValue(summary.shipping_charge)
-      : orderLines.reduce(
-        (acc, line) => acc + moneyValue(line.delivery_charges),
-        0,
-      );
-  const discount = moneyValue(taxSummary?.coupon_discount);
-  const coinAmount = moneyValue(summary.coin_redeemed_amount);
+
   const grandTotal = hasAmount(taxSummary?.grand_total)
     ? moneyValue(taxSummary.grand_total)
     : hasAmount(summary.total_payable)
       ? moneyValue(summary.total_payable)
-      : taxableSubtotal + gstTotal + shippingTotal - coinAmount;
-  const taxCategories = Array.isArray(summary.tax_breakdown?.tax_by_category)
-    ? summary.tax_breakdown.tax_by_category
-    : [];
+      : 0;
+
   const uniqueReturns = Array.from(
     new Map(
       orderLines
@@ -66,28 +141,25 @@ export const OrderBreakupModal = ({
         .map((r: ReturnRecord) => [r.id, r]),
     ).values(),
   );
-  const creditNotes = Array.from(
+
+  const creditNotes: any[] = Array.from(
     new Map(
       orderLines
         .flatMap((l) => l.credit_notes || [])
         .map((c: any) => [c.id, c]),
     ).values(),
   );
+
   const paymentCompleted = normalizeStatus(summary.payment_status) === "paid";
   const paymentFailed = isPaymentFailed(summary);
-  const actualRefunds = orderLines.filter((l) => hasAmount(l.refunded_amount));
-  const totalActualRefund = actualRefunds.reduce(
-    (sum, l) => sum + moneyValue(l.refunded_amount),
-    0,
-  );
-  const rowTax = (line: OrderLineItem) => {
-    const item = Array.isArray(line.tax_breakdown?.items)
+
+  const rowTax = (line: OrderLineItem): any =>
+    Array.isArray(line.tax_breakdown?.items)
       ? line.tax_breakdown.items.find(
-        (v: any) => Number(v.product_id) === Number(line.product_id),
-      )
+          (v: any) => Number(v.product_id) === Number(line.product_id),
+        )
       : null;
-    return item;
-  };
+
   const timelineLabels: Array<[string, string]> = [
     ["order_placed", "Order placed"],
     ["order_confirmed", "Order confirmed"],
@@ -105,18 +177,25 @@ export const OrderBreakupModal = ({
     ["buyback_refunded_at", "Buyback refunded"],
   ];
 
+  const timeline = timelineLabels
+    .map(([key, label]) => ({ label, value: summary[key] }))
+    .filter((t) => !!t.value);
+
+  const totalItems = orderLines.reduce((n, l) => n + moneyValue(l.quantity), 0);
+
   return (
-    <ModalShell onClose={onClose} maxWidth="max-w-4xl">
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E8EBF0] bg-white px-4 py-4 sm:px-6">
+    <ModalShell onClose={onClose} maxWidth="max-w-5xl">
+      {/* ---------- Header ---------- */}
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E8EBF0] bg-gradient-to-r from-white to-[#F8FAFD] px-5 py-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DDE7F4] bg-[#F1F6FC] text-[#315B87]">
-            <LuReceiptIndianRupee size={19} />
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#DDE7F4] bg-gradient-to-br from-[#F1F6FC] to-[#E4EEFA] text-[#315B87] shadow-sm">
+            <LuReceiptIndianRupee size={20} />
           </div>
           <div className="min-w-0">
-            <h3 className="text-[16px] font-bold tracking-[-0.02em] text-[#161E2E] sm:text-[18px]">
-              Order details & price breakdown
+            <h3 className="text-[17px] font-bold tracking-[-0.02em] text-[#161E2E] sm:text-[19px]">
+              Order details
             </h3>
-            <p className="mt-0.5 break-all text-[10.5px] text-[#858FA0]">
+            <p className="mt-0.5 break-all text-[11px] text-[#858FA0]">
               {order.order_reference} · {orderLines.length} product
               {orderLines.length === 1 ? "" : "s"} ·{" "}
               {formatDate(order.order_date)}
@@ -127,321 +206,241 @@ export const OrderBreakupModal = ({
           type="button"
           onClick={onClose}
           aria-label="Close order details"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E4E8EF] bg-white text-[#677286] transition hover:bg-[#F5F7FA]"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E4E8EF] bg-white text-[#677286] transition hover:bg-[#F5F7FA] hover:text-[#182137]"
         >
           <X size={17} />
         </button>
       </div>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-[#F7F9FC] p-3.5 sm:p-5">
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
-          {[
-            { label: "Order total", value: formatCurrency(grandTotal) },
-            {
-              label: "Amount paid",
-              value: formatCurrency(summary.amount_paid),
-              tone: paymentCompleted ? "green" : "normal",
-            },
-            {
-              label: "Items",
-              value: String(
-                orderLines.reduce((n, l) => n + moneyValue(l.quantity), 0),
-              ),
-            },
-            {
-              label: "Payment status",
-              value: formatStatusLabel(summary.payment_status),
-              tone: paymentCompleted
-                ? "green"
-                : paymentFailed
-                  ? "red"
-                  : "normal",
-            },
-          ].map((item) => (
-            <div
-              key={item.label}
-              className="min-w-0 rounded-xl border border-[#E5EAF0] bg-white p-3.5"
-            >
-              <p className="text-[10px] font-medium text-[#8992A2]">
-                {item.label}
-              </p>
-              <p
-                className={`mt-2 break-words text-[15px] font-bold tracking-[-0.02em] sm:text-[17px] ${item.tone === "green" ? "text-[#23775A]" : item.tone === "red" ? "text-[#BE4A4A]" : "text-[#182137]"}`}
-              >
-                {item.value}
-              </p>
-            </div>
-          ))}
+
+      {/* ---------- Body ---------- */}
+      <div className="min-h-0 flex-1 overflow-y-auto bg-[#F7F9FC] p-4 sm:p-6">
+        {/* KPI strip */}
+        <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Stat
+            label="Order total"
+            value={formatCurrency(grandTotal)}
+            icon={<Receipt size={13} />}
+          />
+          <Stat
+            label="Amount paid"
+            value={formatCurrency(summary.amount_paid)}
+            tone={paymentCompleted ? "green" : "normal"}
+            icon={<CheckCircle2 size={13} />}
+          />
+          <Stat
+            label="Items"
+            value={String(totalItems)}
+            icon={<Package size={13} />}
+          />
+          <Stat
+            label="Payment status"
+            value={formatStatusLabel(summary.payment_status)}
+            tone={paymentCompleted ? "green" : paymentFailed ? "red" : "normal"}
+            icon={<Clock size={13} />}
+          />
         </div>
 
-        <BreakupPanel
-          title="Product-wise price breakdown"
-          description="Unit price, taxable value, GST and delivery charges for every product"
-        >
-          <div className="divide-y divide-[#EEF1F4]">
-            {orderLines.map((line) => {
-              const tax = rowTax(line);
-              const taxable =
-                moneyValue(line.unit_price) * moneyValue(line.quantity);
-              const gst = moneyValue(line.gst_amount);
-              const delivery = moneyValue(
-                line.delivery_charges ?? tax?.shipping_charge,
-              );
-              const itemTotal = hasAmount(line.final_amount)
-                ? moneyValue(line.final_amount)
-                : moneyValue(line.line_total) + delivery;
-              return (
-                <div key={line.line_id} className="py-4">
-                  <div className="mb-3 flex items-start gap-3">
-                    <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-[#E9ECF2] bg-[#FAFBFC]">
-                      {line.primary_image ? (
-                        <Image
-                          src={line.primary_image}
-                          alt={line.product_name}
-                          fill
-                          sizes="56px"
-                          className="object-contain p-1"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center">
-                          <Package size={18} className="text-[#A7B0BD]" />
-                        </div>
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h5 className="text-[12.5px] font-semibold leading-5 text-[#202B3E]">
-                        {line.product_name}
-                      </h5>
-                      <p className="mt-0.5 break-all text-[10px] text-[#939CAC]">
-                        {line.product_code} ·{" "}
-                        {line.item_reference_id ?? `Line #${line.line_id}`}
-                      </p>
-                      <span className="mt-1.5 inline-flex rounded-md bg-[#F0F4FA] px-2 py-0.5 text-[10px] font-semibold text-[#45627E]">
-                        {formatStatusLabel(line.delivery_status)}
+        <div className="space-y-4">
+          {/* Products */}
+          <Card>
+            <SectionTitle
+              icon={<Package size={17} />}
+              title="Products & price breakdown"
+              subtitle="Unit price, taxable value, GST and delivery for every product"
+            />
+            <div className="divide-y divide-[#EEF1F4]">
+              {orderLines.map((line) => {
+                const tax = rowTax(line);
+                const taxable =
+                  moneyValue(line.unit_price) * moneyValue(line.quantity);
+                const gst = moneyValue(line.gst_amount);
+                const delivery = moneyValue(
+                  line.delivery_charges ?? tax?.shipping_charge,
+                );
+                const itemTotal = hasAmount(line.final_amount)
+                  ? moneyValue(line.final_amount)
+                  : moneyValue(line.line_total) + delivery;
+
+                return (
+                  <div
+                    key={line.line_id}
+                    className="py-4 first:pt-0 last:pb-0"
+                  >
+                    <div className="mb-3 flex items-start gap-3">
+                      <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-[#E9ECF2] bg-[#FAFBFC]">
+                        {line.primary_image ? (
+                          <Image
+                            src={line.primary_image}
+                            alt={line.product_name}
+                            fill
+                            sizes="64px"
+                            className="object-contain p-1.5"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center">
+                            <Package size={20} className="text-[#A7B0BD]" />
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h5 className="text-[13px] font-semibold leading-5 text-[#202B3E]">
+                          {line.product_name}
+                        </h5>
+                        <p className="mt-0.5 break-all text-[10.5px] text-[#939CAC]">
+                          {line.product_code} ·{" "}
+                          {line.item_reference_id ?? `Line #${line.line_id}`}
+                        </p>
+                        <span className="mt-1.5 inline-flex rounded-md bg-[#F0F4FA] px-2 py-0.5 text-[10px] font-semibold text-[#45627E]">
+                          {formatStatusLabel(line.delivery_status)}
+                        </span>
+                      </div>
+                      <span className="shrink-0 text-right text-[14px] font-bold text-[#1B2C42]">
+                        {formatCurrency(itemTotal)}
                       </span>
                     </div>
-                    <span className="shrink-0 text-right text-[13px] font-bold text-[#1B2C42]">
-                      {formatCurrency(itemTotal)}
+
+                    <div className="grid grid-cols-2 gap-x-5 gap-y-2.5 rounded-xl bg-[#F9FAFC] p-3.5 sm:grid-cols-4">
+                      {[
+                        ["Unit price", formatCurrency(line.unit_price)],
+                        ["Quantity", String(line.quantity)],
+                        ["Taxable amount", formatCurrency(taxable)],
+                        ["GST rate", `${line.gst_rate ?? 0}%`],
+                        ["GST amount", formatCurrency(gst)],
+                        ["After GST", formatCurrency(line.line_total)],
+                        ["Shipping", formatCurrency(delivery)],
+                        ["Item payable", formatCurrency(itemTotal)],
+                      ].map(([label, value]) => (
+                        <div key={label}>
+                          <p className="text-[10px] text-[#8B94A4]">{label}</p>
+                          <p className="mt-0.5 break-words text-[11.5px] font-semibold tabular-nums text-[#27364C]">
+                            {value}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+
+                    {tax && (
+                      <div className="mt-2 flex flex-wrap gap-2 text-[10px]">
+                        {[
+                          ["CGST", tax.cgst_amount],
+                          ["SGST", tax.sgst_amount],
+                          ["IGST", tax.igst_amount],
+                        ].map(([k, v]) => (
+                          <span
+                            key={k as string}
+                            className="rounded-md border border-[#E8ECF2] bg-white px-2 py-0.5 text-[#667286]"
+                          >
+                            {k}:{" "}
+                            <b className="font-semibold text-[#27364C]">
+                              {formatCurrency(v)}
+                            </b>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+
+          {/* Address & delivery */}
+          <Card>
+            <SectionTitle
+              icon={<MapPin size={17} />}
+              title="Addresses & delivery"
+            />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <InfoBlock
+                label="Delivery address"
+                value={summary.delivery_address?.full_address || "Not available"}
+              />
+              <InfoBlock
+                label="Billing address"
+                value={summary.billing_address?.full_address || "Not available"}
+              />
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-4 border-t border-[#F0F2F5] pt-4 sm:grid-cols-4">
+              <InfoBlock
+                label="Supplier state"
+                value={summary.tax_breakdown?.supplier_state || "—"}
+              />
+              <InfoBlock
+                label="Delivery state"
+                value={summary.tax_breakdown?.delivery_state || "—"}
+              />
+              <InfoBlock
+                label="Shipping method"
+                value={summary.shipping_method || "Not specified"}
+              />
+              <InfoBlock
+                label="Return method"
+                value={summary.return_method || "Not specified"}
+              />
+            </div>
+          </Card>
+
+          {/* Returns & credit notes */}
+          {(uniqueReturns.length > 0 || creditNotes.length > 0) && (
+            <Card>
+              <SectionTitle
+                icon={<RotateCcw size={17} />}
+                title="Returns & credit notes"
+              />
+              <div className="space-y-2">
+                {uniqueReturns.map((r: any) => (
+                  <div
+                    key={`ret-${r.id}`}
+                    className="flex items-center justify-between gap-3 rounded-xl bg-[#F9FAFC] px-3.5 py-3 text-[12px]"
+                  >
+                    <span className="font-semibold text-[#27364C]">
+                      Return #{r.id}
+                    </span>
+                    <span className="text-[#667286]">
+                      {formatStatusLabel(r.status)}
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-x-5 gap-y-2 rounded-xl bg-[#F9FAFC] p-3 sm:grid-cols-4">
-                    {[
-                      ["Unit price", formatCurrency(line.unit_price)],
-                      ["Quantity", String(line.quantity)],
-                      ["Taxable amount", formatCurrency(taxable)],
-                      ["GST rate", `${line.gst_rate ?? 0}%`],
-                      ["GST amount", formatCurrency(gst)],
-                      ["After GST", formatCurrency(line.line_total)],
-                      ["Shipping", formatCurrency(delivery)],
-                      ["Item payable", formatCurrency(itemTotal)],
-                    ].map(([label, value]) => (
-                      <div key={label}>
-                        <p className="text-[10px] text-[#8B94A4]">{label}</p>
-                        <p className="mt-0.5 break-words text-[11.5px] font-semibold tabular-nums text-[#27364C]">
-                          {value}
-                        </p>
-                      </div>
-                    ))}
+                ))}
+                {creditNotes.map((c: any) => (
+                  <div
+                    key={`cn-${c.id}`}
+                    className="flex items-center justify-between gap-3 rounded-xl bg-[#F9FAFC] px-3.5 py-3 text-[12px]"
+                  >
+                    <span className="font-semibold text-[#27364C]">
+                      Credit note {c.credit_note_number ?? `#${c.id}`}
+                    </span>
+                    <span className="tabular-nums text-[#667286]">
+                      {hasAmount(c.amount) ? formatCurrency(c.amount) : "—"}
+                    </span>
                   </div>
-                  {tax && (
-                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-[#748094]">
-                      <span>CGST: {formatCurrency(tax.cgst_amount)}</span>
-                      <span>SGST: {formatCurrency(tax.sgst_amount)}</span>
-                      <span>IGST: {formatCurrency(tax.igst_amount)}</span>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </BreakupPanel>
-
-        <div className="grid gap-4 md:grid-cols-2">
-          <BreakupPanel
-            title="Order amount summary"
-            description="Full order totals (not repeated per product)"
-          >
-            <BreakupRow
-              label="Product subtotal (before GST)"
-              value={formatCurrency(taxableSubtotal + discount)}
-            />
-            {discount > 0 && (
-              <BreakupRow
-                label="Coupon discount"
-                value={`− ${formatCurrency(discount)}`}
-                negative
-              />
-            )}
-            <BreakupRow
-              label="Taxable subtotal"
-              value={formatCurrency(taxableSubtotal)}
-            />
-            <BreakupRow label="GST / tax" value={formatCurrency(gstTotal)} />
-            <BreakupRow
-              label="Delivery / shipping"
-              value={formatCurrency(shippingTotal)}
-            />
-            <BreakupRow
-              label={`Coins redeemed (${summary.coin_redeemed ?? 0})`}
-              value={
-                coinAmount > 0
-                  ? `− ${formatCurrency(coinAmount)}`
-                  : formatCurrency(0)
-              }
-            />
-            <BreakupRow
-              label="Total payable"
-              value={formatCurrency(grandTotal)}
-              emphasized
-            />
-            <BreakupRow
-              label="Amount paid"
-              value={formatCurrency(summary.amount_paid)}
-            />
-          </BreakupPanel>
-          <BreakupPanel
-            title="Tax breakdown"
-            description="GST category, interstate/intrastate split and location"
-          >
-            {taxCategories.length > 0 ? (
-              taxCategories.map((tax: any, index: number) => (
-                <div
-                  key={index}
-                  className="border-b border-[#F0F2F5] py-1 last:border-0"
-                >
-                  <BreakupRow
-                    label={`${tax.tax_category || "GST"} (${tax.tax_rate ?? 0}%) taxable`}
-                    value={formatCurrency(tax.taxable_amount)}
-                  />
-                  <BreakupRow
-                    label="CGST"
-                    value={formatCurrency(tax.cgst_amount)}
-                  />
-                  <BreakupRow
-                    label="SGST"
-                    value={formatCurrency(tax.sgst_amount)}
-                  />
-                  <BreakupRow
-                    label="IGST"
-                    value={formatCurrency(tax.igst_amount)}
-                  />
-                  <BreakupRow
-                    label="Tax total"
-                    value={formatCurrency(tax.tax_amount)}
-                    emphasized
-                  />
-                </div>
-              ))
-            ) : (
-              <BreakupRow label="Total GST" value={formatCurrency(gstTotal)} />
-            )}
-            <BreakupRow
-              label="Supplier state"
-              value={summary.tax_breakdown?.supplier_state || "—"}
-            />
-            <BreakupRow
-              label="Delivery state"
-              value={summary.tax_breakdown?.delivery_state || "—"}
-            />
-          </BreakupPanel>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2">
-          <BreakupPanel title="Payment & invoice information">
-            <BreakupRow
-              label="Payment gateway"
-              value={formatStatusLabel(summary.payment_gateway)}
-            />
-            <BreakupRow
-              label="Payment status"
-              value={formatStatusLabel(summary.payment_status)}
-            />
-            <BreakupRow
-              label="Transaction ID"
-              value={summary.gateway_transaction_id || "—"}
-            />
-            <BreakupRow
-              label="Invoice number"
-              value={summary.invoice?.invoice_number || "Not generated"}
-            />
-            {summary.invoice?.generated_at && (
-              <BreakupRow
-                label="Invoice generated"
-                value={formatDate(summary.invoice.generated_at)}
-              />
-            )}
-            <BreakupRow
-              label="Order status"
-              value={formatStatusLabel(summary.order_status)}
-            />
-            <BreakupRow
-              label="Order type"
-              value={formatStatusLabel(summary.order_type)}
-            />
-          </BreakupPanel>
-          <BreakupPanel title="Addresses & delivery">
-            <div className="py-3">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[#8C96A5]">
-                Delivery address
-              </p>
-              <p className="mt-1 text-[11.5px] leading-5 text-[#263247]">
-                {summary.delivery_address?.full_address || "Not available"}
-              </p>
-            </div>
-            <div className="border-t border-[#F0F2F5] py-3">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.07em] text-[#8C96A5]">
-                Billing address
-              </p>
-              <p className="mt-1 text-[11.5px] leading-5 text-[#263247]">
-                {summary.billing_address?.full_address || "Not available"}
-              </p>
-            </div>
-            <BreakupRow
-              label="Shipping method"
-              value={summary.shipping_method || "Not specified"}
-            />
-            <BreakupRow
-              label="Return method"
-              value={summary.return_method || "Not specified"}
-            />
-          </BreakupPanel>
-        </div>
-
-        {creditNotes.length > 0 && (
-          <BreakupPanel title="Credit notes">
-            {creditNotes.map((n: any) => (
-              <div
-                key={n.id}
-                className="border-b border-[#F0F2F5] py-3 last:border-0"
-              >
-                <div className="flex flex-wrap justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-[#293850]">
-                    {n.credit_note_number}
-                  </span>
-                  <span className="text-[12px] font-bold text-[#263247]">
-                    {showMoney(n.amount)}
-                  </span>
-                </div>
-                <p className="mt-1 text-[10px] text-[#8A94A5]">
-                  Original ref: {n.original_invoice_number || "—"} · Issued:{" "}
-                  {formatDate(n.issued_at)}
-                </p>
-                {n.original_invoice_number &&
-                  ![
-                    summary.order_reference,
-                    summary.invoice?.invoice_number,
-                  ].includes(n.original_invoice_number) && (
-                    <p className="mt-2 text-[10px] text-[#A46938]">
-                      This credit note references a different order/invoice.
-                      Please verify with support.
-                    </p>
-                  )}
+                ))}
               </div>
-            ))}
-          </BreakupPanel>
-        )}
+            </Card>
+          )}
 
+          {/* Timeline */}
+          {timeline.length > 0 && (
+            <Card>
+              <SectionTitle icon={<Clock size={17} />} title="Order timeline" />
+              <ol className="relative ml-2 space-y-4 border-l border-[#E1E7EF] pl-5">
+                {timeline.map((t) => (
+                  <li key={t.label} className="relative">
+                    <span className="absolute -left-[27px] top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[#23775A]">
+                      <CheckCircle2 size={15} />
+                    </span>
+                    <p className="text-[12.5px] font-semibold text-[#27364C]">
+                      {t.label}
+                    </p>
+                    <p className="text-[11px] text-[#8992A2]">
+                      {formatDate(t.value)}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </Card>
+          )}
+        </div>
       </div>
-
     </ModalShell>
   );
 };

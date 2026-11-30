@@ -212,51 +212,51 @@ export function closeAxisPgPaymentTab(target: AxisPgPaymentTarget | null): void 
 }
 
 
-export function getAxisPgFields(checkoutPayload: unknown): Array<{ name: string; value: string }> {
+
+export function getAxisPgFields(
+  checkoutPayload: unknown,
+): Array<{ name: string; value: string }> {
   let checkout: unknown = checkoutPayload;
 
   if (typeof checkout === "string") {
     try {
       checkout = JSON.parse(checkout);
     } catch {
-      throw new Error("The Axis PG checkout payload returned by the server is not valid JSON.");
+      throw new Error("Invalid Freecharge checkout response.");
     }
   }
 
   if (!checkout || typeof checkout !== "object" || Array.isArray(checkout)) {
-    throw new Error("Axis PG checkout details were not returned in the expected format.");
+    throw new Error("Freecharge checkout details are missing.");
   }
 
-  const checkoutObject = checkout as Record<string, unknown>;
+  const checkoutObject = checkout as Record<string, any>;
 
-  // Some gateway integrations return a single encrypted field.
-  if (typeof checkoutObject.encData === "string" && checkoutObject.encData.trim()) {
-    return [{ name: "encData", value: checkoutObject.encData }];
-  }
-
-  // Also support the payload wrapper documented in the backend test page.
   const source =
     checkoutObject.payload &&
     typeof checkoutObject.payload === "object" &&
     !Array.isArray(checkoutObject.payload)
-      ? (checkoutObject.payload as Record<string, unknown>)
+      ? checkoutObject.payload
       : checkoutObject;
 
-  const fields = Object.entries(source)
-    .filter(([name, value]) =>
-      /^[A-Za-z][A-Za-z0-9_]*$/.test(name) &&
-      value !== null &&
-      value !== undefined &&
-      ["string", "number", "boolean"].includes(typeof value),
-    )
-    .map(([name, value]) => ({ name, value: String(value) }));
+  const clientId = String(
+    source.clientId ?? checkoutObject.clientId ?? "",
+  ).trim();
 
-  if (fields.length === 0) {
-    throw new Error("No valid Axis PG fields were found in axispg_checkout.");
+  const encData = String(
+    source.encData ?? checkoutObject.encData ?? "",
+  ).trim();
+
+  if (!clientId || !encData) {
+    throw new Error("Freecharge clientId or encData is missing.");
   }
 
-  return fields;
+  return [
+    { name: "clientId", value: clientId },
+    { name: "encData", value: encData },
+  ];
 }
+
 
 
 export const formatPrice = (value: any): string => {

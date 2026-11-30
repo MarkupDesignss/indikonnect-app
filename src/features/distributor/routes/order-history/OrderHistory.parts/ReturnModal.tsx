@@ -2,13 +2,11 @@
 
 import { useObjectUrlRegistry } from "@/hooks/useObjectUrlRegistry";
 
-import { X, RotateCcw, AlertCircle, Loader2, Truck, Clock, Camera, Home, Info } from "lucide-react";
+import { X, RotateCcw, AlertCircle, Loader2, Clock, Camera, Info } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ModalShell, OrderLinesPreview, ReturnMethod, ReturnModalProps, formatDate, isReturnWindowOpen, parseDate } from "@/features/distributor/routes/order-history/OrderHistory.parts/support";
+import { ModalShell, OrderLinesPreview, ReturnModalProps, formatDate, isReturnWindowOpen, parseDate } from "@/features/distributor/routes/order-history/OrderHistory.parts/support";
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
-
-
 
 export const ReturnModal = ({
   isOpen,
@@ -22,9 +20,6 @@ export const ReturnModal = ({
   const [reason, setReason] = useState("");
   const [images, setImages] = useState<File[]>([]);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
-  const [returnMethod, setReturnMethod] = useState<ReturnMethod>("doorstep");
-  const [courierName, setCourierName] = useState("");
-  const [trackingId, setTrackingId] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -35,9 +30,6 @@ export const ReturnModal = ({
       setReason("");
       setImages([]);
       setImagePreviews([]);
-      setReturnMethod("doorstep");
-      setCourierName("");
-      setTrackingId("");
       setError("");
       setIsSubmitting(false);
     } else {
@@ -125,24 +117,14 @@ export const ReturnModal = ({
       return setError("Please provide a valid reason (min 10 characters).");
     }
 
-    if (returnMethod === "courier" && !courierName.trim()) {
-      return setError("Please enter the courier name.");
-    }
-
-    if (returnMethod === "courier" && !trackingId.trim()) {
-      return setError("Please enter the tracking ID.");
-    }
-
     setIsSubmitting(true);
 
     try {
+      // Return method and courier details are no longer collected or submitted.
       await onSubmit({
         reason: reason.trim(),
         images,
-        return_method: returnMethod,
-        courier: returnMethod === "courier" ? courierName.trim() : undefined,
-        tracking_id: returnMethod === "courier" ? trackingId.trim() : undefined,
-      });
+      } as Parameters<ReturnModalProps["onSubmit"]>[0]);
 
       onClose();
     } catch (err: unknown) {
@@ -177,9 +159,7 @@ export const ReturnModal = ({
     !isSubmitting &&
     !isUploading &&
     reasonLength >= 10 &&
-    lines.length > 0 &&
-    (returnMethod !== "courier" ||
-      (courierName.trim().length > 0 && trackingId.trim().length > 0));
+    lines.length > 0;
 
   return (
     <ModalShell onClose={onClose} maxWidth="max-w-md">
@@ -230,167 +210,15 @@ export const ReturnModal = ({
           </div>
         )}
 
-        {/* RETURN METHOD SELECTION */}
-        <div className="mb-3">
-          <label className="mb-1.5 block text-[10.5px] font-medium uppercase tracking-[0.08em] text-black">
-            Return Method <span className="text-[#B24C4C]">*</span>
-          </label>
+        {/* RETURN DEDUCTION NOTE */}
+        <div className="mb-3 flex items-start gap-2 rounded-[7px] border border-[#FDE68A] bg-[#FFFBEB] p-3">
+          <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-[#B45309]" />
 
-          <div className="grid grid-cols-2 gap-2.5">
-            {/* DOORSTEP */}
-            <button
-              type="button"
-              onClick={() => setReturnMethod("doorstep")}
-              disabled={isSubmitting || isUploading}
-              className={`flex flex-col items-start gap-1.5 rounded-[8px] border-2 p-2.5 text-left transition-all ${returnMethod === "doorstep"
-                ? "border-[#EA580C] bg-[#FFF7ED]"
-                : "border-[#E4E4E2] bg-white hover:border-[#D7D7D5]"
-                } disabled:cursor-not-allowed disabled:opacity-60`}
-            >
-              <div className="flex w-full items-center justify-between">
-                <Home
-                  className={`h-4 w-4 ${returnMethod === "doorstep"
-                    ? "text-[#EA580C]"
-                    : "text-[#999999]"
-                    }`}
-                />
-
-                <div
-                  className={`h-3.5 w-3.5 rounded-full border-2 ${returnMethod === "doorstep"
-                    ? "border-[#EA580C] bg-[#EA580C]"
-                    : "border-[#D7D7D5]"
-                    }`}
-                >
-                  {returnMethod === "doorstep" && (
-                    <div className="m-auto mt-[2px] h-1 w-1 rounded-full bg-white" />
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <p
-                  className={`text-[11px] font-semibold ${returnMethod === "doorstep"
-                    ? "text-[#C2410C]"
-                    : "text-[#171717]"
-                    }`}
-                >
-                  Doorstep
-                </p>
-
-                <p className="mt-0.5 text-[9.5px] leading-tight text-black">
-                  Pickup from your address
-                </p>
-              </div>
-            </button>
-
-            {/* COURIER */}
-            <button
-              type="button"
-              onClick={() => setReturnMethod("courier")}
-              disabled={isSubmitting || isUploading}
-              className={`flex flex-col items-start gap-1.5 rounded-[8px] border-2 p-2.5 text-left transition-all ${returnMethod === "courier"
-                ? "border-[#EA580C] bg-[#FFF7ED]"
-                : "border-[#E4E4E2] bg-white hover:border-[#D7D7D5]"
-                } disabled:cursor-not-allowed disabled:opacity-60`}
-            >
-              <div className="flex w-full items-center justify-between">
-                <Truck
-                  className={`h-4 w-4 ${returnMethod === "courier"
-                    ? "text-[#EA580C]"
-                    : "text-[#999999]"
-                    }`}
-                />
-
-                <div
-                  className={`h-3.5 w-3.5 rounded-full border-2 ${returnMethod === "courier"
-                    ? "border-[#EA580C] bg-[#EA580C]"
-                    : "border-[#D7D7D5]"
-                    }`}
-                >
-                  {returnMethod === "courier" && (
-                    <div className="m-auto mt-[2px] h-1 w-1 rounded-full bg-white" />
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <p
-                  className={`text-[11px] font-semibold ${returnMethod === "courier"
-                    ? "text-[#C2410C]"
-                    : "text-[#171717]"
-                    }`}
-                >
-                  Courier
-                </p>
-
-                <p className="mt-0.5 text-[9.5px] leading-tight text-black">
-                  Ship it yourself
-                </p>
-              </div>
-            </button>
-          </div>
-
-          {/* COURIER NAME + TRACKING ID (conditional) */}
-          {returnMethod === "courier" && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.2 }}
-              className="mt-2.5 space-y-2.5"
-            >
-              <div>
-                <label
-                  htmlFor="courierName"
-                  className="mb-1.5 block text-[10.5px] font-medium uppercase tracking-[0.08em] text-black"
-                >
-                  Courier Name <span className="text-[#B24C4C]">*</span>
-                </label>
-
-                <input
-                  id="courierName"
-                  type="text"
-                  value={courierName}
-                  onChange={(e) => setCourierName(e.target.value)}
-                  placeholder="e.g. Delhivery, BlueDart, DTDC..."
-                  disabled={isSubmitting || isUploading}
-                  className="h-[38px] w-full rounded-[7px] border border-[#D7D7D5] bg-[#FAFAF9] px-3 text-[12px] text-[#171717] outline-none placeholder:text-[#AAAAAA] disabled:opacity-60 focus:border-[#EA580C]"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="trackingId"
-                  className="mb-1.5 block text-[10.5px] font-medium uppercase tracking-[0.08em] text-black"
-                >
-                  Tracking ID <span className="text-[#B24C4C]">*</span>
-                </label>
-
-                <input
-                  id="trackingId"
-                  type="text"
-                  value={trackingId}
-                  onChange={(e) => setTrackingId(e.target.value)}
-                  placeholder="e.g. 1234567890"
-                  disabled={isSubmitting || isUploading}
-                  className="h-[38px] w-full rounded-[7px] border border-[#D7D7D5] bg-[#FAFAF9] px-3 text-[12px] text-[#171717] outline-none placeholder:text-[#AAAAAA] disabled:opacity-60 focus:border-[#EA580C]"
-                />
-              </div>
-            </motion.div>
-          )}
-
-          {/* SHIPPING CHARGE WARNING */}
-          <div className="mt-2.5 flex items-start gap-2 rounded-[7px] border border-[#FDE68A] bg-[#FFFBEB] p-2.5">
-            <Info className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-[#B45309]" />
-
-            <p className="text-[10px] leading-4 text-[#92400E]">
-              <span className="font-semibold">Doorstep return:</span> 2×
-              shipping charge deducted
-              <br />
-              <span className="font-semibold">Courier return:</span> 1× shipping
-              charge deducted
-            </p>
-          </div>
+          <p className="text-[10px] leading-4 text-[#92400E]">
+            A <span className="font-semibold">5% deduction</span> will be made
+            from the refund amount towards shipping charges, applicable taxes,
+            and other charges.
+          </p>
         </div>
 
         <div className="mb-3">
