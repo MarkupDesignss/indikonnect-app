@@ -38,20 +38,19 @@ import { useGetLandingPageQuery } from "@/lib/redux/api/Landing/landingPageApi";
 
 /* =========================================================
    HTML → plain text helper
-   Strips tags + decodes common entities (e.g. &nbsp;)
 ========================================================= */
 function stripHtml(html?: string | null): string {
   if (!html) return "";
   return html
-    .replace(/<[^>]*>/g, "")   // remove all tags
-    .replace(/&nbsp;/g, " ")   // decode &nbsp;
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&#x27;/g, "'")
-    .replace(/\s+/g, " ")      // collapse whitespace
+    .replace(/\s+/g, " ")
     .trim();
 }
 
@@ -65,10 +64,6 @@ const TIER_CLASS = {
   s: styles.tierS,
 };
 
-/*
- * Smaller tiers travel further, so the staggered
- * baseline reads with depth.
- */
 const TIER_DEPTH = {
   l: 4,
   m: 7,
@@ -113,7 +108,6 @@ export function Collections() {
     (block: any) => block?.sort_order === 0
   );
 
-  // Heading na ho to null — fallback mat do (taaki eyebrow hide ho jaye)
   const chapterHeading =
     stripHtml(chapterThreeBlock?.heading) || null;
 
@@ -134,28 +128,32 @@ export function Collections() {
     const apiCategories = categoriesData?.data || [];
 
     return apiCategories
-      .filter(
-        (category: any) =>
-          category?.status === "active" &&
-          category?.image
-      )
-      .map(
-        (category: any, index: number) => ({
-          id: category?.id ?? index + 1,
-          title:
-            stripHtml(category?.title) ||
-            "Collection",
-          image: category.image,
-          description:
-            stripHtml(category?.description) || "",
-          tier:
-            index % 3 === 0
-              ? "l"
-              : index % 3 === 1
-                ? "m"
-                : "s",
-        })
-      );
+      .filter((category: any) => {
+        if (category?.status !== "active" || !category?.image) {
+          return false;
+        }
+
+        const rawTitle = stripHtml(category?.title);
+
+        // ❌ Hide categories whose title contains "&" or "+"
+        if (/[&+]/.test(rawTitle)) {
+          return false;
+        }
+
+        return true;
+      })
+      .map((category: any, index: number) => ({
+        id: category?.id ?? index + 1,
+        title: stripHtml(category?.title) || "Collection",
+        image: category.image,
+        description: stripHtml(category?.description) || "",
+        tier:
+          index % 3 === 0
+            ? "l"
+            : index % 3 === 1
+              ? "m"
+              : "s",
+      }));
   }, [categoriesData]);
 
   /* =========================================================
@@ -186,9 +184,7 @@ export function Collections() {
     track.style.paddingRight = base + "px";
 
     const cards =
-      cardsRef.current.filter(
-        Boolean
-      ) as HTMLElement[];
+      cardsRef.current.filter(Boolean) as HTMLElement[];
 
     if (cards.length) {
       const last = cards[cards.length - 1];
@@ -220,13 +216,10 @@ export function Collections() {
 
     const d = Math.max(
       0,
-      track.scrollWidth -
-        window.innerWidth +
-        pad
+      track.scrollWidth - window.innerWidth + pad
     );
 
     setDistance(d);
-
     setExtra(d + window.innerHeight * 0.5);
   }, []);
 
@@ -353,8 +346,7 @@ export function Collections() {
             <span
               key={item.word}
               className={cx(
-                item.category === current?.title &&
-                  styles.on
+                item.category === current?.title && styles.on
               )}
             >
               {item.word}
@@ -537,10 +529,6 @@ function Card({
         active && styles.active
       )}
     >
-      {/* =====================================================
-          IMAGE
-      ====================================================== */}
-
       <div className={styles.media}>
         <motion.div
           className={styles.mediaShift}
@@ -556,17 +544,9 @@ function Card({
         </motion.div>
       </div>
 
-      {/* =====================================================
-          NUMBER
-      ====================================================== */}
-
       <span className={styles.num}>
         {String(category.id).padStart(2, "0")}
       </span>
-
-      {/* =====================================================
-          CAPTION
-      ====================================================== */}
 
       <div className={styles.cap}>
         <p className={styles.cat}>Collection</p>
