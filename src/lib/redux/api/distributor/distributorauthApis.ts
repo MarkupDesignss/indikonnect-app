@@ -405,7 +405,8 @@ export const distributorAuthApi = baseApi.injectEndpoints({
         method: "POST",
         headers: registrationHeaders(),
         body: {
-          phone: data.phone,
+          // Step 2 requires the verified phone with the leading +.
+          phone: data.phone.startsWith("+") ? data.phone : `+${data.phone}`,
           sponsor_id: data.sponsor_id,
           preferred_placement_ba_id: data.preferred_placement_ba_id,
           placement_tracking_centre: data.placement_tracking_centre,
