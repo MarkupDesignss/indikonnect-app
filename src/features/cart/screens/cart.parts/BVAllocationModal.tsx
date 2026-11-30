@@ -21,71 +21,100 @@ import {
   X,
 } from "lucide-react";
 
-export interface IgniteCVPreview {
-  main_ba_id?: string;
-  total_cv?: number | string;
-  base_product_cv?: number | string;
-  allocations?: Array<{
-    target?: string;
-    extra_tc?: number;
-    label?: string;
-    extra_tc_label?: string;
-    cv?: number | string;
-    reason?: string;
-    placement_member_id?: number;
-    placement_ba_id?: string;
-    side?: number;
-  }>;
-  extra_tcs?: Array<{
-    index?: number;
-    label?: string;
-    placement_member_id?: number;
-    placement_ba_id?: string;
-    side?: number;
-    cv?: number | string;
-    allocated_cv?: number | string;
-    cv_to_add?: number | string;
-    current_bv?: number | string;
-    current_bv_on_tc?: number | string;
-    tc_number?: string | number;
-    tc?: string | number;
-    name?: string;
-  }>;
-  summary?: {
-    total_cv?: number | string;
-    base_product_cv?: number | string;
-    nodes?: Record<
-      string,
-      {
-        ba_id?: string;
-        cv_allocated?: number | string;
-        current_bv?: number | string;
-        already_qualified?: boolean;
-        needs_cv?: number | string;
-      }
-    >;
-  };
-}
+/* =========================================================
+   API TYPES
+========================================================= */
 
-export interface BVAllocationSelection {
-  target: string;
-  extra_tc: number | null;
-  cv: string;
-  reason: string;
+export interface IgniteCVAllocation {
+  target?: string;
+  ba_id?: string;
+  extra_tc?: number;
+  label?: string;
+  extra_tc_label?: string;
+  cv?: number | string;
+  reason?: string;
   placement_member_id?: number;
   placement_ba_id?: string;
   side?: number;
 }
 
-interface AllocationRow {
+export interface IgniteExtraTc {
+  index?: number;
+  label?: string;
+  placement_member_id?: number;
+  placement_ba_id?: string;
+  side?: number;
+  cv?: number | string;
+  allocated_cv?: number | string;
+  cv_to_add?: number | string;
+  tc_number?: string | number;
+  tc?: string | number;
+  name?: string;
+}
+
+export interface IgniteCVPreview {
+  main_ba_id?: string;
+  total_cv?: number | string;
+  base_product_cv?: number | string;
+  allocations?: IgniteCVAllocation[];
+  extra_tcs?: IgniteExtraTc[];
+  summary?: {
+    total_cv?: number | string;
+    base_product_cv?: number | string;
+    qualify_cv?: number | string;
+    extra_tc_count?: number | string;
+    nodes?: Record<
+      string,
+      {
+        ba_id?: string;
+        cv_allocated?: number | string;
+        already_qualified?: boolean;
+        needs_cv?: number | string;
+      }
+    >;
+  };
+  validations?: Record<string, boolean>;
+  blocking?: string[];
+}
+
+/** Data passed back to CartPage for its existing session-storage flow. */
+export interface BVAllocationSelection {
   target: string;
-  extraTc: number | null;
+  extra_tc: number | null;
+  cv: string;
+  reason: string;
+  ba_id?: string;
+  placement_member_id?: number;
+  placement_ba_id?: string;
+  side?: number;
+}
+
+interface ExistingTcRow {
+  key: string;
   label: string;
   baId: string;
-  side?: number;
-  amount: string;
+  existingCV: number;
+  allocationKey: string;
+  fallbackNewCV: number;
+  isQualified: boolean;
+  requiredCV: number;
+}
+
+interface ExtraTcRow {
+  target: string;
+  index: number;
+  label: string;
+  baId: string;
   placementMemberId?: number;
-  reason: string;
+  side?: number;
+  allocationKey: string;
+  fallbackCV: number;
+}
+
+interface PlacementOption {
+  key: string;
+  memberId: number;
+  baId: string;
 }
 
 interface BVAllocationModalProps {
@@ -93,11 +122,18 @@ interface BVAllocationModalProps {
   preview?: IgniteCVPreview | null;
   isSubmitting?: boolean;
   onClose: () => void;
-  /** Return false when the parent rejected navigation; otherwise keep the loader visible. */
+  /** Return false only when CartPage rejects navigation. */
   onContinue: (allocations: BVAllocationSelection[]) => boolean | void;
 }
 
 const MODAL_Z_INDEX = 2147483000;
+const EXISTING_TC_KEYS = ["001", "002", "003"] as const;
+const EXTRA_TC_TARGET_PREFIX = "extra_tc:";
+const CV_EPSILON = 0.0001;
+
+/* =========================================================
+   HELPERS
+========================================================= */
 
 const toNumber = (value: unknown): number => {
   const parsed = Number(value ?? 0);
@@ -111,136 +147,221 @@ const normalizeTcLabel = (value: unknown): string | null => {
   if (value === undefined || value === null || !String(value).trim()) {
     return null;
   }
-
   const raw = String(value).trim();
   const number = raw.replace(/^TC[\s-]*/i, "").trim();
   return number ? `TC ${number}` : raw;
 };
 
-const getTcLabel = (
-  tc: NonNullable<IgniteCVPreview["extra_tcs"]>[number] | undefined,
-  index: number,
-  allocation?: NonNullable<IgniteCVPreview["allocations"]>[number],
-): string => {
-  // Always prefer the explicit labels returned by the preview API.
-  const explicitLabel =
-    normalizeTcLabel(tc?.label) ??
-    normalizeTcLabel(allocation?.label) ??
-    normalizeTcLabel(allocation?.extra_tc_label) ??
-    normalizeTcLabel(tc?.tc_number) ??
-    normalizeTcLabel(tc?.tc) ??
-    normalizeTcLabel(tc?.name);
-
-  if (explicitLabel) return explicitLabel;
-
-  const suffix = String(tc?.placement_ba_id ?? "").match(/-(\d+)$/)?.[1];
-  return `TC ${suffix || String(index + 1).padStart(3, "0")}`;
+const getExtraTcIndexFromTarget = (target: unknown): number | null => {
+  const match = String(target ?? "").trim().match(/^extra_tc:(\d+)$/i);
+  return match ? Number(match[1]) : null;
 };
 
-function buildRows(preview?: IgniteCVPreview | null): AllocationRow[] {
-  if (!preview) return [];
+const getAllocationExtraIndex = (item: IgniteCVAllocation): number | null => {
+  if (item.extra_tc !== undefined && item.extra_tc !== null) {
+    const index = Number(item.extra_tc);
+    return Number.isInteger(index) && index >= 0 ? index : null;
+  }
+  return getExtraTcIndexFromTarget(item.target);
+};
 
-  const extraTcs = Array.isArray(preview.extra_tcs) ? preview.extra_tcs : [];
-  const allocations = Array.isArray(preview.allocations)
+const getExistingBaId = (
+  allocation: IgniteCVAllocation,
+  nodes: NonNullable<IgniteCVPreview["summary"]>["nodes"],
+): string => {
+  const direct = String(allocation.ba_id ?? "").trim();
+  if (direct) return direct;
+
+  const target = String(allocation.target ?? "").trim();
+  if (!target || getExtraTcIndexFromTarget(target) !== null) return "";
+
+  for (const key of EXISTING_TC_KEYS) {
+    const nodeBaId = String(nodes?.[key]?.ba_id ?? "").trim();
+    const normalized = target.toLowerCase();
+    if (
+      target === key ||
+      normalized === `tc-${key}`.toLowerCase() ||
+      normalized === `tc ${key}`.toLowerCase() ||
+      normalized === `tc:${key}`.toLowerCase() ||
+      (nodeBaId && target === nodeBaId)
+    ) {
+      return nodeBaId;
+    }
+  }
+
+  // Some summary versions return the BA ID itself in target.
+  return /^AIA[A-Z0-9-]+$/i.test(target) ? target : "";
+};
+
+const getAllocationKey = (
+  allocation: IgniteCVAllocation,
+  index: number,
+  nodes: NonNullable<IgniteCVPreview["summary"]>["nodes"],
+): string => {
+  const extraIndex = getAllocationExtraIndex(allocation);
+  if (extraIndex !== null) return `extra:${extraIndex}`;
+
+  const baId = getExistingBaId(allocation, nodes);
+  if (baId) return `ba:${baId}`;
+
+  return `allocation:${String(allocation.target ?? index)}`;
+};
+
+const getAllocationForExtraTc = (
+  allocations: IgniteCVAllocation[],
+  index: number,
+): IgniteCVAllocation | undefined =>
+  allocations.find((item) => getAllocationExtraIndex(item) === index);
+
+const getAllocationForExistingTc = (
+  allocations: IgniteCVAllocation[],
+  tcKey: string,
+  baId?: string,
+): IgniteCVAllocation | undefined => {
+  return allocations.find((item) => {
+    if (getAllocationExtraIndex(item) !== null) return false;
+
+    const target = String(item.target ?? "").trim();
+    const targetLower = target.toLowerCase();
+    const nodeBaId = String(item.ba_id ?? "").trim();
+
+    return (
+      (baId && (nodeBaId === baId || target === baId)) ||
+      nodeBaId === tcKey ||
+      target === tcKey ||
+      targetLower === `tc-${tcKey}`.toLowerCase() ||
+      targetLower === `tc ${tcKey}`.toLowerCase() ||
+      targetLower === `tc:${tcKey}`.toLowerCase()
+    );
+  });
+};
+
+const buildInitialAmounts = (
+  preview?: IgniteCVPreview | null,
+): Record<string, string> => {
+  const result: Record<string, string> = {};
+  const nodes = preview?.summary?.nodes;
+  const allocations = Array.isArray(preview?.allocations)
     ? preview.allocations
     : [];
-  const targetIndexes = new Set<number>();
 
-  extraTcs.forEach((tc, index) => {
-    const itemIndex = Number.isInteger(Number(tc?.index))
-      ? Number(tc.index)
-      : index;
-    targetIndexes.add(itemIndex);
+  allocations.forEach((item, index) => {
+    result[getAllocationKey(item, index, nodes)] = String(toNumber(item.cv));
   });
 
-  allocations.forEach((allocation, index) => {
-    const targetMatch = String(allocation?.target ?? "").match(/^extra_tc:(\d+)$/);
-    const extraTc = allocation?.extra_tc;
-
-    if (targetMatch) {
-      targetIndexes.add(Number(targetMatch[1]));
-    } else if (extraTc !== undefined && extraTc !== null) {
-      targetIndexes.add(Number(extraTc));
-    } else if (extraTcs.length === 0) {
-      targetIndexes.add(index);
+  // Extra-TC CV is only a display fallback when no allocations entry exists.
+  // It is NOT added again to the allocated-CV total.
+  (preview?.extra_tcs ?? []).forEach((tc, arrayIndex) => {
+    const index =
+      tc.index !== undefined && Number.isInteger(Number(tc.index))
+        ? Number(tc.index)
+        : arrayIndex;
+    const key = `extra:${index}`;
+    if (result[key] === undefined) {
+      result[key] = String(
+        toNumber(tc.cv ?? tc.allocated_cv ?? tc.cv_to_add),
+      );
     }
   });
 
-  const rows = Array.from(targetIndexes)
-    .filter((index) => Number.isInteger(index) && index >= 0)
-    .sort((a, b) => a - b)
-    .map((targetIndex): AllocationRow => {
-      const tc =
-        extraTcs.find((item, index) => {
-          const itemIndex = Number.isInteger(Number(item?.index))
-            ? Number(item.index)
-            : index;
-          return itemIndex === targetIndex;
-        }) ?? undefined;
+  return result;
+};
 
-      const target = `extra_tc:${targetIndex}`;
-      const allocation = allocations.find((item, index) => {
-        if (String(item?.target ?? "") === target) return true;
-        if (item?.extra_tc !== undefined && Number(item.extra_tc) === targetIndex) {
-          return true;
-        }
-        return extraTcs.length === 0 && index === targetIndex;
-      });
+const buildExistingTcRows = (
+  preview?: IgniteCVPreview | null,
+): ExistingTcRow[] => {
+  const nodes = preview?.summary?.nodes ?? {};
+  const allocations = Array.isArray(preview?.allocations)
+    ? preview.allocations
+    : [];
 
-      const baId = String(
-        tc?.placement_ba_id ?? allocation?.placement_ba_id ?? "—",
-      );
-      const memberId =
-        tc?.placement_member_id ?? allocation?.placement_member_id;
-      const initialAmount = toNumber(
-        allocation?.cv ?? tc?.allocated_cv ?? tc?.cv_to_add ?? tc?.cv,
-      );
+  return EXISTING_TC_KEYS.map((key) => {
+    const node = nodes[key];
+    const baId = String(node?.ba_id ?? "—");
+    const allocation = getAllocationForExistingTc(
+      allocations,
+      key,
+      node?.ba_id,
+    );
+    const allocationIndex = allocation ? allocations.indexOf(allocation) : -1;
 
-      return {
-        target,
-        extraTc: targetIndex,
-        label: getTcLabel(tc, targetIndex, allocation),
-        baId,
-        side: tc?.side ?? allocation?.side,
-        amount: String(initialAmount),
-        placementMemberId:
-          memberId !== undefined && Number.isFinite(Number(memberId))
-            ? Number(memberId)
-            : undefined,
-        reason: String(allocation?.reason ?? "extra_tc"),
-      };
-    });
+    return {
+      key,
+      label: `TC ${key}`,
+      baId,
+      existingCV: toNumber(node?.cv_allocated),
+      allocationKey: allocation
+        ? getAllocationKey(allocation, allocationIndex, nodes)
+        : `ba:${baId}`,
+      fallbackNewCV: toNumber(allocation?.cv),
+      isQualified: node?.already_qualified === true,
+      requiredCV: toNumber(node?.needs_cv),
+    };
+  });
+};
 
-  // Preserve additional allocation targets returned by the preview API.
-  allocations.forEach((allocation, index) => {
-    const target = String(allocation?.target ?? "").trim();
-    if (!target || rows.some((row) => row.target === target)) return;
+const buildExtraTcRows = (
+  preview?: IgniteCVPreview | null,
+): ExtraTcRow[] => {
+  const extraTcs = Array.isArray(preview?.extra_tcs) ? preview.extra_tcs : [];
+  const allocations = Array.isArray(preview?.allocations)
+    ? preview.allocations
+    : [];
 
-    const match = target.match(/^extra_tc:(\d+)$/);
-    const extraTc =
-      allocation?.extra_tc !== undefined && allocation?.extra_tc !== null
-        ? Number(allocation.extra_tc)
-        : match
-          ? Number(match[1])
-          : null;
+  return extraTcs.map((tc, arrayIndex) => {
+    const index =
+      tc.index !== undefined && Number.isInteger(Number(tc.index))
+        ? Number(tc.index)
+        : arrayIndex;
+    const matchingAllocation = getAllocationForExtraTc(allocations, index);
+    const label =
+      normalizeTcLabel(tc.label) ??
+      normalizeTcLabel(matchingAllocation?.label) ??
+      normalizeTcLabel(matchingAllocation?.extra_tc_label) ??
+      normalizeTcLabel(tc.tc_number) ??
+      normalizeTcLabel(tc.tc) ??
+      normalizeTcLabel(tc.name) ??
+      `TC ${String(index + 4).padStart(3, "0")}`;
 
-    rows.push({
-      target,
-      extraTc,
-      label: getTcLabel(undefined, index, allocation),
-      baId: String(allocation?.placement_ba_id ?? "—"),
-      amount: String(toNumber(allocation?.cv)),
+    return {
+      target: `${EXTRA_TC_TARGET_PREFIX}${index}`,
+      index,
+      label,
+      baId: String(
+        tc.placement_ba_id ?? matchingAllocation?.placement_ba_id ?? "—",
+      ),
       placementMemberId:
-        allocation?.placement_member_id !== undefined
-          ? Number(allocation.placement_member_id)
-          : undefined,
-      side: allocation?.side,
-      reason: String(allocation?.reason ?? "manual"),
-    });
+        tc.placement_member_id ?? matchingAllocation?.placement_member_id,
+      side: tc.side ?? matchingAllocation?.side,
+      allocationKey: `extra:${index}`,
+      fallbackCV: toNumber(
+        matchingAllocation?.cv ?? tc.cv ?? tc.allocated_cv ?? tc.cv_to_add,
+      ),
+    };
+  });
+};
+
+const buildPlacementOptions = (
+  preview?: IgniteCVPreview | null,
+): PlacementOption[] => {
+  const extraTcs = Array.isArray(preview?.extra_tcs) ? preview.extra_tcs : [];
+  const unique = new Map<string, PlacementOption>();
+
+  extraTcs.forEach((tc) => {
+    const memberId = Number(tc.placement_member_id);
+    const baId = String(tc.placement_ba_id ?? "").trim();
+    if (!Number.isInteger(memberId) || memberId <= 0 || !baId) return;
+
+    const key = `${memberId}::${baId}`;
+    if (!unique.has(key)) unique.set(key, { key, memberId, baId });
   });
 
-  return rows;
-}
+  return Array.from(unique.values());
+};
+
+/* =========================================================
+   COMPONENT
+========================================================= */
 
 export default function BVAllocationModal({
   isOpen,
@@ -249,7 +370,8 @@ export default function BVAllocationModal({
   onClose,
   onContinue,
 }: BVAllocationModalProps) {
-  const [rows, setRows] = useState<AllocationRow[]>([]);
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [extraTcRows, setExtraTcRows] = useState<ExtraTcRow[]>([]);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isContinuing, setIsContinuing] = useState(false);
   const [updateCVAllocation, { isLoading: isUpdatingCV }] =
@@ -261,24 +383,46 @@ export default function BVAllocationModal({
     () =>
       toNumber(
         preview?.total_cv ??
-          preview?.summary?.total_cv ??
-          preview?.base_product_cv ??
-          preview?.summary?.base_product_cv,
+        preview?.summary?.total_cv ??
+        preview?.base_product_cv ??
+        preview?.summary?.base_product_cv,
       ),
     [preview],
   );
 
+  const allocations = useMemo(
+    () => (Array.isArray(preview?.allocations) ? preview.allocations : []),
+    [preview],
+  );
+
+  const existingTcRows = useMemo(
+    () => buildExistingTcRows(preview),
+    [preview],
+  );
+
+  const placementOptions = useMemo(
+    () => buildPlacementOptions(preview),
+    [preview],
+  );
+
+  const extraTcCount = toNumber(
+    preview?.summary?.extra_tc_count ?? preview?.extra_tcs?.length ?? 0,
+  );
+  const hasExtraTc = extraTcCount > 0;
+
   useEffect(() => {
-    if (isOpen) {
-      setRows(buildRows(preview));
-      setSubmitError(null);
+    if (!isOpen) {
       setIsContinuing(false);
-    } else {
-      setIsContinuing(false);
+      return;
     }
+
+    setAmounts(buildInitialAmounts(preview));
+    setExtraTcRows(buildExtraTcRows(preview));
+    setSubmitError(null);
+    setIsContinuing(false);
   }, [isOpen, preview]);
 
-  // Lock page scrolling and allow Escape only while the modal is idle.
+  // Lock background scrolling and allow Escape only while the modal is idle.
   useEffect(() => {
     if (!isOpen) return;
 
@@ -296,7 +440,7 @@ export default function BVAllocationModal({
     };
   }, [isOpen, busy, onClose]);
 
-  // Warn before a user refreshes/closes the tab while allocation/navigation is running.
+  // Warn before a user refreshes/closes the tab while saving or redirecting.
   useEffect(() => {
     if (!isOpen || !isContinuing) return;
 
@@ -309,138 +453,262 @@ export default function BVAllocationModal({
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isOpen, isContinuing]);
 
+  const getAmount = (key: string, fallback: number): number =>
+    toNumber(amounts[key] ?? fallback);
+
+  // Allocated CV is calculated ONLY from preview.allocations[].cv.
+  // extra_tcs[].cv is a display fallback and is never added a second time.
   const allocatedCV = useMemo(
-    () => rows.reduce((sum, row) => sum + toNumber(row.amount), 0),
-    [rows],
+    () =>
+      allocations.reduce((sum, item, index) => {
+        const key = getAllocationKey(item, index, preview?.summary?.nodes);
+        return sum + getAmount(key, toNumber(item.cv));
+      }, 0),
+    [allocations, amounts, preview?.summary?.nodes],
   );
-  const remainingCV = Math.max(0, totalCV - allocatedCV);
-  const hasExceededLimit = allocatedCV > totalCV + 0.0001;
-  const hasEligibleTargets = rows.length > 0;
 
-  const getRowMaximum = (target: string): number => {
-    const allocatedElsewhere = rows.reduce(
-      (sum, row) => sum + (row.target === target ? 0 : toNumber(row.amount)),
-      0,
-    );
-    return Math.max(0, totalCV - allocatedElsewhere);
-  };
+  const remainingCV = totalCV - allocatedCV;
+  const allocationBalanced =
+    Math.abs(allocatedCV - totalCV) <= CV_EPSILON &&
+    Math.abs(remainingCV) <= CV_EPSILON;
 
-  const updateAmount = (target: string, rawValue: string) => {
-    setRows((current) => {
-      const otherTotal = current.reduce(
-        (sum, row) => sum + (row.target === target ? 0 : toNumber(row.amount)),
-        0,
-      );
-      const rowMaximum = Math.max(0, totalCV - otherTotal);
+  const blockingMessages = Array.isArray(preview?.blocking)
+    ? preview.blocking.filter((message): message is string => Boolean(message))
+    : [];
+  const validationEntries = Object.entries(preview?.validations ?? {});
+  const validationsPassed = validationEntries.every(
+    ([, value]) => value === true,
+  );
+  const failedValidations = validationEntries
+    .filter(([, value]) => value !== true)
+    .map(([key]) => key);
 
-      return current.map((row) => {
-        if (row.target !== target) return row;
-        if (rawValue.trim() === "") return { ...row, amount: "" };
+  const placementComplete =
+    !hasExtraTc ||
+    (extraTcRows.length === extraTcCount &&
+      extraTcRows.every(
+        (row) =>
+          Number.isInteger(Number(row.placementMemberId)) &&
+          Number(row.placementMemberId) > 0 &&
+          Boolean(row.baId && row.baId !== "—") &&
+          (row.side === 1 || row.side === 2),
+      ));
 
-        const parsed = Number(rawValue);
-        if (!Number.isFinite(parsed)) return row;
+  const canContinue =
+    Boolean(preview) &&
+    allocationBalanced &&
+    validationsPassed &&
+    blockingMessages.length === 0 &&
+    placementComplete;
 
-        const safeValue = Math.max(0, Math.min(parsed, rowMaximum));
-        return {
-          ...row,
-          amount: String(Math.round(safeValue * 10000) / 10000),
-        };
-      });
+  const qualificationCV = toNumber(preview?.summary?.qualify_cv);
+  const cvPerExtraTc = toNumber(
+    preview?.summary?.base_product_cv ?? preview?.base_product_cv,
+  );
+
+  const getCurrentTotalExcept = (allocationKey: string): number =>
+    allocations.reduce((sum, item, index) => {
+      const key = getAllocationKey(item, index, preview?.summary?.nodes);
+      return sum + (key === allocationKey ? 0 : getAmount(key, toNumber(item.cv)));
+    }, 0);
+
+  const getAmountMaximum = (allocationKey: string): number =>
+    Math.max(0, totalCV - getCurrentTotalExcept(allocationKey));
+
+  const updateAmount = (allocationKey: string, rawValue: string) => {
+    setAmounts((current) => {
+      if (rawValue.trim() === "") {
+        return { ...current, [allocationKey]: "" };
+      }
+
+      const parsed = Number(rawValue);
+      if (!Number.isFinite(parsed)) return current;
+
+      const otherTotal = allocations.reduce((sum, item, index) => {
+        const key = getAllocationKey(item, index, preview?.summary?.nodes);
+        return sum + (key === allocationKey ? 0 : getAmount(key, toNumber(item.cv)));
+      }, 0);
+      const maximum = Math.max(0, totalCV - otherTotal);
+      const safeValue = Math.max(0, Math.min(parsed, maximum));
+
+      return {
+        ...current,
+        [allocationKey]: String(Math.round(safeValue * 10000) / 10000),
+      };
     });
   };
 
-  const adjustAmount = (target: string, direction: "increase" | "decrease") => {
-    const row = rows.find((item) => item.target === target);
-    if (!row) return;
-
-    const currentAmount = toNumber(row.amount);
+  const adjustAmount = (
+    allocationKey: string,
+    fallback: number,
+    direction: "increase" | "decrease",
+  ) => {
+    const currentAmount = getAmount(allocationKey, fallback);
+    const maximum = getAmountMaximum(allocationKey);
     const nextAmount =
       direction === "increase"
-        ? Math.min(getRowMaximum(target), currentAmount + 1)
+        ? Math.min(maximum, currentAmount + 1)
         : Math.max(0, currentAmount - 1);
+    updateAmount(allocationKey, String(nextAmount));
+  };
 
-    updateAmount(target, String(nextAmount));
+  const updateExtraTcParent = (target: string, selectedKey: string) => {
+    const option = placementOptions.find((item) => item.key === selectedKey);
+    if (!option) return;
+
+    setExtraTcRows((current) =>
+      current.map((row) =>
+        row.target === target
+          ? {
+            ...row,
+            placementMemberId: option.memberId,
+            baId: option.baId,
+          }
+          : row,
+      ),
+    );
+  };
+
+  const updateExtraTcSide = (target: string, value: string) => {
+    const side = Number(value);
+    if (side !== 1 && side !== 2) return;
+
+    setExtraTcRows((current) =>
+      current.map((row) => (row.target === target ? { ...row, side } : row)),
+    );
+  };
+
+  const buildRequestPayload = () => {
+    const nodes = preview?.summary?.nodes;
+
+    const requestAllocations = allocations
+      .map((item, index) => {
+        const key = getAllocationKey(item, index, nodes);
+        const cv = getAmount(key, toNumber(item.cv));
+        if (cv <= 0) return null;
+
+        if (hasExtraTc) {
+          const extraIndex = getAllocationExtraIndex(item);
+          if (extraIndex === null) return null;
+          return { extra_tc: extraIndex, cv };
+        }
+
+        const baId = getExistingBaId(item, nodes);
+        if (!baId) {
+          throw new Error(
+            `BA ID is missing for allocation ${String(item.target ?? index)}.`,
+          );
+        }
+        return { ba_id: baId, cv };
+      })
+      .filter(
+        (item): item is { extra_tc: number; cv: number } | { ba_id: string; cv: number } =>
+          item !== null,
+      );
+
+    const requestExtraTcs = hasExtraTc
+      ? extraTcRows.map((row) => {
+        if (
+          !row.placementMemberId ||
+          !row.baId ||
+          row.baId === "—" ||
+          (row.side !== 1 && row.side !== 2)
+        ) {
+          throw new Error(`Complete the placement details for ${row.label}.`);
+        }
+
+        return {
+          placement_member_id: row.placementMemberId,
+          placement_ba_id: row.baId,
+          side: Number(row.side),
+        };
+      })
+      : [];
+
+    return {
+      allocations: requestAllocations,
+      extra_tcs: requestExtraTcs,
+    };
+  };
+
+  const buildCallbackAllocations = (
+    requestAllocations: Array<
+      { extra_tc: number; cv: number } | { ba_id: string; cv: number }
+    >,
+  ): BVAllocationSelection[] => {
+    if (hasExtraTc) {
+      return requestAllocations.map((item) => {
+        if (!("extra_tc" in item)) {
+          throw new Error("Unexpected BA allocation in Extra TC mode.");
+        }
+        const placement = extraTcRows.find((row) => row.index === item.extra_tc);
+        return {
+          target: `${EXTRA_TC_TARGET_PREFIX}${item.extra_tc}`,
+          extra_tc: item.extra_tc,
+          cv: item.cv.toFixed(4),
+          reason: "extra_tc",
+          ...(placement?.placementMemberId !== undefined
+            ? { placement_member_id: placement.placementMemberId }
+            : {}),
+          ...(placement?.baId && placement.baId !== "—"
+            ? { placement_ba_id: placement.baId }
+            : {}),
+          ...(placement?.side !== undefined ? { side: placement.side } : {}),
+        };
+      });
+    }
+
+    return requestAllocations.map((item) => {
+      if (!("ba_id" in item)) {
+        throw new Error("Unexpected Extra TC allocation without Extra TCs.");
+      }
+      return {
+        target: item.ba_id,
+        extra_tc: null,
+        cv: item.cv.toFixed(4),
+        reason: "manual",
+        ba_id: item.ba_id,
+      };
+    });
   };
 
   const handleContinue = async () => {
-    if (busy || hasExceededLimit || !hasEligibleTargets) return;
-
-    const result: BVAllocationSelection[] = rows.map((row) => ({
-      target: row.target,
-      extra_tc: row.extraTc,
-      cv: toNumber(row.amount).toFixed(4),
-      reason: row.reason,
-      ...(row.placementMemberId !== undefined
-        ? { placement_member_id: row.placementMemberId }
-        : {}),
-      ...(row.baId !== "—" ? { placement_ba_id: row.baId } : {}),
-      ...(row.side !== undefined ? { side: row.side } : {}),
-    }));
-
-    const allocationsPayload = result.map((item) => {
-      const targetMatch = item.target.match(/^extra_tc:(\d+)$/);
-      const extraTc =
-        item.extra_tc !== null && Number.isInteger(item.extra_tc)
-          ? item.extra_tc
-          : Number(targetMatch?.[1]);
-
-      if (!Number.isInteger(extraTc) || extraTc < 0) {
-        throw new Error("Invalid TC allocation index");
-      }
-
-      return {
-        extra_tc: extraTc,
-        cv: toNumber(item.cv),
-      };
-    });
-
-    const extraTcsPayload = result.map((item) => ({
-      ...(item.placement_member_id !== undefined
-        ? { placement_member_id: item.placement_member_id }
-        : {}),
-      ...(item.placement_ba_id
-        ? { placement_ba_id: item.placement_ba_id }
-        : {}),
-      ...(item.side !== undefined ? { side: item.side } : {}),
-    }));
+    if (busy || !canContinue) return;
 
     try {
       setSubmitError(null);
+      const payload = buildRequestPayload();
       setIsContinuing(true);
 
-      await updateCVAllocation({
-        allocations: allocationsPayload,
-        extra_tcs: extraTcsPayload,
-      }).unwrap();
-
-      // Keep the modal and full-screen loading overlay visible until route navigation.
-      const navigationAccepted = onContinue(result);
-      if (navigationAccepted === false) {
-        setIsContinuing(false);
+      const response = await updateCVAllocation(payload as any).unwrap();
+      if (response?.success === false) {
+        throw new Error(response.message || "CV allocation could not be updated.");
       }
+
+      // Keep modal and loader mounted until CartPage changes the route.
+      const accepted = onContinue(buildCallbackAllocations(payload.allocations as any));
+      if (accepted === false) setIsContinuing(false);
     } catch (error: unknown) {
-      const apiMessage = (error as any)?.data?.message;
-      const message =
+      const apiMessage = (error as { data?: { message?: string } })?.data?.message;
+      setSubmitError(
         apiMessage ||
         (error instanceof Error ? error.message : "") ||
-        "Failed to update CV allocation. Please try again.";
-      setSubmitError(message);
+        "Failed to update CV allocation. Please try again.",
+      );
       setIsContinuing(false);
     }
   };
 
-  // Skip bypasses the CV update API, but still locks the page during redirect.
+  // Explicit Skip action: do not call Update CV Allocation; let CartPage route
+  // directly to checkout. The overlay remains visible until that route loads.
   const handleSkip = () => {
     if (busy) return;
-
     setSubmitError(null);
     setIsContinuing(true);
 
     try {
-      const navigationAccepted = onContinue([]);
-      if (navigationAccepted === false) {
-        setIsContinuing(false);
-      }
+      const accepted = onContinue([]);
+      if (accepted === false) setIsContinuing(false);
     } catch (error) {
       setSubmitError(
         error instanceof Error ? error.message : "Unable to continue to payment.",
@@ -465,8 +733,9 @@ export default function BVAllocationModal({
           role="dialog"
           aria-modal="true"
           aria-labelledby="cv-allocation-title"
-          className="flex max-h-[94dvh] w-full max-w-[1060px] flex-col overflow-hidden rounded-2xl bg-white shadow-[0_24px_90px_rgba(0,0,0,0.35)]"
+          className="flex max-h-[94dvh] w-full max-w-[1120px] flex-col overflow-hidden rounded-2xl bg-white shadow-[0_24px_90px_rgba(0,0,0,0.35)]"
         >
+          {/* HEADER */}
           <div className="shrink-0 border-b border-[#E9EDF2] px-5 py-4 sm:px-7 sm:py-5">
             <div className="relative">
               <div className="min-w-0 pr-10 sm:pr-[300px]">
@@ -485,9 +754,8 @@ export default function BVAllocationModal({
                   CV Allocation
                 </h2>
                 <p className="mt-1 max-w-[720px] text-[12px] leading-5 text-[#68756D]">
-                  Review and distribute the CV earned from this order across your
-                  eligible TCs. Use the plus/minus controls or enter an amount
-                  manually for each TC.
+                  Distribute the available CV manually. Already-qualified Tracking
+                  Centres are locked and cannot be changed.
                 </p>
               </div>
 
@@ -523,8 +791,10 @@ export default function BVAllocationModal({
             </div>
           </div>
 
+          {/* BODY */}
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
+            {/* SUMMARY */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-stretch">
               <div className="rounded-xl border border-[#DDEBE2] bg-[#F5FBF7] p-4">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#668070]">
                   CV available to distribute
@@ -533,75 +803,106 @@ export default function BVAllocationModal({
                   <span className="text-[28px] font-bold tracking-[-0.04em] text-[#173E2B]">
                     {formatCV(totalCV)}
                   </span>
-                  <span className="text-[11px] font-medium text-[#668070]">
-                    CV
-                  </span>
+                  <span className="text-[11px] font-medium text-[#668070]">CV</span>
                 </div>
                 {preview?.main_ba_id && (
                   <p className="mt-1 text-[10px] text-[#748278]">
                     Main BA ID: {preview.main_ba_id}
                   </p>
                 )}
+                <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-[#DDEBE2] pt-3 text-[10px] text-[#668070]">
+                  <span>
+                    Qualification CV: <strong>{formatCV(qualificationCV)}</strong>
+                  </span>
+                  <span>
+                    CV per Extra TC: <strong>{formatCV(cvPerExtraTc)}</strong>
+                  </span>
+                  <span>
+                    Extra TC count: <strong>{extraTcCount}</strong>
+                  </span>
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 sm:min-w-[270px]">
-                <div className="rounded-xl border border-[#E7EAF0] bg-white p-3">
-                  <p className="text-[10px] text-[#89919D]">Allocated CV</p>
-                  <p className="mt-1 text-[18px] font-semibold tabular-nums text-[#202B23]">
-                    {formatCV(allocatedCV)}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-[#E7EAF0] bg-white p-3">
-                  <p className="text-[10px] text-[#89919D]">Remaining CV</p>
-                  <p className="mt-1 text-[18px] font-semibold tabular-nums text-[#16845B]">
-                    {formatCV(remainingCV)}
-                  </p>
-                </div>
-              </div>
+           
             </div>
 
+            {/* EXISTING TRACKING CENTRES: QUALIFIED ROWS ARE READ-ONLY */}
             <div className="mt-5 overflow-hidden rounded-xl border border-[#E4E7EC]">
-              <div className="hidden grid-cols-[minmax(0,1fr)_minmax(260px,0.9fr)] items-center gap-3 bg-[#F5F6F7] px-4 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-[#667085] sm:grid sm:px-5">
-                <span>TC details</span>
-                <span className="text-center">New CV to add</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F5F6F7] px-4 py-3 sm:px-5">
+                <h3 className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#667085]">
+                  Existing Tracking Centres
+                </h3>
+                <span className="text-[9px] font-medium text-[#98A2B3]">
+                  TC 001 – TC 003
+                </span>
               </div>
 
-              {rows.length > 0 ? (
-                <div className="divide-y divide-[#EAECF0]">
-                  {rows.map((row) => {
-                    const rowMaximum = getRowMaximum(row.target);
-                    const amount = toNumber(row.amount);
+              <div className="hidden grid-cols-[minmax(150px,1.4fr)_minmax(90px,0.7fr)_minmax(190px,1.1fr)_minmax(90px,0.7fr)] gap-3 border-b border-[#EAECF0] bg-white px-4 py-2.5 text-[9px] font-bold uppercase tracking-[0.06em] text-[#98A2B3] sm:grid sm:px-5">
+                <span>TC details</span>
+                <span className="text-right">Existing CV</span>
+                <span className="text-center">New CV to add</span>
+                <span className="text-right">Final CV</span>
+              </div>
 
-                    return (
-                      <div
-                        key={row.target}
-                        className="grid grid-cols-1 gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(260px,0.9fr)] sm:items-center sm:gap-3 sm:px-5"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-[13px] font-semibold text-[#202B23]">
+              <div className="divide-y divide-[#EAECF0]">
+                {existingTcRows.map((row) => {
+                  const newCV = getAmount(row.allocationKey, row.fallbackNewCV);
+                  const maximum = getAmountMaximum(row.allocationKey);
+                  const canEdit = !row.isQualified && !hasExtraTc;
+                  const finalCV = row.existingCV + newCV;
+
+                  return (
+                    <div
+                      key={row.key}
+                      className="grid grid-cols-2 gap-x-3 gap-y-2 px-4 py-3.5 sm:grid-cols-[minmax(150px,1.4fr)_minmax(90px,0.7fr)_minmax(190px,1.1fr)_minmax(90px,0.7fr)] sm:items-center sm:px-5"
+                    >
+                      <div className="col-span-2 min-w-0 sm:col-span-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-[12px] font-semibold text-[#202B23]">
                             {row.label}
                           </p>
-                          <p className="mt-0.5 break-all text-[10px] text-[#89919D]">
-                            {row.baId}
-                            {row.side === 1
-                              ? " · Left"
-                              : row.side === 2
-                                ? " · Right"
-                                : ""}
-                          </p>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[8px] font-semibold ${row.isQualified
+                                ? "bg-[#EAF7EF] text-[#16845B]"
+                                : "bg-[#FFF7E8] text-[#A15C00]"
+                              }`}
+                          >
+                            {row.isQualified ? "Qualified" : "Not qualified"}
+                          </span>
                         </div>
-
-                        <div>
-                          <p className="mb-1 text-[10px] text-[#89919D] sm:hidden">
-                            New CV to add
+                        <p className="mt-0.5 break-all text-[10px] text-[#89919D]">
+                          {row.baId}
+                        </p>
+                        {!row.isQualified && row.requiredCV > 0 && (
+                          <p className="mt-0.5 text-[9px] text-[#98A2B3]">
+                            Required qualification CV: {formatCV(row.requiredCV)}
                           </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between sm:block sm:text-right">
+                        <span className="text-[9px] text-[#98A2B3] sm:hidden">
+                          Existing CV
+                        </span>
+                        <span className="text-[12px] font-medium tabular-nums text-[#475467]">
+                          {formatCV(row.existingCV)}
+                        </span>
+                      </div>
+
+                      <div>
+                        <p className="mb-1 text-[9px] text-[#98A2B3] sm:hidden">
+                          New CV to add
+                        </p>
+                        {canEdit ? (
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => adjustAmount(row.target, "decrease")}
-                              disabled={busy || amount <= 0}
-                              aria-label={`Decrease ${row.label} allocation`}
-                              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#D0D5DD] bg-white text-[#475467] transition hover:border-[#16845B] hover:bg-[#F0F8F3] hover:text-[#16845B] disabled:cursor-not-allowed disabled:opacity-35"
+                              onClick={() =>
+                                adjustAmount(row.allocationKey, row.fallbackNewCV, "decrease")
+                              }
+                              disabled={busy || newCV <= 0}
+                              aria-label={`Decrease ${row.label} CV`}
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#D0D5DD] bg-white text-[#475467] transition hover:border-[#16845B] hover:text-[#16845B] disabled:cursor-not-allowed disabled:opacity-35"
                             >
                               <Minus className="h-4 w-4" />
                             </button>
@@ -609,78 +910,280 @@ export default function BVAllocationModal({
                               type="number"
                               inputMode="decimal"
                               min="0"
-                              max={rowMaximum}
+                              max={maximum}
                               step="0.0001"
-                              value={row.amount}
+                              value={amounts[row.allocationKey] ?? String(row.fallbackNewCV)}
                               disabled={busy}
                               onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                                updateAmount(row.target, event.target.value)
+                                updateAmount(row.allocationKey, event.target.value)
                               }
-                              aria-label={`CV to add for ${row.label}`}
-                              className="h-10 min-w-0 flex-1 rounded-lg border border-[#D0D5DD] bg-white px-3 text-center text-[13px] font-semibold tabular-nums text-[#202B23] outline-none transition focus:border-[#16845B] focus:ring-2 focus:ring-[#16845B]/10 disabled:bg-[#F2F4F7]"
+                              aria-label={`New CV for ${row.label}`}
+                              className="h-9 min-w-0 flex-1 rounded-lg border border-[#D0D5DD] bg-white px-2 text-center text-[12px] font-semibold tabular-nums text-[#202B23] outline-none focus:border-[#16845B] disabled:bg-[#F2F4F7]"
                             />
                             <button
                               type="button"
-                              onClick={() => adjustAmount(row.target, "increase")}
-                              disabled={
-                                busy ||
-                                amount >= rowMaximum ||
-                                remainingCV <= 0
+                              onClick={() =>
+                                adjustAmount(row.allocationKey, row.fallbackNewCV, "increase")
                               }
-                              aria-label={`Increase ${row.label} allocation`}
+                              disabled={busy || newCV >= maximum || remainingCV <= 0}
+                              aria-label={`Increase ${row.label} CV`}
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#16845B] bg-[#16845B] text-white transition hover:bg-[#106B49] disabled:cursor-not-allowed disabled:border-[#D0D5DD] disabled:bg-[#F2F4F7] disabled:text-[#98A2B3]"
+                            >
+                              <Plus className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between sm:justify-center">
+                            <span className="text-[9px] text-[#98A2B3] sm:hidden">
+                              Locked
+                            </span>
+                            <span className="text-[12px] font-semibold tabular-nums text-[#475467]">
+                              {formatCV(newCV)}
+                            </span>
+                          </div>
+                        )}
+                        {canEdit && (
+                          <p className="mt-1 text-right text-[9px] text-[#98A2B3]">
+                            Maximum: {formatCV(maximum)} CV
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between sm:block sm:text-right">
+                        <span className="text-[9px] text-[#98A2B3] sm:hidden">
+                          Final CV
+                        </span>
+                        <span className="text-[12px] font-semibold tabular-nums text-[#173E2B]">
+                          {formatCV(finalCV)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="border-t border-[#EAECF0] bg-[#FCFCFD] px-4 py-2.5 text-[10px] text-[#667085] sm:px-5">
+                Qualified Tracking Centres are locked. Their existing CV and allocation cannot be edited.
+              </p>
+            </div>
+
+            {/* EXTRA TRACKING CENTRES */}
+            {hasExtraTc && (
+              <div className="mt-5 overflow-hidden rounded-xl border border-[#E4E7EC]">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F5F6F7] px-4 py-3 sm:px-5">
+                  <h3 className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#667085]">
+                    Extra Tracking Centres
+                  </h3>
+                  <span className="rounded-full bg-[#EAF7EF] px-2 py-1 text-[9px] font-semibold text-[#16845B]">
+                    {extraTcCount} Extra TCs
+                  </span>
+                </div>
+
+                <div className="hidden grid-cols-[minmax(130px,0.8fr)_minmax(190px,1.1fr)_minmax(210px,1.3fr)_minmax(90px,0.7fr)] gap-3 border-b border-[#EAECF0] bg-white px-4 py-2.5 text-[9px] font-bold uppercase tracking-[0.06em] text-[#98A2B3] sm:grid sm:px-5">
+                  <span>Extra TC details</span>
+                  <span>Placement parent / side</span>
+                  <span className="text-center">New CV to add</span>
+                  <span className="text-right">Allocated CV</span>
+                </div>
+
+                <div className="divide-y divide-[#EAECF0]">
+                  {extraTcRows.map((row) => {
+                    const amount = getAmount(row.allocationKey, row.fallbackCV);
+                    const maximum = getAmountMaximum(row.allocationKey);
+                    const selectedParentKey =
+                      row.placementMemberId !== undefined && row.baId !== "—"
+                        ? `${row.placementMemberId}::${row.baId}`
+                        : "";
+                    const rowPlacementOptions = placementOptions.some(
+                      (option) => option.key === selectedParentKey,
+                    )
+                      ? placementOptions
+                      : selectedParentKey
+                        ? [
+                          ...placementOptions,
+                          {
+                            key: selectedParentKey,
+                            memberId: Number(row.placementMemberId),
+                            baId: row.baId,
+                          },
+                        ]
+                        : placementOptions;
+
+                    return (
+                      <div
+                        key={row.target}
+                        className="grid grid-cols-1 gap-3 px-4 py-4 sm:grid-cols-[minmax(130px,0.8fr)_minmax(190px,1.1fr)_minmax(210px,1.3fr)_minmax(90px,0.7fr)] sm:items-center sm:px-5"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[12px] font-semibold text-[#202B23]">
+                            {row.label}
+                          </p>
+
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-[minmax(0,1fr)_100px]">
+                          <label className="min-w-0">
+                            <span className="mb-1 block text-[9px] text-[#98A2B3]">
+                              Placement parent
+                            </span>
+                            <select
+                              value={selectedParentKey}
+                              onChange={(event: ChangeEvent<HTMLSelectElement>) =>
+                                updateExtraTcParent(row.target, event.target.value)
+                              }
+                              disabled={busy || rowPlacementOptions.length === 0}
+                              className="h-10 w-full min-w-0 rounded-lg border border-[#D0D5DD] bg-white px-2 text-[10px] font-medium text-[#344054] outline-none focus:border-[#16845B] disabled:bg-[#F2F4F7]"
+                              aria-label={`Placement parent for ${row.label}`}
+                            >
+                              {rowPlacementOptions.length === 0 ? (
+                                <option value="">No placement options</option>
+                              ) : (
+                                rowPlacementOptions.map((option) => (
+                                  <option key={option.key} value={option.key}>
+                                    {option.baId}
+                                  </option>
+                                ))
+                              )}
+                            </select>
+                          </label>
+
+                          <label>
+                            <span className="mb-1 block text-[9px] text-[#98A2B3]">
+                              Side
+                            </span>
+                            <select
+                              value={row.side === 1 || row.side === 2 ? String(row.side) : ""}
+                              onChange={(event: ChangeEvent<HTMLSelectElement>) =>
+                                updateExtraTcSide(row.target, event.target.value)
+                              }
+                              disabled={busy}
+                              className="h-10 w-full rounded-lg border border-[#D0D5DD] bg-white px-2 text-[10px] font-medium text-[#344054] outline-none focus:border-[#16845B] disabled:bg-[#F2F4F7]"
+                              aria-label={`Placement side for ${row.label}`}
+                            >
+                              <option value="">Select side</option>
+                              <option value="1">Left</option>
+                              <option value="2">Right</option>
+                            </select>
+                          </label>
+                        </div>
+
+                        <div>
+                          <p className="mb-1 text-[9px] text-[#89919D] sm:hidden">
+                            New CV to add
+                          </p>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                adjustAmount(row.allocationKey, row.fallbackCV, "decrease")
+                              }
+                              disabled={busy || amount <= 0}
+                              aria-label={`Decrease ${row.label} CV`}
+                              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#D0D5DD] bg-white text-[#475467] transition hover:border-[#16845B] hover:text-[#16845B] disabled:cursor-not-allowed disabled:opacity-35"
+                            >
+                              <Minus className="h-4 w-4" />
+                            </button>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min="0"
+                              max={maximum}
+                              step="0.0001"
+                              value={amounts[row.allocationKey] ?? String(row.fallbackCV)}
+                              disabled={busy}
+                              onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                                updateAmount(row.allocationKey, event.target.value)
+                              }
+                              aria-label={`New CV for ${row.label}`}
+                              className="h-10 min-w-0 flex-1 rounded-lg border border-[#D0D5DD] bg-white px-2 text-center text-[12px] font-semibold tabular-nums text-[#202B23] outline-none focus:border-[#16845B] disabled:bg-[#F2F4F7]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                adjustAmount(row.allocationKey, row.fallbackCV, "increase")
+                              }
+                              disabled={busy || amount >= maximum || remainingCV <= 0}
+                              aria-label={`Increase ${row.label} CV`}
                               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#16845B] bg-[#16845B] text-white transition hover:bg-[#106B49] disabled:cursor-not-allowed disabled:border-[#D0D5DD] disabled:bg-[#F2F4F7] disabled:text-[#98A2B3]"
                             >
                               <Plus className="h-4 w-4" />
                             </button>
                           </div>
                           <p className="mt-1 text-right text-[9px] text-[#98A2B3]">
-                            Maximum for this TC: {formatCV(rowMaximum)} CV
+                            Maximum: {formatCV(maximum)} CV
                           </p>
+                        </div>
+
+                        <div className="flex items-center justify-between sm:block sm:text-right">
+                          <span className="text-[9px] text-[#98A2B3] sm:hidden">
+                            Allocated CV
+                          </span>
+                          <span className="text-[13px] font-semibold tabular-nums text-[#173E2B]">
+                            {formatCV(amount)} CV
+                          </span>
                         </div>
                       </div>
                     );
                   })}
                 </div>
-              ) : (
-                <div className="flex items-start gap-3 p-5">
-                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#B54708]" />
+                {extraTcRows.length !== extraTcCount && (
+                  <div className="border-t border-[#F2B8AF] bg-[#FFF5F2] px-4 py-3 text-[10px] text-[#B42318] sm:px-5">
+                    The API reports {extraTcCount} Extra TCs, but {extraTcRows.length} placement records were returned. Refresh the checkout summary before continuing.
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* VALIDATION / BLOCKING MESSAGES */}
+            {blockingMessages.length > 0 && (
+              <div role="alert" className="mt-4 rounded-xl border border-[#F2B8AF] bg-[#FFF5F2] p-3.5">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B42318]" />
                   <div>
-                    <p className="text-[12px] font-semibold leading-5 text-[#344054]">
-                      Your account is not yet placed in the Ignite network.
+                    <p className="text-[11px] font-semibold text-[#8F3023]">
+                      CV allocation cannot continue
                     </p>
+                    <ul className="mt-1 list-disc space-y-1 pl-4 text-[10px] text-[#8F3023]">
+                      {blockingMessages.map((message, index) => (
+                        <li key={`${message}-${index}`}>{message}</li>
+                      ))}
+                    </ul>
                   </div>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
-            <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#E5EAF0] bg-[#F8FAFC] p-3.5">
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#667085]" />
-              <p className="text-[10.5px] leading-5 text-[#667085]">
-                You can split the available CV between multiple TCs. The combined
-                amount across all rows is restricted to the available CV and
-                cannot exceed it. Review the allocation carefully before
-                continuing to checkout.
-              </p>
-            </div>
+            {failedValidations.length > 0 && (
+              <div className="mt-3 flex items-start gap-2 rounded-lg bg-[#FFF8E8] p-3 text-[10px] text-[#946200]">
+                <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>Backend validations pending: {failedValidations.join(", ")}</span>
+              </div>
+            )}
 
-            {hasExceededLimit && (
-              <div className="mt-3 flex items-center gap-2 rounded-lg bg-[#FFF2F0] p-3 text-[11px] text-[#B42318]">
-                <AlertTriangle className="h-4 w-4 shrink-0" />
-                Total allocation cannot be greater than {formatCV(totalCV)} CV.
+            {!allocationBalanced && (
+              <div className="mt-3 flex items-start gap-2 rounded-lg bg-[#FFF8E8] p-3 text-[10px] text-[#946200]">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  Allocated CV must equal available CV. Remaining: {formatCV(remainingCV)} CV.
+                </span>
+              </div>
+            )}
+
+            {!placementComplete && hasExtraTc && (
+              <div className="mt-3 flex items-start gap-2 rounded-lg bg-[#FFF8E8] p-3 text-[10px] text-[#946200]">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>Complete the placement parent and side for every Extra TC.</span>
               </div>
             )}
 
             {submitError && (
-              <div
-                role="alert"
-                className="mt-3 flex items-start gap-2 rounded-lg bg-[#FFF2F0] p-3 text-[11px] text-[#B42318]"
-              >
+              <div role="alert" className="mt-3 flex items-start gap-2 rounded-lg bg-[#FFF2F0] p-3 text-[11px] text-[#B42318]">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{submitError}</span>
               </div>
             )}
           </div>
 
+          {/* FOOTER */}
           <div className="flex shrink-0 flex-col-reverse gap-3 border-t border-[#E9EDF2] bg-[#FCFCFD] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
             <button
               type="button"
@@ -700,6 +1203,7 @@ export default function BVAllocationModal({
               >
                 Skip &amp; Continue to Payment
               </button>
+
               <div className="text-right">
                 <p className="text-[9px] uppercase tracking-[0.1em] text-[#98A2B3]">
                   Total CV allocation
@@ -708,16 +1212,17 @@ export default function BVAllocationModal({
                   {formatCV(allocatedCV)} / {formatCV(totalCV)} CV
                 </p>
               </div>
+
               <button
                 type="button"
                 onClick={handleContinue}
-                disabled={busy || hasExceededLimit || !hasEligibleTargets}
+                disabled={busy || !canContinue}
                 className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#173E2B] px-5 text-[12px] font-semibold text-white transition hover:bg-[#20543A] disabled:cursor-not-allowed disabled:bg-[#AAB8AF]"
               >
                 {busy ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    {isUpdatingCV ? "Updating CV..." : "Redirecting to payment..."}
+                    {isUpdatingCV ? "Updating CV..." : "Redirecting to checkout..."}
                   </>
                 ) : (
                   <>
@@ -732,6 +1237,7 @@ export default function BVAllocationModal({
         </section>
       </div>
 
+      {/* Full-screen loader remains until CartPage changes route. */}
       {isContinuing && (
         <div
           className="fixed inset-0 flex items-center justify-center bg-[#101828]/85 px-5 py-8 backdrop-blur-md"
