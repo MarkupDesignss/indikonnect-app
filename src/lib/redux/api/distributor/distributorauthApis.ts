@@ -89,69 +89,21 @@ export type Step2PlacementResponse = Omit<
   message?: string;
 };
 
-// Registration token shared across OTP, Step 1 and Step 2.
-export function getRegistrationToken(): string {
-  if (typeof window === "undefined") return "";
-  return (
-    [
-      "distributor_temp_token",
-      "distributor_registration_token",
-      "temp_token",
-      "registration_token",
-    ]
-      .map((key) => localStorage.getItem(key)?.trim() || "")
-      .find(Boolean) || ""
-  );
-}
-
+// Prefer the registration session token; never hardcode a token.
 function registrationHeaders(): Record<string, string> {
-  const token = getRegistrationToken();
+  const token =
+    typeof window !== "undefined"
+      ? (
+          localStorage.getItem("distributor_temp_token") ||
+          localStorage.getItem("temp_token") ||
+          ""
+        ).trim()
+      : "";
   return {
     Accept: "application/json",
     "Content-Type": "application/json",
     ...(token ? { "X-Registration-Token": token } : {}),
   };
-}
-
-// Capture a token issued by an earlier registration endpoint. If no new
-// token is returned, retain the existing token instead of clearing it.
-function rememberRegistrationToken(response: unknown, meta?: unknown): void {
-  if (
-    typeof window === "undefined" ||
-    !response ||
-    typeof response !== "object"
-  )
-    return;
-  const body = response as Record<string, unknown>;
-  if (
-    body.status === false ||
-    body.success === false ||
-    body.status === "error" ||
-    body.status === "failed"
-  )
-    return;
-  const nested =
-    body.data && typeof body.data === "object"
-      ? (body.data as Record<string, unknown>)
-      : {};
-  const headers = (
-    meta as
-      | { response?: { headers?: { get(name: string): string | null } } }
-      | undefined
-  )?.response?.headers;
-  const candidates = [
-    headers?.get("X-Registration-Token"),
-    body.registration_token,
-    nested.registration_token,
-    body.temp_token,
-    nested.temp_token,
-    body.token,
-    nested.token,
-  ];
-  const token = candidates.find(
-    (value): value is string => typeof value === "string" && !!value.trim(),
-  );
-  if (token) localStorage.setItem("distributor_temp_token", token.trim());
 }
 
 // =====================================================
@@ -325,10 +277,6 @@ export const distributorAuthApi = baseApi.injectEndpoints({
           body: requestBody,
         };
       },
-      transformResponse: (response: SendOTPResponse, meta) => {
-        rememberRegistrationToken(response, meta);
-        return response;
-      },
       invalidatesTags: [],
     }),
 
@@ -351,10 +299,6 @@ export const distributorAuthApi = baseApi.injectEndpoints({
           method: "POST",
           body: requestBody,
         };
-      },
-      transformResponse: (response: VerifyOTPResponse, meta) => {
-        rememberRegistrationToken(response, meta);
-        return response;
       },
       invalidatesTags: [
         DISTRIBUTOR_TAGS.CHECK_STATUS,
@@ -381,10 +325,6 @@ export const distributorAuthApi = baseApi.injectEndpoints({
           method: "POST",
           body: requestBody,
         };
-      },
-      transformResponse: (response: VerifyOTPResponse, meta) => {
-        rememberRegistrationToken(response, meta);
-        return response;
       },
       invalidatesTags: [
         DISTRIBUTOR_TAGS.CHECK_STATUS,
@@ -424,16 +364,7 @@ export const distributorAuthApi = baseApi.injectEndpoints({
           body.password_confirmation = data.password_confirmation;
         }
 
-        return {
-          url: "/distributor/step1-personal",
-          method: "POST",
-          headers: registrationHeaders(),
-          body,
-        };
-      },
-      transformResponse: (response: Step1PersonalResponse, meta) => {
-        rememberRegistrationToken(response, meta);
-        return response;
+        return { url: "/distributor/step1-personal", method: "POST", body };
       },
       invalidatesTags: [
         ...stepChainTags(1),
@@ -469,32 +400,18 @@ export const distributorAuthApi = baseApi.injectEndpoints({
       Step2PlacementResponse,
       Step2PlacementRequest
     >({
-      queryFn: async (data, _api, _extraOptions, baseQuery) => {
-        const headers = registrationHeaders();
-        if (!headers["X-Registration-Token"]) {
-          return {
-            error: {
-              status: "CUSTOM_ERROR" as const,
-              error:
-                "Registration token missing. Please verify your mobile or email again.",
-            },
-          };
-        }
-        const result = await baseQuery({
-          url: "/distributor/step2-sponsor",
-          method: "POST",
-          headers,
-          body: {
-            phone: data.phone,
-            sponsor_id: data.sponsor_id,
-            preferred_placement_ba_id: data.preferred_placement_ba_id,
-            placement_tracking_centre: data.placement_tracking_centre,
-            placement_leg: data.placement_leg,
-          },
-        });
-        if (result.error) return { error: result.error };
-        return { data: result.data as Step2PlacementResponse };
-      },
+      query: (data) => ({
+        url: "/distributor/step2-sponsor",
+        method: "POST",
+        headers: registrationHeaders(),
+        body: {
+          phone: data.phone,
+          sponsor_id: data.sponsor_id,
+          preferred_placement_ba_id: data.preferred_placement_ba_id,
+          placement_tracking_centre: data.placement_tracking_centre,
+          placement_leg: data.placement_leg,
+        },
+      }),
       invalidatesTags: (result, error) =>
         !error &&
         (result?.status === true ||

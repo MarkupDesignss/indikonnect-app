@@ -2,15 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import {
-  PlusCircle,
-  AlertTriangle,
-  X,
-  Loader2,
-  CheckCircle,
-  Users,
-  BadgeCheck,
-} from "lucide-react";
+import { PlusCircle, AlertTriangle, X, Loader2, CheckCircle, Users, BadgeCheck } from "lucide-react";
 import { Input } from "@/components/common/Input";
 import { InfoBox } from "@/features/distributor/registration/components/InfoBox";
 import { FormActions } from "@/features/distributor/registration/components/FormActions";
@@ -21,7 +13,6 @@ import {
   useLazyGetStepDataQuery,
   useCheckDistributorMutation,
   distributorAuthApi,
-  getRegistrationToken,
   useVerifyDistributorPlacementMutation,
   useStep2SponsorMutation,
   type VerifiedPlacement,
@@ -31,41 +22,21 @@ import authApi from "@/lib/redux/api/authApi";
 
 const theme = {
   font: "'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif",
-  gold: "#F9C744",
-  goldDark: "#E6B33D",
-  goldDeep: "#C9922A",
-  navy: "#06101E",
-  navySoft: "#0B1B2E",
+  gold: "#F9C744", goldDark: "#E6B33D", goldDeep: "#C9922A",
+  navy: "#06101E", navySoft: "#0B1B2E",
 };
 
 // API expects the verified phone without the leading +.
 function normalizePhone(value: unknown): string {
-  const digits = String(value ?? "")
-    .replace(/\D/g, "")
-    .replace(/^0+/, "");
+  const digits = String(value ?? "").replace(/\D/g, "").replace(/^0+/, "");
   return digits.length === 10 ? `91${digits}` : digits;
 }
 
 function errorMessage(error: unknown, fallback: string): string {
-  const e = error as
-    | {
-        data?: {
-          message?: string;
-          error?: string;
-          errors?: Record<string, string[] | string>;
-        };
-        message?: string;
-      }
-    | undefined;
+  const e = error as { data?: { message?: string; error?: string; errors?: Record<string, string[] | string> }; message?: string } | undefined;
   const fields = e?.data?.errors;
   const first = fields && Object.values(fields)[0];
-  return (
-    (Array.isArray(first) ? first[0] : first) ||
-    e?.data?.message ||
-    e?.data?.error ||
-    e?.message ||
-    fallback
-  );
+  return (Array.isArray(first) ? first[0] : first) || e?.data?.message || e?.data?.error || e?.message || fallback;
 }
 
 export const SponsorStep: React.FC<StepProps> = ({
@@ -222,8 +193,6 @@ export const SponsorStep: React.FC<StepProps> = ({
       "distributor_verified_email",
       "distributor_email_verified",
       "distributor_temp_token",
-      "distributor_registration_token",
-      "registration_token",
       "distributor_email",
     ];
     itemsToRemove.forEach((item) => localStorage.removeItem(item));
@@ -422,13 +391,6 @@ export const SponsorStep: React.FC<StepProps> = ({
       !selectedSide
     )
       return;
-    if (!getRegistrationToken()) {
-      const message =
-        "Registration token missing. Please go back and verify your mobile or email again.";
-      setSponsorError(message);
-      toast(message, "error");
-      return;
-    }
     operationRef.current = true;
     setOperation("save");
     setSponsorError("");
