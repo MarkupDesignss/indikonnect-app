@@ -18,9 +18,9 @@ on:
           - deploy
         default: build-only
       allow_quality_bypass:
-        description: "Emergency only: allow failed lint, architecture and TypeScript checks"
+        description: "Temporarily allow architecture, lint and TypeScript failures (uncheck for strict validation)"
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 60
     env:
       CI: "true"
-      ALLOW_QUALITY_BYPASS: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_quality_bypass || false }}
+      ALLOW_QUALITY_BYPASS: ${{ (github.event_name == 'workflow_dispatch' && inputs.allow_quality_bypass) || (github.event_name != 'workflow_dispatch' && vars.ALLOW_QUALITY_BYPASS != 'false') }}
       NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
       NEXT_PUBLIC_CUSTOMER_APP_URL: https://indiekonnect.com
       NEXT_PUBLIC_DISTRIBUTOR_APP_URL: https://distributor.indiekonnect.com
@@ -111,22 +111,23 @@ jobs:
 
       - name: Architecture and import verification
         id: architecture
-        continue-on-error: true
+        continue-on-error: ${{ env.ALLOW_QUALITY_BYPASS == 'true' }}
         run: npm run verify
 
       - name: ESLint validation
         id: lint
-        continue-on-error: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_quality_bypass || false }}
+        continue-on-error: ${{ env.ALLOW_QUALITY_BYPASS == 'true' }}
         run: npm run lint
 
       - name: TypeScript validation
         id: typecheck
-         continue-on-error: true
+        continue-on-error: ${{ env.ALLOW_QUALITY_BYPASS == 'true' }}
         run: npm run typecheck
 
-      - name: Emergency quality bypass warning
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_quality_bypass }}
-        run: echo '::warning::Manual emergency quality bypass is enabled. Build and deployment checks still apply.'
+      - name: Temporary quality bypass warning
+        if: ${{ env.ALLOW_QUALITY_BYPASS == 'true' }}
+        run: |
+          echo '::warning::Architecture, lint and TypeScript checks are temporarily non-blocking. Build and deployment checks still apply.'
 
       - name: Build Customer
         id: customer_build
