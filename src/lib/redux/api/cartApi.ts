@@ -16,6 +16,18 @@ import {
    CART LIVE STOCK TYPES
 ========================================================= */
 
+export interface UpdateCVAllocationRequest {
+  allocations: Array<{
+    extra_tc: number;
+    cv: number;
+  }>;
+  extra_tcs: Array<{
+    placement_member_id?: number;
+    placement_ba_id?: string;
+    side?: number;
+  }>;
+}
+
 export interface CartStockItem {
   product_id: number;
   requested_quantity: number;
