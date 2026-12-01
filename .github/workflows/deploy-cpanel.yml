@@ -40,7 +40,7 @@ jobs:
       NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
       NEXT_PUBLIC_CUSTOMER_APP_URL: https://indiekonnect.com
       NEXT_PUBLIC_DISTRIBUTOR_APP_URL: https://distributor.indiekonnect.com
-     DEPLOY_ENABLED: ${{ secrets.DEPLOY_ENABLED }}
+      DEPLOY_ENABLED: ${{ secrets.DEPLOY_ENABLED }}
       REQUESTED_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'auto' }}
     steps:
       - name: Checkout repository
@@ -71,7 +71,7 @@ jobs:
                 exit 1
               fi
               if [[ "$mode" == deploy && "$DEPLOY_ENABLED" != true ]]; then
-                echo "::error::Live deployment is disabled. Set DEPLOY_ENABLED=true after dry-run."
+                echo "::error::Live deployment is disabled. Set the DEPLOY_ENABLED repository secret to true after dry-run."
                 exit 1
               fi
               ;;
@@ -129,6 +129,44 @@ jobs:
         run: |
           echo '::warning::Architecture, lint and TypeScript checks are temporarily non-blocking. Build and deployment checks still apply.'
 
+      - name: Verify production products API from GitHub runner
+        id: api_check
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const base = process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, '');
+          const expected = 'https://indiekonnect.com/backend/api';
+          if (base !== expected) {
+            console.error('::error::NEXT_PUBLIC_API_URL does not match the expected production API base. Check the repository secret and product page URL construction.');
+            process.exit(1);
+          }
+          const url = `${base}/products`;
+          try {
+            const response = await fetch(url, {
+              headers: { Accept: 'application/json' },
+              redirect: 'follow',
+              signal: AbortSignal.timeout(60000),
+            });
+            const contentType = response.headers.get('content-type') || '(missing)';
+            const mitigated = response.headers.get('cf-mitigated') || '(none)';
+            console.log(`HTTP status: ${response.status}`);
+            console.log(`Content type: ${contentType}`);
+            console.log(`Redirected: ${response.redirected}`);
+            console.log(`Cloudflare mitigation: ${mitigated}`);
+            console.log(`Cloudflare ray: ${response.headers.get('cf-ray') || '(none)'}`);
+            if (!response.ok || mitigated === 'challenge' ||
+                !/application\/(?:json|[^;\s]+\+json)(?:\s*;|\s*$)/i.test(contentType)) {
+              throw new Error('Expected a successful JSON response. Check the API route, redirects, origin and Cloudflare security events.');
+            }
+            await response.json();
+            console.log('Valid production products API JSON received.');
+          } catch (error) {
+            console.error(`::error::Production API preflight failed: ${error.message}`);
+            process.exitCode = 1;
+          }
+          NODE
+
       - name: Build Customer
         id: customer_build
         run: npm run build:customer
@@ -145,6 +183,10 @@ jobs:
             test -s "out-$panel/index.html"
             test -d "out-$panel/_next/static"
             test -s "out-$panel/404.html"
+            if [[ -e "out-$panel/backend" || -L "out-$panel/backend" ]]; then
+              echo "::error::Unexpected backend path in out-$panel; refusing to deploy"
+              exit 1
+            fi
             PANEL="$panel" node - <<'NODE'
           const fs = require('node:fs');
           const panel = process.env.PANEL;
@@ -222,7 +264,9 @@ jobs:
             backend/**
             **/.env*
             **/error_log
+            cgi-bin
             cgi-bin/**
+
       - name: Deploy Distributor to cPanel
         id: distributor_deploy
         if: ${{ steps.mode.outputs.mode != 'build-only' }}
@@ -247,6 +291,12 @@ jobs:
             **/node_modules/**
             **/.htaccess
             **/.well-known/**
+            backend
+            backend/**
+            **/.env*
+            **/error_log
+            cgi-bin
+            cgi-bin/**
 
       - name: Verify live releases on both domains
         id: smoke
@@ -292,13 +342,18 @@ jobs:
             echo '## IndieKonnect deployment'
             echo "- Job status: $FINAL_STATUS"
             echo "- Mode: ${DEPLOY_MODE:-not-selected}"
-            echo "- Automatic live deployment enabled: ${DEPLOY_ENABLED:-false}"
+            if [[ "$DEPLOY_ENABLED" == true ]]; then
+              echo "- Automatic live deployment enabled: yes"
+            else
+              echo "- Automatic live deployment enabled: no"
+            fi
             echo "- Quality bypass: $ALLOW_QUALITY_BYPASS"
             echo "- Release: ${RELEASE:-not-created}"
             echo "- Commit: ${SOURCE_SHA:-unknown}"
             echo '- Architecture: ${{ steps.architecture.outcome }}'
             echo '- ESLint: ${{ steps.lint.outcome }}'
             echo '- TypeScript: ${{ steps.typecheck.outcome }}'
+            echo '- Production API preflight: ${{ steps.api_check.outcome }}'
             echo '- Customer build: ${{ steps.customer_build.outcome }}'
             echo '- Distributor build: ${{ steps.distributor_build.outcome }}'
             echo '- Customer FTPS: ${{ steps.customer_deploy.outcome }}'
