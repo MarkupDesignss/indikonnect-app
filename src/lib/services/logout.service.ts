@@ -2,7 +2,7 @@
 
 "use client";
 
-import { baseApi } from "@/lib/redux/api/baseApi";
+import { API_BASE_URL, baseApi } from "@/lib/redux/api/baseApi";
 
 import { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { Store } from "@reduxjs/toolkit";
@@ -379,10 +379,7 @@ export const performLogout = async (
      */
     if (callApi && token) {
       try {
-        const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL || "api/").replace(
-          /\/+$/,
-          "",
-        );
+        const apiBaseUrl = API_BASE_URL;
 
         const response = await fetch(`${apiBaseUrl}/logout`, {
           method: "POST",
