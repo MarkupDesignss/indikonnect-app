@@ -1,4 +1,3 @@
-
 // src/lib/redux/api/baseApi.ts
 
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
@@ -25,8 +24,8 @@ const API_BASE_URL =
 
 const getRedirectUrl = (): string =>
   getAppType() === "distributor"
-    ? "/auth/distributor/login/"
-    : "/auth/customer/login/";
+    ? `${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`
+    : `${process.env.NEXT_PUBLIC_CUSTOMER_APP_URL}/auth/customer/login/`;
 
 // =========================================================
 // STORAGE KEY CONFIG
@@ -101,9 +100,7 @@ const clearDistributorSessionKeys = () => {
 const syncLegacyAuthState = () => {
   if (typeof window === "undefined") return;
 
-  const customerToken = localStorage.getItem(
-    APP_STORAGE.customer.accessToken,
-  );
+  const customerToken = localStorage.getItem(APP_STORAGE.customer.accessToken);
 
   const distributorToken = localStorage.getItem(
     APP_STORAGE.distributor.accessToken,
@@ -158,9 +155,7 @@ const TokenManager = {
 
     const appType = getAppType();
 
-    return localStorage.getItem(
-      APP_STORAGE[appType].accessToken,
-    );
+    return localStorage.getItem(APP_STORAGE[appType].accessToken);
   },
 
   getRefreshToken: () => {
@@ -168,9 +163,7 @@ const TokenManager = {
 
     const appType = getAppType();
 
-    return localStorage.getItem(
-      APP_STORAGE[appType].refreshToken,
-    );
+    return localStorage.getItem(APP_STORAGE[appType].refreshToken);
   },
 
   setTokens: (
@@ -282,11 +275,7 @@ const TokenManager = {
 
     return (
       getAppType() === "distributor" &&
-      Boolean(
-        localStorage.getItem(
-          APP_STORAGE.distributor.accessToken,
-        ),
-      )
+      Boolean(localStorage.getItem(APP_STORAGE.distributor.accessToken))
     );
   },
 
@@ -295,11 +284,7 @@ const TokenManager = {
 
     return (
       getAppType() === "customer" &&
-      Boolean(
-        localStorage.getItem(
-          APP_STORAGE.customer.accessToken,
-        ),
-      )
+      Boolean(localStorage.getItem(APP_STORAGE.customer.accessToken))
     );
   },
 };
@@ -337,11 +322,12 @@ const redirectAuthenticatedUserToLanding = () => {
   TokenManager.clearTokens(getAppType());
 
   // Prevent redirect loop on login page
-  const currentPath =
-    window.location.pathname.replace(/\/+$/, "") || "/";
+  const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
 
-  const targetPath =
-    new URL(redirectUrl, window.location.origin).pathname.replace(/\/+$/, "");
+  const targetPath = new URL(
+    redirectUrl,
+    window.location.origin,
+  ).pathname.replace(/\/+$/, "");
 
   if (currentPath === targetPath) {
     return;

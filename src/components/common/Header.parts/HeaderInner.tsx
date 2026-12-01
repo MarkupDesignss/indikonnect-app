@@ -902,12 +902,13 @@ export function HeaderInner({
   }, [hasToken, refetchCart]);
 
   /* AUTH / LOGIN */
-  const getLoginPath = () => currentAppType === "distributor"
-    ? "/auth/distributor/login"
-    : "/auth/customer/login";
+  const getLoginPath = () =>
+    currentAppType === "distributor"
+      ? `${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`
+      : `${process.env.NEXT_PUBLIC_CUSTOMER_APP_URL}/auth/customer/login/`;
 
   const goToLogin = () => {
-    router.push(getLoginPath());
+    window.location.replace(getLoginPath());
     closeHeaderOverlays();
   };
 

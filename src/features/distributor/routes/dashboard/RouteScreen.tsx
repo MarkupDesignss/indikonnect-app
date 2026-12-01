@@ -68,7 +68,7 @@ export default function DistributorDashboardPage() {
   const [placeBankedTc, { isLoading: isPlacingBankedTc }] =
     usePlaceBankedTcMutation();
 
-  
+
 
   useEffect(() => {
     if (!mounted) return;
@@ -94,7 +94,7 @@ export default function DistributorDashboardPage() {
     }
 
     setAuthStatus("redirecting");
-    router.replace("/auth/distributor/login/");
+    window.location.replace(`${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`);
   }, [router, mounted]);
 
   const {
@@ -132,9 +132,9 @@ export default function DistributorDashboardPage() {
   const pairingsQuery = useGetPairingsQuery(
     (submittedCvFilters
       ? {
-          year: submittedCvFilters.year,
-          week_no: submittedCvFilters.week_no,
-        }
+        year: submittedCvFilters.year,
+        week_no: submittedCvFilters.week_no,
+      }
       : undefined) as any,
     {
       skip: !submittedCvFilters,
@@ -163,9 +163,9 @@ export default function DistributorDashboardPage() {
 
   const cvCounterIgnite = periodIgniteMetrics
     ? ({
-        ...(ignite ?? {}),
-        ...periodIgniteMetrics,
-      } as IgniteDashboard)
+      ...(ignite ?? {}),
+      ...periodIgniteMetrics,
+    } as IgniteDashboard)
     : ignite;
 
   const handleBankedTcPlacement = async (side: BankedTcSide) => {
@@ -197,7 +197,7 @@ export default function DistributorDashboardPage() {
 
       toast.success(
         response.message ||
-          `Banked TC placed on ${side === 1 ? "Left" : "Right"} Side successfully.`,
+        `Banked TC placed on ${side === 1 ? "Left" : "Right"} Side successfully.`,
       );
 
       setIsBankedTcModalOpen(false);
@@ -206,8 +206,8 @@ export default function DistributorDashboardPage() {
     } catch (error: unknown) {
       toast.error(
         readCaughtMessage(error, "data", "message") ||
-          readCaughtMessage(error, "message") ||
-          "Failed to place Banked TC. Please try again.",
+        readCaughtMessage(error, "message") ||
+        "Failed to place Banked TC. Please try again.",
       );
     } finally {
       setPendingBankedTcSide(null);
@@ -310,9 +310,9 @@ export default function DistributorDashboardPage() {
                       onClick={
                         action.href.startsWith("/")
                           ? (event) => {
-                              event.preventDefault();
-                              router.push(action.href);
-                            }
+                            event.preventDefault();
+                            router.push(action.href);
+                          }
                           : undefined
                       }
                       className="group flex min-w-0 items-center gap-2 rounded-[12px] border border-[#E7ECF4] bg-[#FCFDFF] p-3 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3972CB] sm:p-3"

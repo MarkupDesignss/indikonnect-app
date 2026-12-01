@@ -233,7 +233,7 @@ export const CustomerOTPVerification: React.FC<
             }
             redirectTimerRef.current = setTimeout(() => {
               console.log("📍 Redirecting to home page...");
-              router.push("/");
+              window.location.href = process.env.NEXT_PUBLIC_CUSTOMER_APP_URL!;
             }, 1500);
           } else {
             // ✅ No token - user is registered but not logged in

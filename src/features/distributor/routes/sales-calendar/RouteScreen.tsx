@@ -40,7 +40,7 @@ export default function DistributorSalesCalendarPage() {
 
   const [initializedYear, setInitializedYear] = useState<number | null>(null);
 
-  
+
 
   useEffect(() => {
     if (!mounted || redirectOnce.current) return;
@@ -64,7 +64,7 @@ export default function DistributorSalesCalendarPage() {
     } else {
       redirectOnce.current = true;
 
-      router.replace("/auth/distributor/login/");
+      window.location.replace(`${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`);
     }
   }, [mounted, router]);
 
@@ -299,8 +299,8 @@ export default function DistributorSalesCalendarPage() {
                         <p className="mt-1 break-all text-[19px] font-bold text-[#27364A]">
                           {Number.isFinite(Number(row.value))
                             ? Number(row.value).toLocaleString("en-IN", {
-                                maximumFractionDigits: 2,
-                              })
+                              maximumFractionDigits: 2,
+                            })
                             : row.value}
                         </p>
                       </div>

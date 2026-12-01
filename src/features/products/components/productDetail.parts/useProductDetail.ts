@@ -1,40 +1,59 @@
 "use client";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { useGetProductBySlugQuery, useGetProductsByCategoryQuery, useNotifyProductMutation, useCheckProductStockMutation } from "@/lib/redux/api/productApi";
-import { useAddToWishlistMutation, useRemoveFromWishlistMutation, useGetWishlistQuery } from "@/lib/redux/api/Wishlist/wishlistApi";
+import {
+  useGetProductBySlugQuery,
+  useGetProductsByCategoryQuery,
+  useNotifyProductMutation,
+  useCheckProductStockMutation,
+} from "@/lib/redux/api/productApi";
+import {
+  useAddToWishlistMutation,
+  useRemoveFromWishlistMutation,
+  useGetWishlistQuery,
+} from "@/lib/redux/api/Wishlist/wishlistApi";
 import { useAddToCartMutation } from "@/lib/redux/api/cartApi";
 import { useAppDispatch } from "@/lib/redux/hooks";
 import { showToast } from "@/lib/slices/toastSlice";
-import { useAddRatingReviewMutation, useGetMyOrdersQuery } from "@/lib/redux/api/order/orderApi";
+import {
+  useAddRatingReviewMutation,
+  useGetMyOrdersQuery,
+} from "@/lib/redux/api/order/orderApi";
 import { useGetUserProfileQuery } from "@/lib/redux/api/authApi";
 import { useTokenCheck } from "@/hooks/useTokenCheck";
-import { ProductDetailProps, fireRipple, flyImageToCart, getUserAccountType, getUserId, parseJsonObject, popHeart } from "@/features/products/components/productDetail.parts/support";
+import {
+  ProductDetailProps,
+  fireRipple,
+  flyImageToCart,
+  getUserAccountType,
+  getUserId,
+  parseJsonObject,
+  popHeart,
+} from "@/features/products/components/productDetail.parts/support";
 import { useProductModel } from "./useProductModel";
 import { useProductVariants } from "./useProductVariants";
 import { useRelatedProducts } from "./useRelatedProducts";
 import { useProductMedia } from "./useProductMedia";
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
 
-
 export function useProductDetail({ productSlug }: ProductDetailProps) {
-const router = useRouter();
+  const router = useRouter();
 
-const pathname = usePathname();
+  const pathname = usePathname();
 
-const activeProductSlug = productSlug;
+  const activeProductSlug = productSlug;
 
-const [lastLoadedProduct, setLastLoadedProduct] = useState<any>(null);
+  const [lastLoadedProduct, setLastLoadedProduct] = useState<any>(null);
 
-const dispatch = useAppDispatch();
+  const dispatch = useAppDispatch();
 
-const { hasToken, appType } = useTokenCheck();
+  const { hasToken, appType } = useTokenCheck();
 
-const currentAppType = appType;
+  const currentAppType = appType;
 
-const isDistributorApp = currentAppType === "distributor";
+  const isDistributorApp = currentAppType === "distributor";
 
-useEffect(() => {
+  useEffect(() => {
     if (!productSlug) {
       dispatch(
         showToast({
@@ -47,11 +66,11 @@ useEffect(() => {
     }
   }, [productSlug, router, dispatch]);
 
-const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState(1);
 
-const [isWishlisted, setIsWishlisted] = useState(false);
+  const [isWishlisted, setIsWishlisted] = useState(false);
 
-const [isAddedToCart, setIsAddedToCart] = useState(false);
+  const [isAddedToCart, setIsAddedToCart] = useState(false);
   const cartFeedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollFrame = useRef<number | null>(null);
   const mountedRef = useRef(false);
@@ -59,69 +78,71 @@ const [isAddedToCart, setIsAddedToCart] = useState(false);
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (cartFeedbackTimer.current !== null) clearTimeout(cartFeedbackTimer.current);
-      if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current);
+      if (cartFeedbackTimer.current !== null)
+        clearTimeout(cartFeedbackTimer.current);
+      if (scrollFrame.current !== null)
+        cancelAnimationFrame(scrollFrame.current);
     };
   }, []);
 
-const [isBuyingNow, setIsBuyingNow] = useState(false);
+  const [isBuyingNow, setIsBuyingNow] = useState(false);
 
-const [showAllThumbnails, setShowAllThumbnails] = useState(false);
+  const [showAllThumbnails, setShowAllThumbnails] = useState(false);
 
-const MAX_VISIBLE_THUMBS = 5;
+  const MAX_VISIBLE_THUMBS = 5;
 
-const [notifyProduct, { isLoading: isNotifyLoading }] =
+  const [notifyProduct, { isLoading: isNotifyLoading }] =
     useNotifyProductMutation();
 
-const [activeTab, setActiveTab] = useState("details");
+  const [activeTab, setActiveTab] = useState("details");
 
-const [activeImage, setActiveImage] = useState(0);
+  const [activeImage, setActiveImage] = useState(0);
 
-const [selectedVariantId, setSelectedVariantId] = useState<
+  const [selectedVariantId, setSelectedVariantId] = useState<
     number | string | null
   >(null);
 
-const [isWishlistLoading, setIsWishlistLoading] = useState(false);
+  const [isWishlistLoading, setIsWishlistLoading] = useState(false);
 
-const [wishlistState, setWishlistState] = useState<Record<number, boolean>>(
+  const [wishlistState, setWishlistState] = useState<Record<number, boolean>>(
     {},
   );
 
-const mainImageBoxRef = useRef<HTMLDivElement>(null);
+  const mainImageBoxRef = useRef<HTMLDivElement>(null);
 
-const detailsSectionRef = useRef<HTMLElement>(null);
+  const detailsSectionRef = useRef<HTMLElement>(null);
 
-const [selectedVariantAttributes, setSelectedVariantAttributes] = useState<
+  const [selectedVariantAttributes, setSelectedVariantAttributes] = useState<
     Record<string, string>
   >({});
 
-const [reviewName, setReviewName] = useState("");
+  const [reviewName, setReviewName] = useState("");
 
-const [reviewEmail, setReviewEmail] = useState("");
+  const [reviewEmail, setReviewEmail] = useState("");
 
-const [reviewRating, setReviewRating] = useState(5);
+  const [reviewRating, setReviewRating] = useState(5);
 
-const [reviewTitle, setReviewTitle] = useState("");
+  const [reviewTitle, setReviewTitle] = useState("");
 
-const [reviewImages, setReviewImages] = useState<File[]>([]);
+  const [reviewImages, setReviewImages] = useState<File[]>([]);
 
-const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
 
-const [showRelatedSheet, setShowRelatedSheet] = useState(false);
+  const [showRelatedSheet, setShowRelatedSheet] = useState(false);
 
-const [showManufacturingInfo, setShowManufacturingInfo] = useState(false);
+  const [showManufacturingInfo, setShowManufacturingInfo] = useState(false);
 
-const [relatedSortOption, setRelatedSortOption] = useState<
+  const [relatedSortOption, setRelatedSortOption] = useState<
     "recommended" | "price_asc" | "price_desc" | "newest"
   >("recommended");
 
-const getLoginPath = () => {
+  const getLoginPath = () => {
     return currentAppType === "distributor"
-      ? "/auth/distributor/login"
-      : "/auth/customer/login";
+      ? `${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`
+      : `${process.env.NEXT_PUBLIC_CUSTOMER_APP_URL}/auth/customer/login/`;
   };
 
-const buildProductPath = (slug: string): string => {
+  const buildProductPath = (slug: string): string => {
     const safeSlug = String(slug || "").trim();
 
     if (!safeSlug) return "/products";
@@ -135,7 +156,7 @@ const buildProductPath = (slug: string): string => {
     return `${base}/${encodeURIComponent(safeSlug)}`;
   };
 
-const {
+  const {
     data: productData,
     isLoading: isProductLoading,
     error,
@@ -144,7 +165,7 @@ const {
     skip: !activeProductSlug,
   });
 
-useEffect(() => {
+  useEffect(() => {
     if (error && !lastLoadedProduct) {
       dispatch(
         showToast({
@@ -157,7 +178,7 @@ useEffect(() => {
     }
   }, [error, router, dispatch, lastLoadedProduct]);
 
-useEffect(() => {
+  useEffect(() => {
     if (error && lastLoadedProduct) {
       dispatch(
         showToast({
@@ -168,18 +189,18 @@ useEffect(() => {
     }
   }, [error, dispatch, lastLoadedProduct]);
 
-const { data: wishlistData, refetch: refetchWishlist } = useGetWishlistQuery(
+  const { data: wishlistData, refetch: refetchWishlist } = useGetWishlistQuery(
     undefined,
     {
       skip: hasToken !== true,
     },
   );
 
-const { data: userProfileData } = useGetUserProfileQuery(undefined, {
+  const { data: userProfileData } = useGetUserProfileQuery(undefined, {
     skip: hasToken !== true,
   });
 
-const userAccountType = useMemo(() => {
+  const userAccountType = useMemo(() => {
     if (userProfileData) {
       return getUserAccountType(userProfileData);
     }
@@ -187,47 +208,47 @@ const userAccountType = useMemo(() => {
     return currentAppType === "distributor" ? "distributor" : "retail";
   }, [userProfileData, currentAppType]);
 
-const currentUserId = getUserId(userProfileData);
+  const currentUserId = getUserId(userProfileData);
 
-const {
-    data: myOrdersData,
-    refetch: refetchOrders,
-  } = useGetMyOrdersQuery(undefined, {
-    skip: hasToken !== true,
-  });
+  const { data: myOrdersData, refetch: refetchOrders } = useGetMyOrdersQuery(
+    undefined,
+    {
+      skip: hasToken !== true,
+    },
+  );
 
-const productPayload = productData as (typeof productData & { data?: typeof productData });
-const categoryId =
+  const productPayload = productData as typeof productData & {
+    data?: typeof productData;
+  };
+  const categoryId =
     productPayload?.data?.category_id ?? productPayload?.category_id ?? null;
 
-const { data: categoryProductsData } = useGetProductsByCategoryQuery(
+  const { data: categoryProductsData } = useGetProductsByCategoryQuery(
     categoryId,
     {
       skip: !categoryId,
     },
   );
 
-const [addToWishlist] = useAddToWishlistMutation();
+  const [addToWishlist] = useAddToWishlistMutation();
 
-const [removeFromWishlist] = useRemoveFromWishlistMutation();
+  const [removeFromWishlist] = useRemoveFromWishlistMutation();
 
-const [addToCart] = useAddToCartMutation();
+  const [addToCart] = useAddToCartMutation();
 
-const [addRatingReview] = useAddRatingReviewMutation();
+  const [addRatingReview] = useAddRatingReviewMutation();
 
-const [checkProductStock] = useCheckProductStockMutation();
+  const [checkProductStock] = useCheckProductStockMutation();
 
-const incomingProduct = productPayload?.data ?? productPayload;
+  const incomingProduct = productPayload?.data ?? productPayload;
 
-if (incomingProduct?.id && incomingProduct !== lastLoadedProduct) {
+  if (incomingProduct?.id && incomingProduct !== lastLoadedProduct) {
     setLastLoadedProduct(incomingProduct);
   }
 
-const apiProduct = incomingProduct?.id
-    ? incomingProduct
-    : lastLoadedProduct;
+  const apiProduct = incomingProduct?.id ? incomingProduct : lastLoadedProduct;
 
-const {
+  const {
     isCombo,
     comboItems,
     manufacturingInfo,
@@ -238,7 +259,7 @@ const {
     comboTotals,
   } = useProductModel(apiProduct, userAccountType);
 
-const {
+  const {
     variantEntries,
     hasVariants,
     variantAttributeOptions,
@@ -248,10 +269,15 @@ const {
     selectedAllowsPurchaseWithoutStock,
     mainPurchaseAvailable,
     gallery,
-  } = useProductVariants(apiProduct, product, productGallery, selectedVariantId);
+  } = useProductVariants(
+    apiProduct,
+    product,
+    productGallery,
+    selectedVariantId,
+  );
 
-const [previousProductId, setPreviousProductId] = useState(product?.id);
-if (previousProductId !== product?.id) {
+  const [previousProductId, setPreviousProductId] = useState(product?.id);
+  if (previousProductId !== product?.id) {
     setPreviousProductId(product?.id);
     if (product) {
       setSelectedVariantId(null);
@@ -260,7 +286,7 @@ if (previousProductId !== product?.id) {
     }
   }
 
-const handleSelectMainProduct = () => {
+  const handleSelectMainProduct = () => {
     if (product?.slug && product.slug !== activeProductSlug) {
       router.replace(buildProductPath(product.slug), {
         scroll: false,
@@ -272,7 +298,7 @@ const handleSelectMainProduct = () => {
     setActiveImage(0);
   };
 
-const handleSelectVariant = (variant: any) => {
+  const handleSelectVariant = (variant: any) => {
     if (variant?.isMainProduct || variant?.id === "main-product") {
       handleSelectMainProduct();
       return;
@@ -312,7 +338,7 @@ const handleSelectVariant = (variant: any) => {
     setActiveImage(0);
   };
 
-const handleAttributeSelect = (attributeKey: string, value: string) => {
+  const handleAttributeSelect = (attributeKey: string, value: string) => {
     const nextAttributes = {
       ...selectedVariantAttributes,
       [attributeKey]: value,
@@ -335,7 +361,7 @@ const handleAttributeSelect = (attributeKey: string, value: string) => {
     }
   };
 
-useEffect(() => {
+  useEffect(() => {
     if (hasToken !== true) {
       setIsWishlisted(false);
       setWishlistState({});
@@ -351,7 +377,7 @@ useEffect(() => {
     }
   }, [wishlistData, product?.id, hasToken]);
 
-useEffect(() => {
+  useEffect(() => {
     if (hasToken !== true || !wishlistData?.data) return;
 
     const map: Record<number, boolean> = {};
@@ -363,11 +389,11 @@ useEffect(() => {
     setWishlistState(map);
   }, [wishlistData, hasToken]);
 
-const handleWishlistToggle = async (e?: React.MouseEvent<HTMLElement>) => {
+  const handleWishlistToggle = async (e?: React.MouseEvent<HTMLElement>) => {
     if (!product || isWishlistLoading) return;
 
     if (hasToken !== true) {
-      router.push(getLoginPath());
+      window.location.replace(getLoginPath());
       return;
     }
 
@@ -408,7 +434,9 @@ const handleWishlistToggle = async (e?: React.MouseEvent<HTMLElement>) => {
     } catch (error: unknown) {
       dispatch(
         showToast({
-          message: readCaughtMessage(error, "data", "message") || "Failed to update wishlist",
+          message:
+            readCaughtMessage(error, "data", "message") ||
+            "Failed to update wishlist",
           type: "error",
         }),
       );
@@ -417,9 +445,9 @@ const handleWishlistToggle = async (e?: React.MouseEvent<HTMLElement>) => {
     }
   };
 
-const toggleWishlist = async (productId: number) => {
+  const toggleWishlist = async (productId: number) => {
     if (hasToken !== true) {
-      router.push(getLoginPath());
+      window.location.replace(getLoginPath());
       return;
     }
 
@@ -464,14 +492,16 @@ const toggleWishlist = async (productId: number) => {
     } catch (error: unknown) {
       dispatch(
         showToast({
-          message: readCaughtMessage(error, "data", "message") || "Failed to update wishlist",
+          message:
+            readCaughtMessage(error, "data", "message") ||
+            "Failed to update wishlist",
           type: "error",
         }),
       );
     }
   };
 
-const checkFreshStock = async (
+  const checkFreshStock = async (
     productIdToCheck: number,
     qty: number,
     purchaseWithoutStock = false,
@@ -503,7 +533,8 @@ const checkFreshStock = async (
       }).unwrap();
     } catch (error: unknown) {
       throw new Error(
-        readCaughtMessage(error, "data", "message") || "Unable to verify live stock. Please retry.",
+        readCaughtMessage(error, "data", "message") ||
+          "Unable to verify live stock. Please retry.",
       );
     }
 
@@ -528,11 +559,11 @@ const checkFreshStock = async (
     return true;
   };
 
-const handleAddToCart = async (e?: React.MouseEvent<HTMLElement>) => {
+  const handleAddToCart = async (e?: React.MouseEvent<HTMLElement>) => {
     if (!product || !mainPurchaseAvailable) return;
 
     if (hasToken !== true) {
-      router.push(getLoginPath());
+      window.location.replace(getLoginPath());
       return;
     }
 
@@ -569,7 +600,8 @@ const handleAddToCart = async (e?: React.MouseEvent<HTMLElement>) => {
       );
 
       if (mountedRef.current) {
-        if (cartFeedbackTimer.current !== null) clearTimeout(cartFeedbackTimer.current);
+        if (cartFeedbackTimer.current !== null)
+          clearTimeout(cartFeedbackTimer.current);
         cartFeedbackTimer.current = setTimeout(() => {
           cartFeedbackTimer.current = null;
           setIsAddedToCart(false);
@@ -588,7 +620,7 @@ const handleAddToCart = async (e?: React.MouseEvent<HTMLElement>) => {
     }
   };
 
-const handleReadMore = () => {
+  const handleReadMore = () => {
     setActiveTab("details");
 
     if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current);
@@ -601,7 +633,7 @@ const handleReadMore = () => {
     });
   };
 
-const handleViewComboDetails = () => {
+  const handleViewComboDetails = () => {
     setActiveTab("combo");
 
     if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current);
@@ -614,7 +646,7 @@ const handleViewComboDetails = () => {
     });
   };
 
-const handleSelectComboImage = (imageUrl: string) => {
+  const handleSelectComboImage = (imageUrl: string) => {
     const index = gallery.indexOf(imageUrl);
 
     if (index >= 0) {
@@ -622,11 +654,11 @@ const handleSelectComboImage = (imageUrl: string) => {
     }
   };
 
-const handleBuyNow = async () => {
+  const handleBuyNow = async () => {
     if (!product || !mainPurchaseAvailable || isBuyingNow) return;
 
     if (hasToken !== true) {
-      router.push(getLoginPath());
+      window.location.replace(getLoginPath());
       return;
     }
 
@@ -690,11 +722,11 @@ const handleBuyNow = async () => {
     }
   };
 
-const handleNotifySubmit = async () => {
+  const handleNotifySubmit = async () => {
     if (!product || isNotifyLoading) return;
 
     if (hasToken !== true) {
-      router.push(getLoginPath());
+      window.location.replace(getLoginPath());
       return;
     }
 
@@ -724,7 +756,7 @@ const handleNotifySubmit = async () => {
     }
   };
 
-const {
+  const {
     isFullscreen,
     fullscreenImageIndex,
     setFullscreenImageIndex,
@@ -742,7 +774,7 @@ const {
     prevReviewViewerImage,
   } = useProductMedia(gallery);
 
-const hasUserReviewed = useMemo(() => {
+  const hasUserReviewed = useMemo(() => {
     if (!currentUserId) return false;
 
     return reviewsList.some(
@@ -750,7 +782,7 @@ const hasUserReviewed = useMemo(() => {
     );
   }, [reviewsList, currentUserId]);
 
-const reviewableOrderLine = useMemo(() => {
+  const reviewableOrderLine = useMemo(() => {
     if (!apiProduct?.id || !Array.isArray(myOrdersData?.data)) {
       return null;
     }
@@ -812,9 +844,9 @@ const reviewableOrderLine = useMemo(() => {
     return delivered || matching[0] || null;
   }, [myOrdersData, apiProduct?.id]);
 
-const canReview = Boolean(currentUserId && reviewableOrderLine);
+  const canReview = Boolean(currentUserId && reviewableOrderLine);
 
-const handleReviewSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleReviewSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     if (!reviewTitle.trim()) {
@@ -864,7 +896,9 @@ const handleReviewSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     } catch (error: unknown) {
       dispatch(
         showToast({
-          message: readCaughtMessage(error, "data", "message") || "Failed to submit review.",
+          message:
+            readCaughtMessage(error, "data", "message") ||
+            "Failed to submit review.",
           type: "error",
         }),
       );
@@ -873,7 +907,7 @@ const handleReviewSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     }
   };
 
-const handleReviewImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleReviewImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return;
 
     const files = Array.from(e.target.files);
@@ -883,20 +917,26 @@ const handleReviewImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     e.target.value = "";
   };
 
-const removeReviewImage = (index: number) => {
+  const removeReviewImage = (index: number) => {
     setReviewImages((prev) => prev.filter((_, i) => i !== index));
   };
 
-const { similarProducts, sortedSimilarProducts, visibleSimilarProducts } = useRelatedProducts(categoryProductsData, product?.id, userAccountType, relatedSortOption);
+  const { similarProducts, sortedSimilarProducts, visibleSimilarProducts } =
+    useRelatedProducts(
+      categoryProductsData,
+      product?.id,
+      userAccountType,
+      relatedSortOption,
+    );
 
-const [relatedBusyId, setRelatedBusyId] = useState<string | null>(null);
+  const [relatedBusyId, setRelatedBusyId] = useState<string | null>(null);
 
-const addRelatedToCart = async (
+  const addRelatedToCart = async (
     item: (typeof similarProducts)[number],
     buyNow: boolean,
   ) => {
     if (hasToken !== true) {
-      router.push(getLoginPath());
+      window.location.replace(getLoginPath());
       return;
     }
 
@@ -948,7 +988,7 @@ const addRelatedToCart = async (
     }
   };
 
-useEffect(() => {
+  useEffect(() => {
     if (!isProductLoading && !product && !error) {
       dispatch(
         showToast({
@@ -961,7 +1001,7 @@ useEffect(() => {
     }
   }, [isProductLoading, product, error, router, dispatch]);
 
-return {
+  return {
     product,
     gallery,
     MAX_VISIBLE_THUMBS,
@@ -1058,4 +1098,10 @@ return {
 }
 
 export type ProductDetailModel = ReturnType<typeof useProductDetail>;
-export type ProductDetailViewModel = Omit<ProductDetailModel, 'product'> & { product: NonNullable<ProductDetailModel['product']>; specification: ReturnType<typeof parseJsonObject>; specRows: (string | number)[][]; contentTabs: [string, string][]; showBAPricing: boolean };
+export type ProductDetailViewModel = Omit<ProductDetailModel, "product"> & {
+  product: NonNullable<ProductDetailModel["product"]>;
+  specification: ReturnType<typeof parseJsonObject>;
+  specRows: (string | number)[][];
+  contentTabs: [string, string][];
+  showBAPricing: boolean;
+};

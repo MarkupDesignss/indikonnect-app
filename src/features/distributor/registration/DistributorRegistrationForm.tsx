@@ -568,7 +568,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
       );
 
       setTimeout(() => {
-        router.push("/");
+        window.location.href = process.env.NEXT_PUBLIC_CUSTOMER_APP_URL!;
       }, 3000);
     } catch (err: unknown) {
       setFormError(readCaughtMessage(err, "message") || "Submission failed. Please try again.");

@@ -58,7 +58,7 @@ export default function WalletPage() {
       (userType === "distributor" && loggedIn === "true");
 
     if (!ok) {
-      router.replace("/auth/distributor/login/");
+      window.location.replace(`${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`);
       return;
     }
 
@@ -393,11 +393,10 @@ export default function WalletPage() {
                     role="tab"
                     aria-selected={tab === "transactions"}
                     onClick={() => handleTabChange("transactions")}
-                    className={`min-w-0 whitespace-nowrap rounded-[9px] px-2 py-2.5 text-[10px] font-bold transition-colors sm:px-4 sm:text-[12px] ${
-                      tab === "transactions"
+                    className={`min-w-0 whitespace-nowrap rounded-[9px] px-2 py-2.5 text-[10px] font-bold transition-colors sm:px-4 sm:text-[12px] ${tab === "transactions"
                         ? "bg-white text-[#0E1B3D] shadow-sm"
                         : "text-[#6C7D96] hover:text-[#0E1B3D]"
-                    }`}
+                      }`}
                   >
                     Transactions
                   </button>
@@ -407,11 +406,10 @@ export default function WalletPage() {
                     role="tab"
                     aria-selected={tab === "withdrawals"}
                     onClick={() => handleTabChange("withdrawals")}
-                    className={`min-w-0 whitespace-nowrap rounded-[9px] px-2 py-2.5 text-[10px] font-bold transition-colors sm:px-4 sm:text-[12px] ${
-                      tab === "withdrawals"
+                    className={`min-w-0 whitespace-nowrap rounded-[9px] px-2 py-2.5 text-[10px] font-bold transition-colors sm:px-4 sm:text-[12px] ${tab === "withdrawals"
                         ? "bg-white text-[#0E1B3D] shadow-sm"
                         : "text-[#6C7D96] hover:text-[#0E1B3D]"
-                    }`}
+                      }`}
                   >
                     Payouts
                   </button>
@@ -421,11 +419,10 @@ export default function WalletPage() {
                     role="tab"
                     aria-selected={tab === "matchingBonus"}
                     onClick={() => handleTabChange("matchingBonus")}
-                    className={`min-w-0 whitespace-nowrap rounded-[9px] px-2 py-2.5 text-[10px] font-bold transition-colors sm:px-4 sm:text-[12px] ${
-                      tab === "matchingBonus"
+                    className={`min-w-0 whitespace-nowrap rounded-[9px] px-2 py-2.5 text-[10px] font-bold transition-colors sm:px-4 sm:text-[12px] ${tab === "matchingBonus"
                         ? "bg-white text-[#0E1B3D] shadow-sm"
                         : "text-[#6C7D96] hover:text-[#0E1B3D]"
-                    }`}
+                      }`}
                   >
                     Matching Bonus
                   </button>
@@ -499,139 +496,138 @@ export default function WalletPage() {
                       <div className="grid gap-3 lg:hidden">
                         {tab === "transactions"
                           ? (displayRows as WalletTransaction[]).map((t) => {
-                              const walletAmount =
-                                getWalletTransactionAmount(t);
+                            const walletAmount =
+                              getWalletTransactionAmount(t);
 
-                              const netPayableAmount =
-                                getNetPayableTransactionAmount(t);
+                            const netPayableAmount =
+                              getNetPayableTransactionAmount(t);
 
-                              const coins = [
-                                {
-                                  label: "Green",
-                                  value: getCoinTransactionAmount(
-                                    t.green_coin,
-                                    t,
-                                  ),
-                                },
-                                {
-                                  label: "Yellow",
-                                  value: getCoinTransactionAmount(
-                                    t.yellow_coin,
-                                    t,
-                                  ),
-                                },
-                                {
-                                  label: "Blue",
-                                  value: getCoinTransactionAmount(
-                                    t.blue_coin,
-                                    t,
-                                  ),
-                                },
-                              ];
+                            const coins = [
+                              {
+                                label: "Green",
+                                value: getCoinTransactionAmount(
+                                  t.green_coin,
+                                  t,
+                                ),
+                              },
+                              {
+                                label: "Yellow",
+                                value: getCoinTransactionAmount(
+                                  t.yellow_coin,
+                                  t,
+                                ),
+                              },
+                              {
+                                label: "Blue",
+                                value: getCoinTransactionAmount(
+                                  t.blue_coin,
+                                  t,
+                                ),
+                              },
+                            ];
 
-                              return (
-                                <article
-                                  key={t.id}
-                                  className="rounded-[16px] border border-[#E4EAF2] bg-[#FCFDFF] p-4 shadow-sm"
-                                >
-                                  <div className="flex items-start justify-between gap-3">
-                                    <div className="min-w-0">
-                                      <p className="text-[11px] font-semibold text-[#76869B]">
-                                        {dateFmt(t.date)}
-                                      </p>
-
-                                      <span className="mt-2 inline-flex rounded-full bg-[#EDF2F9] px-2.5 py-1 text-[10px] font-semibold text-[#527099]">
-                                        {friendly(t.category)}
-                                      </span>
-                                    </div>
-
-                                    <div className="shrink-0 text-right">
-                                      <p
-                                        className={`text-[16px] font-extrabold tabular-nums ${amountColor(walletAmount)}`}
-                                      >
-                                        {signed(walletAmount, "₹")}
-                                      </p>
-
-                                      {t.net_payable_inr != null && (
-                                        <p
-                                          className={`mt-1 text-[11px] font-semibold tabular-nums ${amountColor(netPayableAmount)}`}
-                                        >
-                                          Net Payable: {signed(
-                                            netPayableAmount,
-                                            "₹",
-                                          )}
-                                        </p>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  <div className="mt-4 grid grid-cols-3 gap-2 rounded-[11px] bg-white p-3 text-center ring-1 ring-[#EDF1F5]">
-                                    {coins.map(({ label, value }) => (
-                                      <div key={label}>
-                                        <p className="text-[10px] font-medium text-[#77869A]">
-                                          {label}
-                                        </p>
-
-                                        <p
-                                          className={`mt-1 text-[12px] font-bold tabular-nums ${amountColor(value)}`}
-                                        >
-                                          {signed(value)}
-                                        </p>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </article>
-                              );
-                            })
-                          : (displayRows as WalletWithdrawal[]).map((w) => (
+                            return (
                               <article
-                                key={w.id}
-                                className="rounded-[16px] border border-[#E4EAF2] bg-[#FCFDFF] p-4"
+                                key={t.id}
+                                className="rounded-[16px] border border-[#E4EAF2] bg-[#FCFDFF] p-4 shadow-sm"
                               >
                                 <div className="flex items-start justify-between gap-3">
-                                  <div>
-                                    <p className="text-[11px] text-[#77869A]">
-                                      {dateFmt(w.date)}
+                                  <div className="min-w-0">
+                                    <p className="text-[11px] font-semibold text-[#76869B]">
+                                      {dateFmt(t.date)}
                                     </p>
-                                    <p className="mt-1 text-[13px] font-bold text-[#1A2D4D]">
-                                      Withdrawal #{w.id}
-                                    </p>
+
+                                    <span className="mt-2 inline-flex rounded-full bg-[#EDF2F9] px-2.5 py-1 text-[10px] font-semibold text-[#527099]">
+                                      {friendly(t.category)}
+                                    </span>
                                   </div>
 
-                                  <div className="text-right">
-                                    <p className="text-[17px] font-extrabold text-[#DC4545]">
-                                      {signed(
-                                        -Math.abs(numberOf(w.amount_inr)),
-                                        "₹",
-                                      )}
+                                  <div className="shrink-0 text-right">
+                                    <p
+                                      className={`text-[16px] font-extrabold tabular-nums ${amountColor(walletAmount)}`}
+                                    >
+                                      {signed(walletAmount, "₹")}
                                     </p>
 
-                                    {w.net_payable_inr != null && (
-                                      <p className="mt-1 text-[11px] font-bold text-[#DC4545]">
-                                        Net Payable: ₹{fmt(w.net_payable_inr)}
+                                    {t.net_payable_inr != null && (
+                                      <p
+                                        className={`mt-1 text-[11px] font-semibold tabular-nums ${amountColor(netPayableAmount)}`}
+                                      >
+                                        Net Payable: {signed(
+                                          netPayableAmount,
+                                          "₹",
+                                        )}
                                       </p>
                                     )}
                                   </div>
                                 </div>
 
-                                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                                  <span
-                                    className={`rounded-full px-3 py-1 text-[11px] font-bold ${
-                                      String(w.status ?? "").toLowerCase() ===
-                                      "paid"
-                                        ? "bg-[#E9F7EF] text-[#168452]"
-                                        : "bg-[#FFF5E5] text-[#9F7626]"
-                                    }`}
-                                  >
-                                    {friendly(w.status)}
-                                  </span>
+                                <div className="mt-4 grid grid-cols-3 gap-2 rounded-[11px] bg-white p-3 text-center ring-1 ring-[#EDF1F5]">
+                                  {coins.map(({ label, value }) => (
+                                    <div key={label}>
+                                      <p className="text-[10px] font-medium text-[#77869A]">
+                                        {label}
+                                      </p>
 
-                                  <span className="text-[11px] text-[#68788B]">
-                                    {friendly(w.remark)}
-                                  </span>
+                                      <p
+                                        className={`mt-1 text-[12px] font-bold tabular-nums ${amountColor(value)}`}
+                                      >
+                                        {signed(value)}
+                                      </p>
+                                    </div>
+                                  ))}
                                 </div>
                               </article>
-                            ))}
+                            );
+                          })
+                          : (displayRows as WalletWithdrawal[]).map((w) => (
+                            <article
+                              key={w.id}
+                              className="rounded-[16px] border border-[#E4EAF2] bg-[#FCFDFF] p-4"
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <div>
+                                  <p className="text-[11px] text-[#77869A]">
+                                    {dateFmt(w.date)}
+                                  </p>
+                                  <p className="mt-1 text-[13px] font-bold text-[#1A2D4D]">
+                                    Withdrawal #{w.id}
+                                  </p>
+                                </div>
+
+                                <div className="text-right">
+                                  <p className="text-[17px] font-extrabold text-[#DC4545]">
+                                    {signed(
+                                      -Math.abs(numberOf(w.amount_inr)),
+                                      "₹",
+                                    )}
+                                  </p>
+
+                                  {w.net_payable_inr != null && (
+                                    <p className="mt-1 text-[11px] font-bold text-[#DC4545]">
+                                      Net Payable: ₹{fmt(w.net_payable_inr)}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                                <span
+                                  className={`rounded-full px-3 py-1 text-[11px] font-bold ${String(w.status ?? "").toLowerCase() ===
+                                      "paid"
+                                      ? "bg-[#E9F7EF] text-[#168452]"
+                                      : "bg-[#FFF5E5] text-[#9F7626]"
+                                    }`}
+                                >
+                                  {friendly(w.status)}
+                                </span>
+
+                                <span className="text-[11px] text-[#68788B]">
+                                  {friendly(w.remark)}
+                                </span>
+                              </div>
+                            </article>
+                          ))}
                       </div>
                     )}
 
@@ -767,12 +763,11 @@ export default function WalletPage() {
 
                                 <td className="px-3 py-4">
                                   <span
-                                    className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
-                                      String(w.status ?? "").toLowerCase() ===
-                                      "paid"
+                                    className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${String(w.status ?? "").toLowerCase() ===
+                                        "paid"
                                         ? "bg-[#ECF8F1] text-[#238C5D]"
                                         : "bg-[#F7F3E9] text-[#9F7A2D]"
-                                    }`}
+                                      }`}
                                   >
                                     {friendly(w.status)}
                                   </span>

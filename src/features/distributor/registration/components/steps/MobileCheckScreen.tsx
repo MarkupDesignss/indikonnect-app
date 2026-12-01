@@ -220,7 +220,7 @@ export const EmailCheckScreen: React.FC<MobileCheckScreenProps> = ({
     setShowRegisteredModal(false);
     clearAllLocalStorage();
     dispatch(distributorAuthApi.util.resetApiState());
-    router.push("/auth/distributor/login");
+    window.location.href = `${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`;
   };
 
   const handleUseDifferentEmail = () => {
@@ -294,22 +294,22 @@ export const EmailCheckScreen: React.FC<MobileCheckScreenProps> = ({
                   <div className="relative">
                     <div
                       className={`flex items-center w-full h-14 rounded-2xl border bg-white transition-all duration-200 ${error
-                          ? "border-red-400 ring-2 ring-red-100"
-                          : isFocused
-                            ? "border-[var(--gold)] ring-2 ring-[var(--gold)]/25 shadow-[0_6px_18px_-6px_rgba(249,199,68,0.45)]"
-                            : "border-gray-200 shadow-sm"
+                        ? "border-red-400 ring-2 ring-red-100"
+                        : isFocused
+                          ? "border-[var(--gold)] ring-2 ring-[var(--gold)]/25 shadow-[0_6px_18px_-6px_rgba(249,199,68,0.45)]"
+                          : "border-gray-200 shadow-sm"
                         }`}
                     >
                       <div
                         className={`flex items-center gap-1.5 px-3.5 border-r h-full min-w-[56px] sm:min-w-[64px] justify-center flex-shrink-0 transition-colors duration-200 ${isFocused
-                            ? "bg-[var(--gold)]/10 border-[var(--gold)]/30"
-                            : "bg-gray-50/70 border-gray-200"
+                          ? "bg-[var(--gold)]/10 border-[var(--gold)]/30"
+                          : "bg-gray-50/70 border-gray-200"
                           }`}
                       >
                         <Mail
                           className={`w-4 h-4 transition-colors duration-200 ${isFocused
-                              ? "text-[var(--gold-deep)]"
-                              : "text-gray-400"
+                            ? "text-[var(--gold-deep)]"
+                            : "text-gray-400"
                             }`}
                         />
                       </div>
@@ -357,10 +357,10 @@ export const EmailCheckScreen: React.FC<MobileCheckScreenProps> = ({
                     {statusMessage && !showRegisteredModal && (
                       <p
                         className={`text-xs mt-1.5 text-left flex items-center gap-1 font-medium ${statusType === "success"
-                            ? "text-emerald-600"
-                            : statusType === "error"
-                              ? "text-red-500"
-                              : "text-blue-600"
+                          ? "text-emerald-600"
+                          : statusType === "error"
+                            ? "text-red-500"
+                            : "text-blue-600"
                           }`}
                       >
                         {statusType === "success" && (
@@ -384,7 +384,7 @@ export const EmailCheckScreen: React.FC<MobileCheckScreenProps> = ({
                       console.log("🔗 Explicit click → distributor login");
                       clearAllLocalStorage();
                       dispatch(distributorAuthApi.util.resetApiState());
-                      router.push("/auth/distributor/login");
+                      window.location.href = `${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`;
                     }}
                     className="text-sm text-gray-500 hover:text-[var(--gold-deep)] underline font-medium transition-colors duration-200 inline-flex items-center justify-center gap-1.5"
                   >
