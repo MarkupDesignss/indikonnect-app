@@ -218,7 +218,11 @@ jobs:
             **/node_modules/**
             **/.htaccess
             **/.well-known/**
-
+            backend
+            backend/**
+            **/.env*
+            **/error_log
+            cgi-bin/**
       - name: Deploy Distributor to cPanel
         id: distributor_deploy
         if: ${{ steps.mode.outputs.mode != 'build-only' }}

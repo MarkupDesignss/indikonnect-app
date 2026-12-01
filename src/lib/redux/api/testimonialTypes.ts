@@ -13,7 +13,7 @@ export interface Testimonial {
   updated_at: string;
 }
 
-export interface TestimonialLink {
+   export interface TestimonialLink {
   url: string | null;
   label: string;
   page: number | null;
