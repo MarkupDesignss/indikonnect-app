@@ -40,7 +40,7 @@ jobs:
       NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
       NEXT_PUBLIC_CUSTOMER_APP_URL: https://indiekonnect.com
       NEXT_PUBLIC_DISTRIBUTOR_APP_URL: https://distributor.indiekonnect.com
-      DEPLOY_ENABLED: ${{ vars.DEPLOY_ENABLED }}
+     DEPLOY_ENABLED: ${{ secrets.DEPLOY_ENABLED }}
       REQUESTED_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'auto' }}
     steps:
       - name: Checkout repository
