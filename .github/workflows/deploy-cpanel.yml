@@ -37,7 +37,7 @@ jobs:
     env:
       CI: "true"
       ALLOW_QUALITY_BYPASS: ${{ (github.event_name == 'workflow_dispatch' && inputs.allow_quality_bypass) || (github.event_name != 'workflow_dispatch' && vars.ALLOW_QUALITY_BYPASS != 'false') }}
-      NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+      NEXT_PUBLIC_API_URL: "https://indiekonnect.com/backend/api"
       NEXT_PUBLIC_CUSTOMER_APP_URL: https://indiekonnect.com
       NEXT_PUBLIC_DISTRIBUTOR_APP_URL: https://distributor.indiekonnect.com
       DEPLOY_ENABLED: ${{ secrets.DEPLOY_ENABLED }}
