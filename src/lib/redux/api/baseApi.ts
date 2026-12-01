@@ -14,9 +14,7 @@ import { getAppType, type AppType } from "@/lib/appConfig";
 // API BASE URL
 // =========================================================
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ||
-  "https://www.markupdesigns.net/indikonnect/api/";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "api/";
 
 // =========================================================
 // LOGIN REDIRECT URL

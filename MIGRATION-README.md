@@ -25,7 +25,7 @@ The product detail static export fetches slugs from the existing API at build ti
 
 ## GitHub build-only now
 
-Set repository secret `NEXT_PUBLIC_API_URL` to `https://www.markupdesigns.net/indikonnect/api/`. Push to main only after reviewing changes and confirming `DEPLOY_ENABLED=false`. The existing workflow builds both panels, archives releases and skips FTPS. Default quality checks are strict. Do not enable quality bypass for routine production deployment.
+Set repository secret `NEXT_PUBLIC_API_URL` to `api/`. Push to main only after reviewing changes and confirming `DEPLOY_ENABLED=false`. The existing workflow builds both panels, archives releases and skips FTPS. Default quality checks are strict. Do not enable quality bypass for routine production deployment.
 
 ## FTP activation
 
@@ -35,7 +35,7 @@ Run workflow from main in `dry-run` mode while the switch is false. Inspect both
 
 ## Backend and production checks
 
-Laravel CORS must allow https://indiekonnect.com and https://distributor.indiekonnect.com, and local origins if needed. Also review payment callback/redirect settings and authentication. Existing KYC and payment mode configuration is not changed; confirm actual production credentials and modes with the backend/payment team, not by blindly setting public environment flags. The uploaded source had a reference to a nonexistent Next.js photo-proxy API route. Static hosting cannot run that proxy. The updated PVC export attempts direct CORS-safe image loading and reports a clear error if it fails. The backend/storage must provide suitable image CORS headers before cross-origin PVC photos can be exported. 
+Laravel CORS must allow https://indiekonnect.com and https://distributor.indiekonnect.com, and local origins if needed. Also review payment callback/redirect settings and authentication. Existing KYC and payment mode configuration is not changed; confirm actual production credentials and modes with the backend/payment team, not by blindly setting public environment flags. The uploaded source had a reference to a nonexistent Next.js photo-proxy API route. Static hosting cannot run that proxy. The updated PVC export attempts direct CORS-safe image loading and reports a clear error if it fails. The backend/storage must provide suitable image CORS headers before cross-origin PVC photos can be exported.
 
 ## Validation performed in this environment
 

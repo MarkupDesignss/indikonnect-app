@@ -196,7 +196,6 @@ const clearAppCookies = () => {
       document.cookie = `${cookieName}=;expires=${new Date(
         0,
       ).toUTCString()};path=/`;
-
     });
   } catch {
     // Ignore cookie cleanup failures.
@@ -380,10 +379,10 @@ export const performLogout = async (
      */
     if (callApi && token) {
       try {
-        const apiBaseUrl = (
-          process.env.NEXT_PUBLIC_API_URL ||
-           "https://www.markupdesigns.net/indikonnect/api/"
-        ).replace(/\/+$/, "");
+        const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL || "api/").replace(
+          /\/+$/,
+          "",
+        );
 
         const response = await fetch(`${apiBaseUrl}/logout`, {
           method: "POST",

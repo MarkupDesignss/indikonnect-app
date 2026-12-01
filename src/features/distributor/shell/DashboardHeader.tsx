@@ -34,7 +34,7 @@ const NAVY = "#0E1B3D";
 
 
 const CATALOGUE_API =
-    "https://www.markupdesigns.net/indikonnect/api/catalogues";
+    "api/catalogues";
 
 // =====================================================
 // DATE HELPERS

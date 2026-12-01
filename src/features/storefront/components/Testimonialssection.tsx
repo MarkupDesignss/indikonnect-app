@@ -69,7 +69,7 @@ function normalizeAssetUrl(value?: string | null): string {
   const cleanPath = url.replace(/^\/+/, "");
 
   if (cleanPath.startsWith("storage/")) {
-    return `https://www.markupdesigns.net/indikonnect/${cleanPath}`;
+    return `${cleanPath}`;
   }
 
   if (
@@ -304,8 +304,8 @@ function TestimonialSidePreview({
       }}
       transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
       className={`pointer-events-none absolute top-1/2 z-[20] hidden h-[68vh] w-[240px] -translate-y-1/2 overflow-hidden rounded-[15px] bg-black shadow-[0_25px_70px_rgba(0,0,0,0.38)] lg:block ${side === "left"
-          ? "right-[calc(50%+180px)]"
-          : "left-[calc(50%+180px)]"
+        ? "right-[calc(50%+180px)]"
+        : "left-[calc(50%+180px)]"
         }`}
     >
       {videoUrl ? (
@@ -984,8 +984,8 @@ export default function CustomerTestimonials() {
                     notifyTestimonialChange(testimonials[index].id, "video");
                   }}
                   className={`h-2 rounded-full transition-all duration-300 ${mobileActiveIndex === index
-                      ? "w-6 bg-[#0F1A3C]"
-                      : "w-2 bg-[#0F1A3C]/25"
+                    ? "w-6 bg-[#0F1A3C]"
+                    : "w-2 bg-[#0F1A3C]/25"
                     }`}
                 />
               ))}

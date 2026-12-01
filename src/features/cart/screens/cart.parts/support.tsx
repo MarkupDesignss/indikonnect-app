@@ -155,7 +155,7 @@ export const getImageUrl = (url?: string | null): string => {
   if (value.startsWith("//")) return `https:${value}`;
   if (value.startsWith("/indiekonnect-web/")) return value;
 
-  return `https://www.markupdesigns.net/indikonnect/${value.replace(/^\/+/, "")}`;
+  return `${value.replace(/^\/+/, "")}`;
 };
 
 export const getRecommendedImage = (product: any): string => {

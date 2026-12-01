@@ -115,7 +115,7 @@ function normalizeAssetUrl(value?: string | null): string {
     }
     const cleanPath = url.replace(/^\/+/, "");
     if (cleanPath.startsWith("storage/")) {
-        return `https://www.markupdesigns.net/indikonnect/${cleanPath}`;
+        return `${cleanPath}`;
     }
     if (
         cleanPath.startsWith("reels/") ||
