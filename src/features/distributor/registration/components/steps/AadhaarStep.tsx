@@ -137,7 +137,7 @@ export const AadhaarStep: React.FC<StepProps> = ({
       return;
     }
 
-    const full = localStorage.getItem(VERIFIED_AADHAAR_KEY) || "";
+     const full = localStorage.getItem(VERIFIED_AADHAAR_KEY) || "";
     const digits = full.replace(/\D/g, "");
     if (digits.length === 12) {
       setAadhaarLast4("****" + digits.slice(-4));
