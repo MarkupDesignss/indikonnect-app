@@ -41,6 +41,7 @@ jobs:
       NEXT_PUBLIC_CUSTOMER_APP_URL: https://indiekonnect.com
       NEXT_PUBLIC_DISTRIBUTOR_APP_URL: https://distributor.indiekonnect.com
       DEPLOY_ENABLED: ${{ secrets.DEPLOY_ENABLED }}
+      FTPS_SECURITY: ${{ vars.ALLOW_UNTRUSTED_FTPS == 'true' && 'loose' || 'strict' }}
       REQUESTED_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'auto' }}
     steps:
       - name: Checkout repository
@@ -55,7 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$NEXT_PUBLIC_API_URL" != https://* ]]; then
-            echo "::error::Set NEXT_PUBLIC_API_URL to an HTTPS API URL"
+            echo "::error::Configure NEXT_PUBLIC_API_URL as an HTTPS API URL in the workflow"
             exit 1
           fi
           mode="$REQUESTED_MODE"
@@ -138,7 +139,7 @@ jobs:
           const base = process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, '');
           const expected = 'https://indiekonnect.com/backend/api';
           if (base !== expected) {
-            console.error('::error::NEXT_PUBLIC_API_URL does not match the expected production API base. Check the repository secret and product page URL construction.');
+            console.error('::error::NEXT_PUBLIC_API_URL does not match the expected production API base. Check the workflow environment and product page URL construction.');
             process.exit(1);
           }
           const url = `${base}/products`;
@@ -236,6 +237,11 @@ jobs:
             exit 1
           fi
 
+      - name: Warn about temporary FTPS certificate bypass
+        if: ${{ steps.mode.outputs.mode != 'build-only' && env.FTPS_SECURITY == 'loose' }}
+        run: |
+          echo '::warning::FTPS certificate verification is disabled. Server identity is not authenticated. Restore strict mode as soon as the FTP service certificate is fixed.'
+
       - name: Deploy Customer to cPanel
         id: customer_deploy
         if: ${{ steps.mode.outputs.mode != 'build-only' }}
@@ -246,7 +252,7 @@ jobs:
           password: ${{ secrets.FTP_CUSTOMER_PASSWORD }}
           protocol: ftps
           port: 21
-          security: strict
+          security: ${{ env.FTPS_SECURITY }}
           local-dir: ./out-customer/
           server-dir: ./
           state-name: .ftp-deploy-customer.json
@@ -277,7 +283,7 @@ jobs:
           password: ${{ secrets.FTP_DISTRIBUTOR_PASSWORD }}
           protocol: ftps
           port: 21
-          security: strict
+          security: ${{ env.FTPS_SECURITY }}
           local-dir: ./out-distributor/
           server-dir: ./
           state-name: .ftp-deploy-distributor.json
@@ -348,6 +354,7 @@ jobs:
               echo "- Automatic live deployment enabled: no"
             fi
             echo "- Quality bypass: $ALLOW_QUALITY_BYPASS"
+            echo "- FTPS certificate security: $FTPS_SECURITY"
             echo "- Release: ${RELEASE:-not-created}"
             echo "- Commit: ${SOURCE_SHA:-unknown}"
             echo '- Architecture: ${{ steps.architecture.outcome }}'
