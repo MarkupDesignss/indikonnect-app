@@ -382,7 +382,7 @@ export const performLogout = async (
       try {
         const apiBaseUrl = (
           process.env.NEXT_PUBLIC_API_URL ||
-          "https://www.markupdesigns.net/indikonnect/api/"
+           "https://www.markupdesigns.net/indikonnect/api/"
         ).replace(/\/+$/, "");
 
         const response = await fetch(`${apiBaseUrl}/logout`, {
