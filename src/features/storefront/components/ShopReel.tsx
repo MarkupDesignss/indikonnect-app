@@ -87,7 +87,7 @@ interface ShopReelsProps {
 
 // CONSTANTS
 const STORAGE_BASE_URL =
-    "https://www.markupdesigns.net/indikonnect/storage/";
+    "https://indiekonnect.com/backend/storage/";
 const MODAL_Z_INDEX = 2147483647;
 const FOLLOWER_STORAGE_KEY = "indiekonnect_reel_followers";
 
@@ -360,7 +360,7 @@ function ShopReelsRow({
                             aria-label={`Open reel${creator ? ` by ${creator}` : ""}`}
                             className="group relative aspect-[9/16] w-[186px] shrink-0 snap-start overflow-hidden rounded-[22px] border border-[#142338]/10 bg-[#101a29] text-left shadow-[0_10px_35px_rgba(11,25,42,0.13)] outline-none transition-[transform,box-shadow] duration-300 ease-out hover:-translate-y-1.5 hover:shadow-[0_22px_52px_rgba(11,25,42,0.24)] focus-visible:ring-2 focus-visible:ring-[#c59d5d] focus-visible:ring-offset-4 sm:w-[215px] lg:w-[235px]"
                         >
-                           
+
                             {videoUrl ? (
                                 <video
                                     src={videoUrl}
@@ -395,7 +395,7 @@ function ShopReelsRow({
 
                             {/* Product details are text-only, so the video stays visible. */}
                             <div className="absolute inset-x-0 bottom-0 px-3.5 pb-4 pt-16 sm:px-4 sm:pb-5">
-                               
+
                                 <div className="mb-2.5 h-px w-full " />
                                 <div className="flex items-end gap-2">
                                     <div className="min-w-0 flex-1">
@@ -461,8 +461,8 @@ function ReelSidePreview({
             }}
             transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
             className={`pointer-events-none absolute top-1/2 z-[20] hidden h-[76vh] max-h-[760px] w-[285px] -translate-y-1/2 overflow-hidden rounded-3xl bg-black shadow-[0_25px_70px_rgba(0,0,0,0.45)] ring-1 ring-white/10 lg:block ${side === "left"
-                    ? "right-[calc(50%+208px)]"
-                    : "left-[calc(50%+208px)]"
+                ? "right-[calc(50%+208px)]"
+                : "left-[calc(50%+208px)]"
                 }`}
         >
             {videoUrl ? (

@@ -8,7 +8,7 @@ interface PermissionLoadingStateProps {
 }
 
 const DEFAULT_LOGO_URL =
-  "https://www.markupdesigns.net/indikonnect/storage/logos/MmVFOudCiVU3Y8C0sf2gEEXna5jSKroCDj8xYMo0.png";
+  "https://indiekonnect.com/backend/storage/logos/MmVFOudCiVU3Y8C0sf2gEEXna5jSKroCDj8xYMo0.png";
 
 // Black / gray dots
 const DOT_COLORS = ["#111111", "#6B7280", "#111111"];

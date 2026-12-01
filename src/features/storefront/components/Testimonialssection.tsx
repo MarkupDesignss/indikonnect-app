@@ -78,7 +78,7 @@ function normalizeAssetUrl(value?: string | null): string {
     cleanPath.startsWith("products/") ||
     cleanPath.startsWith("testimonials/")
   ) {
-    return `https://www.markupdesigns.net/indikonnect/storage/${cleanPath}`;
+    return `https://indiekonnect.com/backend/storage/${cleanPath}`;
   }
 
   return url;
@@ -96,8 +96,8 @@ function safelyPlayVideo(video: HTMLVideoElement | null, muted: boolean) {
     video.muted = muted;
     video.playsInline = true;
     const p = video.play();
-    if (p !== undefined) p.catch(() => {});
-  } catch {}
+    if (p !== undefined) p.catch(() => { });
+  } catch { }
 }
 
 /* ------------------------------------------------------------------ */
@@ -123,7 +123,7 @@ function CarouselVideoCard({
     // Force load
     try {
       video.load();
-    } catch {}
+    } catch { }
 
     const tryPlay = () => {
       if (cancelled) return;
@@ -147,7 +147,7 @@ function CarouselVideoCard({
       video.removeEventListener("canplaythrough", tryPlay);
       try {
         video.pause();
-      } catch {}
+      } catch { }
     };
   }, [videoUrl]);
 
@@ -167,7 +167,7 @@ function CarouselVideoCard({
       loop
       // Center card → full preload, side cards → metadata for fast paint
       preload={isCenter ? "auto" : "metadata"}
-      {...{"webkit-playsinline": "true"}}
+      {...{ "webkit-playsinline": "true" }}
       onLoadedData={(e) => safelyPlayVideo(e.currentTarget, true)}
       onCanPlay={(e) => safelyPlayVideo(e.currentTarget, true)}
       style={{
@@ -198,13 +198,13 @@ function MobileTestimonialCard({
 
     try {
       video.load();
-    } catch {}
+    } catch { }
 
     safelyPlayVideo(video, true);
     return () => {
       try {
         video.pause();
-      } catch {}
+      } catch { }
     };
   }, [videoUrl]);
 
@@ -233,7 +233,7 @@ function MobileTestimonialCard({
 
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/45" />
 
-     
+
 
       <div className="absolute bottom-3 left-3 right-3 z-20">
         <h3 className="truncate text-[15px] font-semibold leading-tight text-white">
@@ -268,7 +268,7 @@ function TestimonialSidePreview({
 
     try {
       video.load();
-    } catch {}
+    } catch { }
 
     safelyPlayVideo(video, true);
 
@@ -285,7 +285,7 @@ function TestimonialSidePreview({
       video.removeEventListener("canplay", handle);
       try {
         video.pause();
-      } catch {}
+      } catch { }
     };
   }, [videoUrl]);
 
@@ -303,11 +303,10 @@ function TestimonialSidePreview({
         scale: 0.88,
       }}
       transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-      className={`pointer-events-none absolute top-1/2 z-[20] hidden h-[68vh] w-[240px] -translate-y-1/2 overflow-hidden rounded-[15px] bg-black shadow-[0_25px_70px_rgba(0,0,0,0.38)] lg:block ${
-        side === "left"
+      className={`pointer-events-none absolute top-1/2 z-[20] hidden h-[68vh] w-[240px] -translate-y-1/2 overflow-hidden rounded-[15px] bg-black shadow-[0_25px_70px_rgba(0,0,0,0.38)] lg:block ${side === "left"
           ? "right-[calc(50%+180px)]"
           : "left-[calc(50%+180px)]"
-      }`}
+        }`}
     >
       {videoUrl ? (
         <video
@@ -553,7 +552,7 @@ export default function CustomerTestimonials() {
     setIsTransitioning(false);
     if (videoRef.current) videoRef.current.pause();
     if (typeof document !== "undefined" && document.fullscreenElement) {
-      document.exitFullscreen?.().catch(() => {});
+      document.exitFullscreen?.().catch(() => { });
     }
 
   }, [clearTransitionTimer]);
@@ -610,7 +609,7 @@ export default function CustomerTestimonials() {
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
-      video.play().catch(() => {});
+      video.play().catch(() => { });
     } else {
       video.pause();
 
@@ -626,7 +625,7 @@ export default function CustomerTestimonials() {
       video.muted = nextMuted;
       setIsMuted(nextMuted);
       if (!nextMuted && video.paused) {
-        video.play().catch(() => {});
+        video.play().catch(() => { });
       }
     },
     [isMuted]
@@ -667,7 +666,7 @@ export default function CustomerTestimonials() {
         const video = videoRef.current;
         if (!video) return;
         if (video.paused) {
-          video.play().catch(() => {});
+          video.play().catch(() => { });
         } else {
           video.pause();
 
@@ -685,10 +684,10 @@ export default function CustomerTestimonials() {
       if (!video) return;
       try {
         video.currentTime = 0;
-      } catch {}
+      } catch { }
       video.muted = isMuted;
       safelyPlayVideo(video, isMuted);
-      video.play().catch(() => {});
+      video.play().catch(() => { });
     }, 180);
     return () => window.clearTimeout(timer);
   }, [selectedIndex, testimonials, isMuted]);
@@ -755,185 +754,185 @@ export default function CustomerTestimonials() {
   const modalContent =
     mounted && selectedTestimonial && selectedIndex !== null
       ? createPortal(
+        <div
+          className="fixed inset-0 z-[2147483647] flex h-[100dvh] w-full items-center justify-center overflow-hidden bg-black/80"
+          style={{ isolation: "isolate", zIndex: 2147483647 }}
+          onClick={closeModal}
+        >
           <div
-            className="fixed inset-0 z-[2147483647] flex h-[100dvh] w-full items-center justify-center overflow-hidden bg-black/80"
-            style={{ isolation: "isolate", zIndex: 2147483647 }}
-            onClick={closeModal}
-          >
-            <div
-              className="pointer-events-none absolute inset-0 scale-110 bg-cover bg-center blur-[25px]"
-              style={{
-                backgroundImage: `url("${getTestimonialVideo(
-                  selectedTestimonial
-                )}")`,
-              }}
-            />
-            <div className="pointer-events-none absolute inset-0 bg-black/65 backdrop-blur-[9px]" />
+            className="pointer-events-none absolute inset-0 scale-110 bg-cover bg-center blur-[25px]"
+            style={{
+              backgroundImage: `url("${getTestimonialVideo(
+                selectedTestimonial
+              )}")`,
+            }}
+          />
+          <div className="pointer-events-none absolute inset-0 bg-black/65 backdrop-blur-[9px]" />
 
-            <div
-              className="absolute right-4 top-3 z-[2147483647] flex flex-col items-center gap-2"
-              style={{ zIndex: 2147483647 }}
+          <div
+            className="absolute right-4 top-3 z-[2147483647] flex flex-col items-center gap-2"
+            style={{ zIndex: 2147483647 }}
+          >
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={(event) => {
+                event.stopPropagation();
+                closeModal();
+              }}
+              className="flex h-10 w-10 items-center justify-center text-white transition duration-200 hover:scale-110"
             >
+              <X size={32} strokeWidth={2} />
+            </button>
+          </div>
+
+          <motion.div
+            className="relative flex h-full w-full items-center justify-center"
+            style={{ zIndex: 2147483646 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <AnimatePresence>
+              {testimonials.length > 1 && previousTestimonial && (
+                <TestimonialSidePreview
+                  key={`left-${previousTestimonial.id}`}
+                  testimonial={previousTestimonial}
+                  side="left"
+                />
+              )}
+            </AnimatePresence>
+
+            <AnimatePresence>
+              {testimonials.length > 1 && nextTestimonial && (
+                <TestimonialSidePreview
+                  key={`right-${nextTestimonial.id}`}
+                  testimonial={nextTestimonial}
+                  side="right"
+                />
+              )}
+            </AnimatePresence>
+
+            <AnimatePresence initial={false} mode="wait">
+              <motion.div
+                key={String(selectedTestimonial.id)}
+                ref={stageRef}
+                initial={{
+                  opacity: 0,
+                  scale: 0.96,
+                  x: direction === 1 ? 35 : -35,
+                }}
+                animate={{ opacity: 1, scale: 1, x: 0 }}
+                exit={{
+                  opacity: 0,
+                  scale: 0.96,
+                  x: direction === 1 ? -35 : 35,
+                }}
+                transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                className="relative z-[200] h-[88vh] max-h-[820px] w-[400px] overflow-hidden bg-black shadow-[0_30px_100px_rgba(0,0,0,0.65)] md:rounded-[5px]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {getTestimonialVideo(selectedTestimonial) ? (
+                  <video
+                    ref={videoRef}
+                    key={getTestimonialVideo(selectedTestimonial)}
+                    src={getTestimonialVideo(selectedTestimonial)}
+                    autoPlay
+                    loop
+                    playsInline
+                    muted={isMuted}
+                    preload="auto"
+                    onClick={togglePlay}
+                    onLoadedData={(e) =>
+                      safelyPlayVideo(e.currentTarget, isMuted)
+                    }
+                    onCanPlay={(e) =>
+                      safelyPlayVideo(e.currentTarget, isMuted)
+                    }
+
+
+                    className="absolute inset-0 h-full w-full cursor-pointer bg-black object-cover"
+                  />
+                ) : (
+                  <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-gray-800 to-gray-900">
+                    <p className="text-sm text-white/60">No video available</p>
+                  </div>
+                )}
+
+                <div className="pointer-events-none absolute inset-x-0 top-0 h-[16%] bg-gradient-to-b from-black/30 to-transparent" />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[23%] bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
+
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  aria-label={isMuted ? "Unmute" : "Mute"}
+                  className="absolute right-4 top-5 z-[500] flex h-10 w-10 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md transition hover:bg-white hover:text-black"
+                >
+                  {isMuted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+                </button>
+
+                <div className="absolute bottom-8 left-6 right-6 z-[600]">
+                  <h3 className="text-[20px] font-semibold leading-tight text-white drop-shadow-lg sm:text-[24px]">
+                    {selectedTestimonial.person_name}
+                  </h3>
+                  {selectedTestimonial.heading && (
+                    <p className="mt-1 text-[13px] text-white/70 drop-shadow">
+                      {selectedTestimonial.heading}
+                    </p>
+                  )}
+                </div>
+              </motion.div>
+            </AnimatePresence>
+
+            {testimonials.length > 1 && (
               <button
                 type="button"
-                aria-label="Close"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  closeModal();
-                }}
-                className="flex h-10 w-10 items-center justify-center text-white transition duration-200 hover:scale-110"
+                aria-label="Previous testimonial"
+                onClick={handlePrevious}
+                className="absolute left-[calc(50%-240px)] top-1/2 z-[2147483647] hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-black shadow-[0_8px_25px_rgba(0,0,0,0.28)] transition-all duration-200 hover:scale-110 hover:bg-black hover:text-white lg:flex xl:left-[calc(50%-245px)]"
+                style={{ zIndex: 2147483647 }}
               >
-                <X size={32} strokeWidth={2} />
+                <ChevronLeft size={23} strokeWidth={2.5} />
               </button>
-            </div>
+            )}
 
-            <motion.div
-              className="relative flex h-full w-full items-center justify-center"
-              style={{ zIndex: 2147483646 }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <AnimatePresence>
-                {testimonials.length > 1 && previousTestimonial && (
-                  <TestimonialSidePreview
-                    key={`left-${previousTestimonial.id}`}
-                    testimonial={previousTestimonial}
-                    side="left"
-                  />
-                )}
-              </AnimatePresence>
+            {testimonials.length > 1 && (
+              <button
+                type="button"
+                aria-label="Next testimonial"
+                onClick={handleNext}
+                className="absolute right-[calc(50%-240px)] top-1/2 z-[2147483647] flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-black shadow-[0_8px_25px_rgba(0,0,0,0.28)] transition-all duration-200 hover:scale-110 hover:bg-black hover:text-white lg:right-[calc(50%-245px)]"
+                style={{ zIndex: 2147483647 }}
+              >
+                <ChevronRight size={23} strokeWidth={2.5} />
+              </button>
+            )}
 
-              <AnimatePresence>
-                {testimonials.length > 1 && nextTestimonial && (
-                  <TestimonialSidePreview
-                    key={`right-${nextTestimonial.id}`}
-                    testimonial={nextTestimonial}
-                    side="right"
-                  />
-                )}
-              </AnimatePresence>
+            {testimonials.length > 1 && (
+              <button
+                type="button"
+                aria-label="Previous testimonial"
+                onClick={handlePrevious}
+                className="absolute left-2 top-1/2 z-[2147483647] flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md md:hidden"
+                style={{ zIndex: 2147483647 }}
+              >
+                <ChevronLeft size={25} />
+              </button>
+            )}
 
-              <AnimatePresence initial={false} mode="wait">
-                <motion.div
-                  key={String(selectedTestimonial.id)}
-                  ref={stageRef}
-                  initial={{
-                    opacity: 0,
-                    scale: 0.96,
-                    x: direction === 1 ? 35 : -35,
-                  }}
-                  animate={{ opacity: 1, scale: 1, x: 0 }}
-                  exit={{
-                    opacity: 0,
-                    scale: 0.96,
-                    x: direction === 1 ? -35 : 35,
-                  }}
-                  transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-                  className="relative z-[200] h-[88vh] max-h-[820px] w-[400px] overflow-hidden bg-black shadow-[0_30px_100px_rgba(0,0,0,0.65)] md:rounded-[5px]"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {getTestimonialVideo(selectedTestimonial) ? (
-                    <video
-                      ref={videoRef}
-                      key={getTestimonialVideo(selectedTestimonial)}
-                      src={getTestimonialVideo(selectedTestimonial)}
-                      autoPlay
-                      loop
-                      playsInline
-                      muted={isMuted}
-                      preload="auto"
-                      onClick={togglePlay}
-                      onLoadedData={(e) =>
-                        safelyPlayVideo(e.currentTarget, isMuted)
-                      }
-                      onCanPlay={(e) =>
-                        safelyPlayVideo(e.currentTarget, isMuted)
-                      }
-
-
-                      className="absolute inset-0 h-full w-full cursor-pointer bg-black object-cover"
-                    />
-                  ) : (
-                    <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-gray-800 to-gray-900">
-                      <p className="text-sm text-white/60">No video available</p>
-                    </div>
-                  )}
-
-                  <div className="pointer-events-none absolute inset-x-0 top-0 h-[16%] bg-gradient-to-b from-black/30 to-transparent" />
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[23%] bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
-
-                  <button
-                    type="button"
-                    onClick={toggleMute}
-                    aria-label={isMuted ? "Unmute" : "Mute"}
-                    className="absolute right-4 top-5 z-[500] flex h-10 w-10 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md transition hover:bg-white hover:text-black"
-                  >
-                    {isMuted ? <VolumeX size={20} /> : <Volume2 size={20} />}
-                  </button>
-
-                  <div className="absolute bottom-8 left-6 right-6 z-[600]">
-                    <h3 className="text-[20px] font-semibold leading-tight text-white drop-shadow-lg sm:text-[24px]">
-                      {selectedTestimonial.person_name}
-                    </h3>
-                    {selectedTestimonial.heading && (
-                      <p className="mt-1 text-[13px] text-white/70 drop-shadow">
-                        {selectedTestimonial.heading}
-                      </p>
-                    )}
-                  </div>
-                </motion.div>
-              </AnimatePresence>
-
-              {testimonials.length > 1 && (
-                <button
-                  type="button"
-                  aria-label="Previous testimonial"
-                  onClick={handlePrevious}
-                  className="absolute left-[calc(50%-240px)] top-1/2 z-[2147483647] hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-black shadow-[0_8px_25px_rgba(0,0,0,0.28)] transition-all duration-200 hover:scale-110 hover:bg-black hover:text-white lg:flex xl:left-[calc(50%-245px)]"
-                  style={{ zIndex: 2147483647 }}
-                >
-                  <ChevronLeft size={23} strokeWidth={2.5} />
-                </button>
-              )}
-
-              {testimonials.length > 1 && (
-                <button
-                  type="button"
-                  aria-label="Next testimonial"
-                  onClick={handleNext}
-                  className="absolute right-[calc(50%-240px)] top-1/2 z-[2147483647] flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-black shadow-[0_8px_25px_rgba(0,0,0,0.28)] transition-all duration-200 hover:scale-110 hover:bg-black hover:text-white lg:right-[calc(50%-245px)]"
-                  style={{ zIndex: 2147483647 }}
-                >
-                  <ChevronRight size={23} strokeWidth={2.5} />
-                </button>
-              )}
-
-              {testimonials.length > 1 && (
-                <button
-                  type="button"
-                  aria-label="Previous testimonial"
-                  onClick={handlePrevious}
-                  className="absolute left-2 top-1/2 z-[2147483647] flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md md:hidden"
-                  style={{ zIndex: 2147483647 }}
-                >
-                  <ChevronLeft size={25} />
-                </button>
-              )}
-
-              {testimonials.length > 1 && (
-                <button
-                  type="button"
-                  aria-label="Next testimonial"
-                  onClick={handleNext}
-                  className="absolute right-2 top-1/2 z-[2147483647] flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md md:hidden"
-                  style={{ zIndex: 2147483647 }}
-                >
-                  <ChevronRight size={25} />
-                </button>
-              )}
-            </motion.div>
-          </div>,
-          document.body
-        )
+            {testimonials.length > 1 && (
+              <button
+                type="button"
+                aria-label="Next testimonial"
+                onClick={handleNext}
+                className="absolute right-2 top-1/2 z-[2147483647] flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-md md:hidden"
+                style={{ zIndex: 2147483647 }}
+              >
+                <ChevronRight size={25} />
+              </button>
+            )}
+          </motion.div>
+        </div>,
+        document.body
+      )
       : null;
 
   /* ------------------------- Render ----------------------------- */
@@ -984,11 +983,10 @@ export default function CustomerTestimonials() {
                     setMobileActiveIndex(index);
                     notifyTestimonialChange(testimonials[index].id, "video");
                   }}
-                  className={`h-2 rounded-full transition-all duration-300 ${
-                    mobileActiveIndex === index
+                  className={`h-2 rounded-full transition-all duration-300 ${mobileActiveIndex === index
                       ? "w-6 bg-[#0F1A3C]"
                       : "w-2 bg-[#0F1A3C]/25"
-                  }`}
+                    }`}
                 />
               ))}
             </div>
@@ -1038,10 +1036,10 @@ export default function CustomerTestimonials() {
                 "-3": { x: -360, y: 82, scale: 0.72, rotate: -10, opacity: 0.85, z: 10, width: CARD_WIDTH, height: 320 },
                 "-2": { x: -255, y: 50, scale: 0.8, rotate: -7, opacity: 0.95, z: 20, width: CARD_WIDTH, height: 355 },
                 "-1": { x: -140, y: 22, scale: 0.9, rotate: -4, opacity: 1, z: 30, width: CARD_WIDTH, height: 390 },
-                "0":  { x: 0, y: 0, scale: 1, rotate: 0, opacity: 1, z: 60, width: CARD_WIDTH, height: 430 },
-                "1":  { x: 140, y: 22, scale: 0.9, rotate: 4, opacity: 1, z: 30, width: CARD_WIDTH, height: 390 },
-                "2":  { x: 255, y: 50, scale: 0.8, rotate: 7, opacity: 0.95, z: 20, width: CARD_WIDTH, height: 355 },
-                "3":  { x: 360, y: 82, scale: 0.72, rotate: 10, opacity: 0.85, z: 10, width: CARD_WIDTH, height: 320 },
+                "0": { x: 0, y: 0, scale: 1, rotate: 0, opacity: 1, z: 60, width: CARD_WIDTH, height: 430 },
+                "1": { x: 140, y: 22, scale: 0.9, rotate: 4, opacity: 1, z: 30, width: CARD_WIDTH, height: 390 },
+                "2": { x: 255, y: 50, scale: 0.8, rotate: 7, opacity: 0.95, z: 20, width: CARD_WIDTH, height: 355 },
+                "3": { x: 360, y: 82, scale: 0.72, rotate: 10, opacity: 0.85, z: 10, width: CARD_WIDTH, height: 320 },
               } as const;
 
               const config = cardConfig[offset.toString() as keyof typeof cardConfig];
@@ -1087,7 +1085,7 @@ export default function CustomerTestimonials() {
 
                     <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/40" />
 
-                 
+
 
                     <div className="absolute bottom-3 left-3 right-3 z-20">
                       <h3 className="truncate text-[14px] font-semibold leading-tight text-white sm:text-[16px]">

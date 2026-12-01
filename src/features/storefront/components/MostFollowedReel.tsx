@@ -60,7 +60,7 @@ interface Reel {
 ================================================================ */
 
 const STORAGE_BASE_URL =
-    "https://www.markupdesigns.net/indikonnect/storage/";
+    "https://indiekonnect.com/backend/storage/";
 
 
 const MODAL_Z_INDEX = 2147483647;
@@ -121,12 +121,12 @@ function normalizeAssetUrl(value?: string | null): string {
 function getReelVideo(reel: Reel): string {
     return normalizeAssetUrl(
         reel?.video_full_path ||
-            reel?.video_full_url ||
-            reel?.video_url ||
-            reel?.videoUrl ||
-            reel?.url ||
-            reel?.video_path ||
-            "",
+        reel?.video_full_url ||
+        reel?.video_url ||
+        reel?.videoUrl ||
+        reel?.url ||
+        reel?.video_path ||
+        "",
     );
 }
 
@@ -323,10 +323,10 @@ export default function MostFollowedReel({
             const apiCount =
                 Number(
                     reel?.followers_count ||
-                        reel?.views_count ||
-                        reel?.view_count ||
-                        reel?.views ||
-                        0,
+                    reel?.views_count ||
+                    reel?.view_count ||
+                    reel?.views ||
+                    0,
                 ) || 0;
 
             const count =
@@ -377,10 +377,10 @@ export default function MostFollowedReel({
         topReel &&
         Number(
             topReel?.followers_count ||
-                topReel?.views_count ||
-                topReel?.view_count ||
-                topReel?.views ||
-                0,
+            topReel?.views_count ||
+            topReel?.view_count ||
+            topReel?.views ||
+            0,
         );
 
     const formattedViewCount = formatNumber(viewCount || 0);
@@ -772,8 +772,8 @@ export default function MostFollowedReel({
     const expandedModal =
         mounted && isExpanded
             ? createPortal(
-                  <div
-                      className="
+                <div
+                    className="
                         fixed
                         inset-0
                         z-[2147483647]
@@ -785,29 +785,29 @@ export default function MostFollowedReel({
                         overflow-hidden
                         bg-black
                     "
-                      style={{
-                          isolation: "isolate",
-                          zIndex: MODAL_Z_INDEX,
-                      }}
-                      onClick={() => setIsExpanded(false)}
-                  >
-                      {/* Black background - No thumbnail */}
+                    style={{
+                        isolation: "isolate",
+                        zIndex: MODAL_Z_INDEX,
+                    }}
+                    onClick={() => setIsExpanded(false)}
+                >
+                    {/* Black background - No thumbnail */}
 
-                      <div className="pointer-events-none absolute inset-0 bg-black/90" />
+                    <div className="pointer-events-none absolute inset-0 bg-black/90" />
 
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/50" />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/50" />
 
-                      {/* Close */}
+                    {/* Close */}
 
-                      <button
-                          type="button"
-                          aria-label="Close"
-                          onClick={(e) => {
-                              e.stopPropagation();
+                    <button
+                        type="button"
+                        aria-label="Close"
+                        onClick={(e) => {
+                            e.stopPropagation();
 
-                              setIsExpanded(false);
-                          }}
-                          className="
+                            setIsExpanded(false);
+                        }}
+                        className="
                             absolute
                             right-3
                             top-3
@@ -826,33 +826,33 @@ export default function MostFollowedReel({
                             sm:h-10
                             sm:w-10
                         "
-                          style={{
-                              zIndex: MODAL_Z_INDEX,
-                          }}
-                      >
-                          <X
-                              size={28}
-                              strokeWidth={2}
-                              className="sm:size-[32px]"
-                          />
-                      </button>
+                        style={{
+                            zIndex: MODAL_Z_INDEX,
+                        }}
+                    >
+                        <X
+                            size={28}
+                            strokeWidth={2}
+                            className="sm:size-[32px]"
+                        />
+                    </button>
 
-                      {/* Stage */}
+                    {/* Stage */}
 
-                      <motion.div
-                          initial={{
-                              opacity: 0,
-                              scale: 0.96,
-                          }}
-                          animate={{
-                              opacity: 1,
-                              scale: 1,
-                          }}
-                          transition={{
-                              duration: 0.32,
-                              ease: [0.22, 1, 0.36, 1],
-                          }}
-                          className="
+                    <motion.div
+                        initial={{
+                            opacity: 0,
+                            scale: 0.96,
+                        }}
+                        animate={{
+                            opacity: 1,
+                            scale: 1,
+                        }}
+                        transition={{
+                            duration: 0.32,
+                            ease: [0.22, 1, 0.36, 1],
+                        }}
+                        className="
                             relative
                             flex
                             h-full
@@ -860,13 +860,13 @@ export default function MostFollowedReel({
                             items-center
                             justify-center
                         "
-                          style={{
-                              zIndex: MODAL_Z_INDEX - 1,
-                          }}
-                          onClick={(e) => e.stopPropagation()}
-                      >
-                          <div
-                              className="
+                        style={{
+                            zIndex: MODAL_Z_INDEX - 1,
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div
+                            className="
                                 relative
                                 z-[200]
                                 h-[92vh]
@@ -877,20 +877,20 @@ export default function MostFollowedReel({
                                 shadow-[0_30px_100px_rgba(0,0,0,0.65)]
                                 md:rounded-[5px]
                             "
-                          >
-                              {/* DIRECT VIDEO - NO POSTER - NO THUMBNAIL */}
+                        >
+                            {/* DIRECT VIDEO - NO POSTER - NO THUMBNAIL */}
 
-                              <video
-                                  key={videoUrl}
-                                  ref={expandedVideoRef}
-                                  src={videoUrl}
-                                  autoPlay
-                                  loop
-                                  playsInline
-                                  muted={isMuted}
-                                  preload="auto"
-                                  disablePictureInPicture
-                                  className="
+                            <video
+                                key={videoUrl}
+                                ref={expandedVideoRef}
+                                src={videoUrl}
+                                autoPlay
+                                loop
+                                playsInline
+                                muted={isMuted}
+                                preload="auto"
+                                disablePictureInPicture
+                                className="
                                     absolute
                                     inset-0
                                     h-full
@@ -898,12 +898,12 @@ export default function MostFollowedReel({
                                     bg-black
                                     object-cover
                                 "
-                              />
+                            />
 
-                              {/* Gradients */}
+                            {/* Gradients */}
 
-                              <div
-                                  className="
+                            <div
+                                className="
                                     pointer-events-none
                                     absolute
                                     inset-x-0
@@ -913,10 +913,10 @@ export default function MostFollowedReel({
                                     from-black/30
                                     to-transparent
                                 "
-                              />
+                            />
 
-                              <div
-                                  className="
+                            <div
+                                className="
                                     pointer-events-none
                                     absolute
                                     inset-x-0
@@ -927,21 +927,21 @@ export default function MostFollowedReel({
                                     via-black/10
                                     to-transparent
                                 "
-                              />
+                            />
 
-                              {/* Mute button */}
+                            {/* Mute button */}
 
-                              <button
-                                  type="button"
-                                  onClick={(e) => {
-                                      e.stopPropagation();
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
 
-                                      setIsMuted((m) => !m);
-                                  }}
-                                  aria-label={
-                                      isMuted ? "Unmute" : "Mute"
-                                  }
-                                  className="
+                                    setIsMuted((m) => !m);
+                                }}
+                                aria-label={
+                                    isMuted ? "Unmute" : "Mute"
+                                }
+                                className="
                                     absolute
                                     right-3
                                     top-8
@@ -963,24 +963,24 @@ export default function MostFollowedReel({
                                     sm:h-10
                                     sm:w-10
                                 "
-                              >
-                                  {isMuted ? (
-                                      <VolumeX
-                                          size={18}
-                                          className="sm:size-[20px]"
-                                      />
-                                  ) : (
-                                      <Volume2
-                                          size={18}
-                                          className="sm:size-[20px]"
-                                      />
-                                  )}
-                              </button>
+                            >
+                                {isMuted ? (
+                                    <VolumeX
+                                        size={18}
+                                        className="sm:size-[20px]"
+                                    />
+                                ) : (
+                                    <Volume2
+                                        size={18}
+                                        className="sm:size-[20px]"
+                                    />
+                                )}
+                            </button>
 
-                              {/* Shop Now */}
+                            {/* Shop Now */}
 
-                              <div
-                                  className="
+                            <div
+                                className="
                                     absolute
                                     bottom-4
                                     left-3
@@ -990,11 +990,11 @@ export default function MostFollowedReel({
                                     sm:left-4
                                     sm:right-4
                                 "
-                              >
-                                  <button
-                                      type="button"
-                                      onClick={handleShopNow}
-                                      className="
+                            >
+                                <button
+                                    type="button"
+                                    onClick={handleShopNow}
+                                    className="
                                         w-full
                                         rounded-full
                                         border
@@ -1016,15 +1016,15 @@ export default function MostFollowedReel({
                                         sm:py-3
                                         sm:text-[11px]
                                     "
-                                  >
-                                      Shop Now
-                                  </button>
-                              </div>
-                          </div>
-                      </motion.div>
-                  </div>,
-                  document.body,
-              )
+                                >
+                                    Shop Now
+                                </button>
+                            </div>
+                        </div>
+                    </motion.div>
+                </div>,
+                document.body,
+            )
             : null;
 
     /* ============================================================

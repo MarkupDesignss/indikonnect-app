@@ -20,7 +20,7 @@ const getPlaceholderImage = (): string =>
 ========================================================= */
 
 const IMAGE_STORAGE_URL =
-  "https://www.markupdesigns.net/indikonnect/storage/";
+  process.env.NEXT_PUBLIC_IMAGE_STORAGE_URL;
 
 const resolveImageUrl = (image?: string | null): string => {
   if (!image || typeof image !== "string") {
@@ -720,10 +720,9 @@ function WatchesBanner() {
               h-1.5 rounded-full
               transition-all duration-300
 
-              ${
-                index === activeIndex
-                  ? "w-6 bg-black/80"
-                  : "w-1.5 bg-black/25"
+              ${index === activeIndex
+                ? "w-6 bg-black/80"
+                : "w-1.5 bg-black/25"
               }
             `}
           />
