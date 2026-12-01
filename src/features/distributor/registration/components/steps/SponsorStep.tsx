@@ -654,7 +654,7 @@ export const SponsorStep: React.FC<StepProps> = ({
                     </div>
                     {verified.distributor_name && (
                       <p className="text-sm text-gray-700">
-                        Distributor: {verified.distributor_name}
+                        Distributor Name: {verified.distributor_name}
                       </p>
                     )}
                     <div className="space-y-1">
