@@ -15,7 +15,7 @@ interface FormActionsProps {
     showBack?: boolean;
 }
 
-export const FormActions: React.FC<FormActionsProps> = ({
+ export const FormActions: React.FC<FormActionsProps> = ({
     onBack,
     onNext,
     onSubmit,
