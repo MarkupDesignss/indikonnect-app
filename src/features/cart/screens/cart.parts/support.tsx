@@ -269,8 +269,10 @@ export const getErrorMessage = (error: any, fallback: string): string =>
 
 export const Breadcrumb = ({
   currentPage = "Cart",
+  accountType,
 }: {
   currentPage?: string;
+  accountType?: string | null;
 }) => {
   const router = useRouter();
 
@@ -296,6 +298,7 @@ export const Breadcrumb = ({
 
       <CheckoutProgress
         currentStep={0}
+        accountType={accountType}
         className="sm:ml-auto sm:w-[min(100%,420px)] sm:shrink-0"
       />
     </div>

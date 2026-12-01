@@ -5,28 +5,62 @@ import { Check } from "lucide-react";
 export type CheckoutStep = 0 | 1 | 2;
 
 interface CheckoutProgressProps {
-  /** 0 = Cart, 1 = CV Allocation, 2 = Payment */
   currentStep?: CheckoutStep;
+  accountType?: string | null;
   className?: string;
 }
 
-const STEPS = ["Cart", "CV Allocation", "Payment"] as const;
+const DISTRIBUTOR_STEPS = [
+  "Cart",
+  "CV Allocation",
+  "Payment",
+] as const;
+
+const CUSTOMER_STEPS = ["Cart", "Payment"] as const;
 
 export default function CheckoutProgress({
   currentStep = 0,
+  accountType,
   className = "",
 }: CheckoutProgressProps) {
+  const normalizedAccountType = String(accountType ?? "")
+    .trim()
+    .toLowerCase();
+
+  const isDistributor = normalizedAccountType === "distributor";
+
+  const steps = isDistributor
+    ? DISTRIBUTOR_STEPS
+    : CUSTOMER_STEPS;
+
+  // Customer: Cart = 0, Payment = 1
+  // Distributor: Cart = 0, CV Allocation = 1, Payment = 2
+  const activeStep = isDistributor
+    ? currentStep
+    : currentStep === 0
+      ? 0
+      : 1;
+
   return (
     <div
-      aria-label={`Checkout progress: ${STEPS.map((label, index) =>
-        `${label} ${index < currentStep ? "completed" : index === currentStep ? "current" : "upcoming"}`,
-      ).join(", ")}`}
+      aria-label={`Checkout progress: ${steps
+        .map(
+          (label, index) =>
+            `${label} ${
+              index < activeStep
+                ? "completed"
+                : index === activeStep
+                  ? "current"
+                  : "upcoming"
+            }`,
+        )
+        .join(", ")}`}
       className={`w-full bg-transparent p-0 ${className}`}
     >
       <ol className="flex w-full items-start">
-        {STEPS.map((label, index) => {
-          const isComplete = index < currentStep;
-          const isCurrent = index === currentStep;
+        {steps.map((label, index) => {
+          const isComplete = index < activeStep;
+          const isCurrent = index === activeStep;
 
           return (
             <li
@@ -34,11 +68,13 @@ export default function CheckoutProgress({
               aria-current={isCurrent ? "step" : undefined}
               className="relative flex min-w-0 flex-1 flex-col items-center"
             >
-              {index < STEPS.length - 1 && (
+              {index < steps.length - 1 && (
                 <span
                   aria-hidden="true"
                   className={`absolute left-[calc(50%+13px)] right-[calc(-50%+13px)] top-[13px] h-[2px] ${
-                    index < currentStep ? "bg-[#16845B]" : "bg-[#D9DEDA]"
+                    index < activeStep
+                      ? "bg-[#16845B]"
+                      : "bg-[#D9DEDA]"
                   }`}
                 />
               )}
@@ -52,7 +88,11 @@ export default function CheckoutProgress({
                       : "border-[#D0D5DD] bg-white text-[#98A2B3]"
                 }`}
               >
-                {isComplete ? <Check className="h-3.5 w-3.5" /> : index + 1}
+                {isComplete ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  index + 1
+                )}
               </span>
 
               <span

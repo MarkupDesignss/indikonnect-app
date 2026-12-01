@@ -1,12 +1,28 @@
 "use client";
 
 import { useState, useMemo, useRef, useEffect } from "react";
-
 import { motion, AnimatePresence } from "framer-motion";
 import Image from "next/image";
 import { useSearchParams, useRouter } from "next/navigation";
 
-import { Package, FileText, Truck, Search, ChevronDown, Filter, Star, X, Check, RotateCcw, Ban, ShoppingBag, MessageCircle, MapPin, Coins, Undo2 } from "lucide-react";
+import {
+  Package,
+  FileText,
+  Truck,
+  Search,
+  ChevronDown,
+  Filter,
+  Star,
+  X,
+  Check,
+  RotateCcw,
+  Ban,
+  ShoppingBag,
+  MessageCircle,
+  MapPin,
+  Coins,
+  Undo2,
+} from "lucide-react";
 
 import {
   useGetMyOrdersQuery,
@@ -19,15 +35,30 @@ import {
   useCancelReturnMutation,
 } from "@/lib/redux/api/order/orderApi";
 
-
 import ReviewModal from "@/features/orders/screens/ReviewModal";
-import OrderCancelModal, { CancelOrderData } from "@/features/orders/screens/OrderCancelModal";
+import OrderCancelModal, {
+  CancelOrderData,
+} from "@/features/orders/screens/OrderCancelModal";
 import { showToast } from "@/lib/slices/toastSlice";
 import { useAppDispatch } from "@/lib/redux/hooks";
 import { LuReceiptIndianRupee } from "react-icons/lu";
 import Loding from "@/components/common/Loding";
 import { useLazyGetIndiaPostOrderTrackingQuery } from "@/lib/redux/api/indiaPostTrackingApi";
-import { ALLOWED_FILTER_STATUSES, MenuAction, OrderGroup, RefundBadge, formatDate, formatPrice, getStatusColor, getStatusDisplayName, getStatusIcon, normalizeOrders, normalizeStatus, statusColors, toDate } from "@/features/orders/screens/order.parts/support";
+import {
+  ALLOWED_FILTER_STATUSES,
+  MenuAction,
+  OrderGroup,
+  RefundBadge,
+  formatDate,
+  formatPrice,
+  getStatusColor,
+  getStatusDisplayName,
+  getStatusIcon,
+  normalizeOrders,
+  normalizeStatus,
+  statusColors,
+  toDate,
+} from "@/features/orders/screens/order.parts/support";
 import { WithdrawConfirmModal } from "@/features/orders/screens/order.parts/WithdrawConfirmModal";
 import { ActionMenu } from "@/features/orders/screens/order.parts/ActionMenu";
 import { ReviewDisplay } from "@/features/orders/screens/order.parts/ReviewDisplay";
@@ -35,9 +66,41 @@ import { RefundCreditDisplay } from "@/features/orders/screens/order.parts/Refun
 import dynamic from "next/dynamic";
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
 
+const TrackModal = dynamic(() =>
+  import("@/features/orders/screens/order.parts/TrackModal").then(
+    (m) => m.TrackModal,
+  ),
+);
 
-const TrackModal = dynamic(() => import("@/features/orders/screens/order.parts/TrackModal").then((m) => m.TrackModal));
+/* ============================================================
+   SMALL HELPERS
+============================================================ */
 
+const getLineReturnQuantity = (line: any): number => {
+  if (
+    line?.available_for_return !== undefined &&
+    line?.available_for_return !== null &&
+    line?.available_for_return !== ""
+  ) {
+    const available = Number(line.available_for_return);
+    return Number.isFinite(available) ? Math.max(0, available) : 0;
+  }
+
+  const quantity = Number(line?.quantity) || 0;
+  const returned = Number(line?.returned_quantity) || 0;
+  return Math.max(0, quantity - returned);
+};
+
+const uniqueById = (items: any[]) => {
+  const seen = new Set<string>();
+  return items.filter((item) => {
+    if (!item?.id) return false;
+    const id = String(item.id);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+};
 
 /* ============================================================
    ORDERS PAGE
@@ -48,50 +111,30 @@ export default function OrdersPage() {
   const router = useRouter();
 
   const [filter, setFilter] = useState("all");
-
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null);
-
   const [isFilterDropdownOpen, setIsFilterDropdownOpen] = useState(false);
-
   const searchParams = useSearchParams();
-
   const orderReferenceFromUrl = searchParams.get("order") || "";
-
   const [searchTerm, setSearchTerm] = useState(orderReferenceFromUrl);
 
-  const [selectedOrderForReview, setSelectedOrderForReview] =
-    useState<any>(null);
-
+  const [selectedOrderForReview, setSelectedOrderForReview] = useState<any>(null);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
-
   const [showCancelModal, setShowCancelModal] = useState(false);
-
   const [breakupOrder, setBreakupOrder] = useState<OrderGroup | null>(null);
-
   const [showTrackModal, setShowTrackModal] = useState(false);
+  const [selectedOrderForAction, setSelectedOrderForAction] = useState<any>(null);
+  const [selectedOrderForTracking, setSelectedOrderForTracking] = useState<any>(null);
 
-  const [selectedOrderForAction, setSelectedOrderForAction] =
-    useState<any>(null);
-
-  const [selectedOrderForTracking, setSelectedOrderForTracking] =
-    useState<any>(null);
-
-  const [selectedOrderForWithdraw, setSelectedOrderForWithdraw] =
-    useState<any>(null);
-
+  const [selectedOrderForWithdraw, setSelectedOrderForWithdraw] = useState<any>(null);
   const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState(false);
-
   const [selectedOrderForWithdrawReturn, setSelectedOrderForWithdrawReturn] =
     useState<any>(null);
-
   const [isWithdrawReturnModalOpen, setIsWithdrawReturnModalOpen] =
     useState(false);
 
   const [isProcessing, setIsProcessing] = useState(false);
-
   const [modalType, setModalType] = useState<"cancel" | "return">("cancel");
 
-  // Invoice loading is tracked per order line (invoice is line-level now)
   const [invoiceLoadingLines, setInvoiceLoadingLines] = useState<
     Record<number, boolean>
   >({});
@@ -99,7 +142,7 @@ export default function OrdersPage() {
   const filterRef = useRef<HTMLDivElement>(null);
 
   /* ============================================================
-     OUTSIDE CLICK (filter dropdown)
+     OUTSIDE CLICK (FILTER DROPDOWN)
   ============================================================ */
 
   useEffect(() => {
@@ -113,10 +156,7 @@ export default function OrdersPage() {
     };
 
     document.addEventListener("mousedown", handleClickOutside);
-
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
   /* ============================================================
@@ -135,23 +175,16 @@ export default function OrdersPage() {
     useGetOrderStatusesQuery();
 
   const [cancelOrder, { isLoading: isCancelling }] = useCancelOrderMutation();
-
   const [initiateReturn, { isLoading: isReturning }] =
     useInitiateReturnMutation();
-
   const [addRatingReview, { isLoading: isSubmittingReview }] =
     useAddRatingReviewMutation();
-
-  // Line-level withdraw cancel: /orders/{ref}/withdrawCancel/{lineId}
   const [withdrawCancelOrder, { isLoading: isWithdrawingCancelRequest }] =
     useWithdrawCancelOrderMutation();
-
   const [withdrawReturnRequest, { isLoading: isWithdrawingReturnRequest }] =
     useCancelReturnMutation();
-
   const [getInvoice] = useLazyGetInvoiceByOrderIdQuery();
 
-  // DoP credentials stay server-side. Only request tracking when the popup opens.
   const [
     loadIndiaPostTracking,
     {
@@ -162,12 +195,11 @@ export default function OrdersPage() {
   ] = useLazyGetIndiaPostOrderTrackingQuery();
 
   /* ============================================================
-     STATUS LIST (buyback statuses removed, partial_delivered ensured)
+     STATUS LIST
   ============================================================ */
 
   const statusList = useMemo(() => {
     const all = statusesData?.data || [];
-
     const list: string[] = all.filter((status: string) =>
       ALLOWED_FILTER_STATUSES.includes(normalizeStatus(status)),
     );
@@ -193,17 +225,13 @@ export default function OrdersPage() {
     return normalizeOrders(records);
   }, [ordersData]);
 
-  /* Auto-expand the order opened via ?order=REF */
   useEffect(() => {
     if (!orderReferenceFromUrl || orderGroups.length === 0) return;
 
     const match = orderGroups.find(
       (g) => g.order_reference === orderReferenceFromUrl,
     );
-
-    if (match) {
-      setExpandedOrder(match.key);
-    }
+    if (match) setExpandedOrder(match.key);
   }, [orderReferenceFromUrl, orderGroups]);
 
   /* ============================================================
@@ -235,7 +263,7 @@ export default function OrdersPage() {
   }, [orderGroups, filter, searchTerm]);
 
   /* ============================================================
-     ELIGIBILITY HELPERS (per product line)
+     ELIGIBILITY HELPERS (PER LINE, ACTIONS ARE ORDER-LEVEL)
   ============================================================ */
 
   const isAllowedByApi = (order: any) =>
@@ -247,9 +275,10 @@ export default function OrdersPage() {
     if (order.is_line_cancelled) return false;
 
     const status = normalizeStatus(order.delivery_status);
-
     return (
-      status === "pending" || status === "confirmed" || status === "processing"
+      status === "pending" ||
+      status === "confirmed" ||
+      status === "processing"
     );
   };
 
@@ -274,19 +303,15 @@ export default function OrdersPage() {
 
   const canReturnOrder = (order: any) => {
     const status = normalizeStatus(order.delivery_status);
-
     const quantity = Number(order.quantity) || 0;
     const returnedQuantity = Number(order.returned_quantity) || 0;
-    const availableForReturn = Number(order.available_for_return) || 0;
+    const availableForReturn = getLineReturnQuantity(order);
 
     const isReturnable =
       Number(order.is_returnable) === 1 || order.is_returnable === true;
 
     const returnTill = toDate(order.timeline?.return_applicable_till);
     const windowOpen = !!returnTill && returnTill.getTime() > Date.now();
-
-    // In partial_delivered orders the API flag can be 0 even though the
-    // delivered item is still inside its return window.
     const allowed = isAllowedByApi(order) || windowOpen;
 
     return (
@@ -301,15 +326,12 @@ export default function OrdersPage() {
 
   const canReviewOrder = (order: any) => {
     const status = normalizeStatus(order.delivery_status);
-
     const hasExistingReview =
       order.product_reviews && order.product_reviews.length > 0;
 
     return status === "delivered" && !order.is_reviewed && !hasExistingReview;
   };
 
-  // Invoice is line-level: the API tells us per item via `invoice_available`.
-  // Falls back to the old status check only if the flag is missing.
   const canShowInvoice = (line: any) => {
     if (!line?.line_id || !line?.order_id) return false;
 
@@ -318,7 +340,6 @@ export default function OrdersPage() {
     }
 
     const status = normalizeStatus(line?.delivery_status);
-
     return (
       [
         "dispatched",
@@ -337,47 +358,155 @@ export default function OrdersPage() {
   };
 
   /* ============================================================
-     WITHDRAW HANDLERS
+     ORDER-LEVEL MENU ACTION HELPERS
   ============================================================ */
 
-  const openWithdrawModal = (order: any) => {
-    if (!canWithdrawCancelRequest(order)) return;
+  const getPendingReturnRequests = (lines: any[], representative?: any) => {
+    const candidates = [
+      ...(Array.isArray(representative?.returns) ? representative.returns : []),
+      ...lines.flatMap((line) =>
+        Array.isArray(line?.returns) ? line.returns : [],
+      ),
+    ].filter(
+      (r: any) =>
+        r?.status === "pending" &&
+        r?.type === "return" &&
+        r?.id !== undefined &&
+        r?.id !== null,
+    );
 
-    setSelectedOrderForWithdraw(order);
+    return uniqueById(candidates);
+  };
+
+  const openOrderCancelModal = (group: OrderGroup) => {
+    const eligibleLines = group.lines.filter((line: any) =>
+      canCancelOrder(line),
+    );
+
+    if (eligibleLines.length === 0) return;
+
+    setSelectedOrderForAction({
+      ...group.representative,
+      order_reference: group.order_reference,
+      lines: eligibleLines,
+      items: eligibleLines,
+      line_total: group.total,
+      quantity: eligibleLines.reduce(
+        (total: number, line: any) => total + (Number(line.quantity) || 0),
+        0,
+      ),
+    });
+
+    setModalType("cancel");
+    setShowCancelModal(true);
+  };
+
+  const openOrderReturnModal = (group: OrderGroup) => {
+    const eligibleLines = group.lines.filter((line: any) =>
+      canReturnOrder(line),
+    );
+
+    if (eligibleLines.length === 0) return;
+
+    const totalReturnQuantity = eligibleLines.reduce(
+      (total: number, line: any) => total + getLineReturnQuantity(line),
+      0,
+    );
+
+    setSelectedOrderForAction({
+      ...group.representative,
+      order_reference: group.order_reference,
+      lines: eligibleLines,
+      items: eligibleLines,
+      line_total: group.total,
+      quantity: totalReturnQuantity,
+      available_for_return: totalReturnQuantity,
+    });
+
+    setModalType("return");
+    setShowCancelModal(true);
+  };
+
+  const openOrderWithdrawCancelModal = (group: OrderGroup) => {
+    const pendingLines = group.lines.filter((line: any) =>
+      canWithdrawCancelRequest(line),
+    );
+
+    if (pendingLines.length === 0) return;
+
+    setSelectedOrderForWithdraw({
+      ...group.representative,
+      order_reference: group.order_reference,
+      lines: pendingLines,
+      items: pendingLines,
+      line_id: pendingLines[0]?.line_id,
+      product_name:
+        pendingLines.length === 1
+          ? pendingLines[0]?.product_name
+          : `${pendingLines.length} items`,
+    });
+
     setIsWithdrawModalOpen(true);
   };
 
+  const openOrderWithdrawReturnModal = (group: OrderGroup) => {
+    const pendingLines = group.lines.filter((line: any) =>
+      canWithdrawReturnRequest(line),
+    );
+
+    if (pendingLines.length === 0) return;
+
+    const pendingReturns = getPendingReturnRequests(
+      pendingLines,
+      group.representative,
+    );
+
+    setSelectedOrderForWithdrawReturn({
+      ...group.representative,
+      order_reference: group.order_reference,
+      lines: pendingLines,
+      items: pendingLines,
+      product_name:
+        pendingLines.length === 1
+          ? pendingLines[0]?.product_name
+          : `${pendingLines.length} items`,
+      returns: pendingReturns,
+    });
+
+    setIsWithdrawReturnModalOpen(true);
+  };
+
+  /* ============================================================
+     WITHDRAW HANDLERS (ORDER-LEVEL)
+  ============================================================ */
+
   const closeWithdrawModal = () => {
     if (isWithdrawingCancelRequest) return;
-
     setIsWithdrawModalOpen(false);
     setSelectedOrderForWithdraw(null);
   };
 
-  const openWithdrawReturnModal = (order: any) => {
-    if (!canWithdrawReturnRequest(order)) return;
-
-    setSelectedOrderForWithdrawReturn(order);
-    setIsWithdrawReturnModalOpen(true);
-  };
-
   const closeWithdrawReturnModal = () => {
     if (isWithdrawingReturnRequest) return;
-
     setIsWithdrawReturnModalOpen(false);
     setSelectedOrderForWithdrawReturn(null);
   };
 
   const handleWithdrawCancelRequest = async () => {
     const order = selectedOrderForWithdraw;
+    const pendingLines = Array.isArray(order?.lines) ? order.lines : [];
 
-    if (!canWithdrawCancelRequest(order)) return;
+    if (!order?.order_reference || pendingLines.length === 0) return;
 
     try {
-      await withdrawCancelOrder({
-        orderReference: order.order_reference,
-        orderLineId: order.line_id,
-      }).unwrap();
+      await Promise.all(
+        pendingLines.map((line: any) =>
+          withdrawCancelOrder({
+            orderReference: order.order_reference,
+            orderLineId: line.line_id,
+          }).unwrap(),
+        ),
+      );
 
       dispatch(
         showToast({
@@ -388,7 +517,6 @@ export default function OrdersPage() {
 
       setIsWithdrawModalOpen(false);
       setSelectedOrderForWithdraw(null);
-
       await refetch();
     } catch (error: unknown) {
       dispatch(
@@ -405,20 +533,11 @@ export default function OrdersPage() {
 
   const handleWithdrawReturnRequest = async () => {
     const order = selectedOrderForWithdrawReturn;
+    const pendingReturns = Array.isArray(order?.returns)
+      ? uniqueById(order.returns)
+      : [];
 
-    if (!canWithdrawReturnRequest(order)) return;
-
-    const pendingReturn = order?.returns?.find(
-      (r: any) =>
-        r.status === "pending" &&
-        r.type === "return" &&
-        r.items?.some((item: any) => item.order_line_id === order.line_id),
-    );
-
-    const returnRequest =
-      pendingReturn || order?.returns?.find((r: any) => r.status === "pending");
-
-    if (!returnRequest?.id) {
+    if (pendingReturns.length === 0) {
       dispatch(
         showToast({
           message: "Return request ID not found. Please refresh and try again.",
@@ -429,9 +548,13 @@ export default function OrdersPage() {
     }
 
     try {
-      await withdrawReturnRequest({
-        returnId: returnRequest.id,
-      }).unwrap();
+      await Promise.all(
+        pendingReturns.map((returnRequest: any) =>
+          withdrawReturnRequest({
+            returnId: returnRequest.id,
+          }).unwrap(),
+        ),
+      );
 
       dispatch(
         showToast({
@@ -442,7 +565,6 @@ export default function OrdersPage() {
 
       setIsWithdrawReturnModalOpen(false);
       setSelectedOrderForWithdrawReturn(null);
-
       await refetch();
     } catch (error: unknown) {
       dispatch(
@@ -458,7 +580,10 @@ export default function OrdersPage() {
   };
 
   /* ============================================================
-     CANCEL
+     CANCEL ORDER (ONE BUTTON, ALL ELIGIBLE LINES)
+
+     Current cancel API is line-level, so the single order-level
+     action submits one request for each eligible line.
   ============================================================ */
 
   const handleCancelOrder = async (data: CancelOrderData) => {
@@ -466,21 +591,41 @@ export default function OrdersPage() {
 
     try {
       const orderReference = selectedOrderForAction?.order_reference;
-      const orderLineId = selectedOrderForAction?.line_id;
+      const orderLines = Array.isArray(selectedOrderForAction?.lines)
+        ? selectedOrderForAction.lines
+        : [];
 
       if (!orderReference) {
         throw new Error("Order reference is missing.");
       }
 
-      if (!orderLineId) {
-        throw new Error("Order line ID is missing.");
+      if (orderLines.length === 0) {
+        throw new Error("No eligible items found in this order.");
       }
 
-      await cancelOrder({
-        orderReference,
-        orderLineId,
-        reason: data.reason,
-      }).unwrap();
+      const stillEligible = orderLines.every((line: any) =>
+        canCancelOrder(line),
+      );
+
+      if (!stillEligible) {
+        throw new Error(
+          "One or more items are no longer eligible for cancellation. Please refresh your orders.",
+        );
+      }
+
+      await Promise.all(
+        orderLines.map((line: any) => {
+          if (!line?.line_id) {
+            throw new Error("Order line ID is missing.");
+          }
+
+          return cancelOrder({
+            orderReference,
+            orderLineId: line.line_id,
+            reason: data.reason,
+          }).unwrap();
+        }),
+      );
 
       dispatch(
         showToast({
@@ -491,7 +636,6 @@ export default function OrdersPage() {
 
       setShowCancelModal(false);
       setSelectedOrderForAction(null);
-
       await refetch();
     } catch (error: unknown) {
       dispatch(
@@ -503,7 +647,6 @@ export default function OrdersPage() {
           type: "error",
         }),
       );
-
       throw error;
     } finally {
       setIsProcessing(false);
@@ -511,55 +654,50 @@ export default function OrdersPage() {
   };
 
   /* ============================================================
-     RETURN
+     RETURN ORDER (ONE BUTTON, ALL ELIGIBLE LINES)
+
+     Return method / courier selection has been removed from the
+     modal. The 5% return deduction must be calculated by backend.
   ============================================================ */
 
   const handleReturnOrder = async (data: CancelOrderData) => {
     setIsProcessing(true);
 
     try {
-      const selectedQuantity =
-        Number(data.quantity) ||
-        Number(selectedOrderForAction?.available_for_return) ||
-        Number(selectedOrderForAction?.quantity) ||
-        1;
+      const orderReference = selectedOrderForAction?.order_reference;
+      const orderLines = Array.isArray(selectedOrderForAction?.lines)
+        ? selectedOrderForAction.lines
+        : [];
 
-      const maxQuantity =
-        Number(selectedOrderForAction?.available_for_return) ||
-        Number(selectedOrderForAction?.quantity) ||
-        1;
-
-      if (selectedQuantity < 1) {
-        throw new Error("Return quantity must be at least 1.");
+      if (!orderReference) {
+        throw new Error("Order reference is missing.");
       }
 
-      if (selectedQuantity > maxQuantity) {
-        throw new Error(`Return quantity cannot be more than ${maxQuantity}.`);
+      if (orderLines.length === 0) {
+        throw new Error("No eligible items found for return.");
       }
 
-      const returnMethod =
-        data.return_method === "courier" ? "courier" : "doorstep";
+      const returnItems = orderLines
+        .filter((line: any) => canReturnOrder(line))
+        .map((line: any) => {
+          const quantity = getLineReturnQuantity(line);
 
-      const courier =
-        returnMethod === "courier" ? (data.courier || "").trim() : undefined;
+          return {
+            order_line_id: line.line_id,
+            quantity,
+            reason: data.reason,
+            images: data.images || [],
+          };
+        });
 
-      if (returnMethod === "courier" && !courier) {
-        throw new Error("Please enter the courier name.");
+      if (returnItems.length === 0) {
+        throw new Error(
+          "No items in this order are currently eligible for return.",
+        );
       }
-
-      const returnItems = [
-        {
-          order_line_id: selectedOrderForAction?.line_id,
-          quantity: selectedQuantity,
-          reason: data.reason,
-          images: data.images || [],
-        },
-      ];
 
       const response = await initiateReturn({
-        order_reference: selectedOrderForAction?.order_reference,
-        return_method: returnMethod,
-        courier,
+        order_reference: orderReference,
         items: returnItems,
       }).unwrap();
 
@@ -573,9 +711,7 @@ export default function OrdersPage() {
 
       setShowCancelModal(false);
       setSelectedOrderForAction(null);
-
       await refetch();
-
       return response;
     } catch (error: any) {
       let errorMessage = "Failed to submit return request. Please try again.";
@@ -595,7 +731,6 @@ export default function OrdersPage() {
           type: "error",
         }),
       );
-
       throw error;
     } finally {
       setIsProcessing(false);
@@ -606,6 +741,11 @@ export default function OrdersPage() {
      REVIEW
   ============================================================ */
 
+  const openReviewModal = (order: any) => {
+    setSelectedOrderForReview(order);
+    setIsReviewModalOpen(true);
+  };
+
   const handleReviewSubmit = async (reviewData: any) => {
     try {
       const files: File[] = Array.isArray(reviewData?.images)
@@ -615,7 +755,6 @@ export default function OrdersPage() {
         : [];
 
       const rating = Number(reviewData?.rating);
-
       const reviewText =
         reviewData?.review_text ??
         reviewData?.reviewText ??
@@ -656,9 +795,7 @@ export default function OrdersPage() {
 
       setIsReviewModalOpen(false);
       setSelectedOrderForReview(null);
-
       await refetch();
-
       return response;
     } catch (error: unknown) {
       dispatch(
@@ -670,13 +807,12 @@ export default function OrdersPage() {
           type: "error",
         }),
       );
-
       throw error;
     }
   };
 
   /* ============================================================
-     INVOICE (line level: /invoice/order/{orderId}/{lineId})
+     INVOICE (LINE LEVEL)
   ============================================================ */
 
   const handleInvoiceDownload = async (
@@ -702,7 +838,9 @@ export default function OrdersPage() {
       const result = await getInvoice({ orderId, lineId }).unwrap();
 
       if (result?.data) {
-        const { generateInvoicePDF } = await import("@/features/orders/screens/invoiceGenerator");
+        const { generateInvoicePDF } = await import(
+          "@/features/orders/screens/invoiceGenerator"
+        );
         await generateInvoicePDF(result.data);
 
         dispatch(
@@ -740,25 +878,8 @@ export default function OrdersPage() {
   };
 
   /* ============================================================
-     MODAL OPENERS
+     PRODUCT NAVIGATION
   ============================================================ */
-
-  const openReviewModal = (order: any) => {
-    setSelectedOrderForReview(order);
-    setIsReviewModalOpen(true);
-  };
-
-  const openCancelModal = (order: any) => {
-    setSelectedOrderForAction(order);
-    setModalType("cancel");
-    setShowCancelModal(true);
-  };
-
-  const openReturnModal = (order: any) => {
-    setSelectedOrderForAction(order);
-    setModalType("return");
-    setShowCancelModal(true);
-  };
 
   const navigateToProduct = (line: any) => {
     if (!line?.product_slug) {
@@ -774,7 +895,10 @@ export default function OrdersPage() {
     router.push(`/product/${encodeURIComponent(line.product_slug)}`);
   };
 
-  // Reference + internal order ID come from authenticated My Orders data.
+  /* ============================================================
+     TRACKING
+  ============================================================ */
+
   const getTrackingIdentifier = (order: any) => {
     const reference =
       typeof order?.order_reference === "string"
@@ -815,7 +939,6 @@ export default function OrdersPage() {
     if (identifier !== null) {
       await loadIndiaPostTracking(identifier, false);
     }
-    // Fetch authoritative invoice and order status after checking tracking.
     await refetch();
   };
 
@@ -840,7 +963,7 @@ export default function OrdersPage() {
       opacity: 1,
       y: 0,
       transition: {
-        type: "spring",
+        type: "spring" as const,
         stiffness: 300,
         damping: 25,
       },
@@ -848,7 +971,7 @@ export default function OrdersPage() {
   };
 
   /* ============================================================
-     STATS (calculated from loaded orders)
+     STATS
   ============================================================ */
 
   const stats = useMemo(
@@ -903,8 +1026,6 @@ export default function OrdersPage() {
     ],
     [orderGroups],
   );
-
-  // stats is kept for future summary cards
   void stats;
 
   /* ============================================================
@@ -945,7 +1066,7 @@ export default function OrdersPage() {
           isLoading={isSubmittingReview}
         />
 
-        {/* CANCEL / RETURN MODAL */}
+        {/* CANCEL / RETURN MODAL (ORDER LEVEL) */}
         <OrderCancelModal
           isOpen={showCancelModal}
           onClose={() => {
@@ -964,29 +1085,29 @@ export default function OrdersPage() {
           order={selectedOrderForAction}
         />
 
-        {/* WITHDRAW CANCEL */}
+        {/* WITHDRAW CANCEL (ORDER LEVEL) */}
         <WithdrawConfirmModal
           isOpen={isWithdrawModalOpen}
           order={selectedOrderForWithdraw}
           isLoading={isWithdrawingCancelRequest}
           title="Withdraw Cancel Request?"
-          description="You are about to withdraw your cancellation request for this item."
+          description="You are about to withdraw the cancellation request for this order."
           badgeLabel="Cancel Pending"
-          note="After withdrawing, this item will no longer be in the cancellation-request state. You can place a new cancellation request later only if it is still eligible."
+          note="All pending cancellation requests belonging to this order will be withdrawn."
           confirmLabel="Withdraw Request"
           onClose={closeWithdrawModal}
           onConfirm={handleWithdrawCancelRequest}
         />
 
-        {/* WITHDRAW RETURN */}
+        {/* WITHDRAW RETURN (ORDER LEVEL) */}
         <WithdrawConfirmModal
           isOpen={isWithdrawReturnModalOpen}
           order={selectedOrderForWithdrawReturn}
           isLoading={isWithdrawingReturnRequest}
           title="Withdraw Return Request?"
-          description="You are about to withdraw your return request for this item."
+          description="You are about to withdraw the return request for this order."
           badgeLabel="Return Pending"
-          note="After withdrawing, this item will no longer be in the return-request state. You can place a new return request later only if it is still eligible."
+          note="All pending return requests belonging to this order will be withdrawn."
           confirmLabel="Withdraw Return Request"
           onClose={closeWithdrawReturnModal}
           onConfirm={handleWithdrawReturnRequest}
@@ -999,6 +1120,7 @@ export default function OrdersPage() {
             animate="visible"
             className="space-y-5"
           >
+            {/* FILTER + SEARCH */}
             <motion.div
               variants={itemVariants}
               className="flex flex-col items-stretch justify-between gap-3 rounded-[14px] border border-[#E4EAF4] bg-white p-3.5 sm:p-4 md:flex-row md:items-center"
@@ -1016,13 +1138,11 @@ export default function OrdersPage() {
                     className="flex h-[40px] items-center gap-2 rounded-[10px] border border-[#E3EAF5] bg-[#F8FAFD] px-3.5 text-[12px] font-medium text-[#171717] transition hover:border-[#BDBDBA]"
                   >
                     <Filter className="h-3.5 w-3.5 text-[#888888]" />
-
                     <span>
                       {filter === "all"
                         ? "All Statuses"
                         : getStatusDisplayName(filter)}
                     </span>
-
                     <ChevronDown
                       className={`h-3.5 w-3.5 text-[#888888] transition-transform ${
                         isFilterDropdownOpen ? "rotate-180" : ""
@@ -1048,7 +1168,6 @@ export default function OrdersPage() {
 
                       {statusList.map((status: string) => {
                         const statusKey = normalizeStatus(status);
-
                         return (
                           <button
                             key={status}
@@ -1069,7 +1188,6 @@ export default function OrdersPage() {
                                   ?.replace("text-", "bg-") || "bg-gray-400"
                               }`}
                             />
-
                             {getStatusDisplayName(status)}
                           </button>
                         );
@@ -1081,7 +1199,6 @@ export default function OrdersPage() {
 
               <div className="relative w-full md:w-72">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#b0b6c3]" />
-
                 <input
                   type="text"
                   placeholder="Search by order reference or product"
@@ -1092,10 +1209,7 @@ export default function OrdersPage() {
               </div>
             </motion.div>
 
-            {/* ==================================================
-                ORDERS (GROUPED BY ORDER)
-            ================================================== */}
-
+            {/* ORDERS */}
             {filteredGroups.length === 0 ? (
               <motion.div
                 variants={itemVariants}
@@ -1104,17 +1218,14 @@ export default function OrdersPage() {
                 <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#F1F1F0]">
                   <Package className="h-7 w-7 text-[#999999]" />
                 </div>
-
                 <h3 className="mt-4 text-[17px] font-semibold text-[#171717]">
                   No orders found
                 </h3>
-
                 <p className="mt-1.5 text-[12px] text-[#888888]">
                   {searchTerm || filter !== "all"
                     ? "Try adjusting your search or filter."
                     : "You haven't placed any orders yet."}
                 </p>
-
                 {(searchTerm || filter !== "all") && (
                   <button
                     onClick={() => {
@@ -1131,16 +1242,11 @@ export default function OrdersPage() {
               <motion.div variants={containerVariants} className="space-y-4">
                 {filteredGroups.map((group) => {
                   const { key, lines, representative } = group;
-
                   const isExpanded = expandedOrder === key;
-
                   const orderStatus = normalizeStatus(group.order_status);
-
                   const StatusIcon = getStatusIcon(group.order_status);
-
                   const statusColor = getStatusColor(group.order_status);
 
-                  /* unique credit notes across all products of this order */
                   const creditNotes = Array.from(
                     new Map(
                       lines
@@ -1153,7 +1259,24 @@ export default function OrdersPage() {
                     (l) => l.product_reviews && l.product_reviews.length > 0,
                   );
 
-                  /* order level menu */
+                  /* ==================================================
+                     ONE ORDER-LEVEL MENU
+                     No cancel / return actions in item-level menus.
+                  ================================================== */
+
+                  const eligibleReturnLines = lines.filter((line: any) =>
+                    canReturnOrder(line),
+                  );
+                  const pendingReturnLines = lines.filter((line: any) =>
+                    canWithdrawReturnRequest(line),
+                  );
+                  const eligibleCancelLines = lines.filter((line: any) =>
+                    canCancelOrder(line),
+                  );
+                  const pendingCancelLines = lines.filter((line: any) =>
+                    canWithdrawCancelRequest(line),
+                  );
+
                   const orderActions: MenuAction[] = [
                     {
                       key: "track",
@@ -1170,6 +1293,47 @@ export default function OrdersPage() {
                       onClick: () => setBreakupOrder(group),
                     },
                   ];
+
+                  if (eligibleReturnLines.length > 0) {
+                    orderActions.push({
+                      key: "return-order",
+                      label: "Return Order",
+                      icon: (
+                        <RotateCcw className="h-4 w-4 text-[#EA580C]" />
+                      ),
+                      onClick: () => openOrderReturnModal(group),
+                    });
+                  }
+
+                  if (pendingReturnLines.length > 0) {
+                    orderActions.push({
+                      key: "withdraw-return-order",
+                      label: "Withdraw Return Request",
+                      icon: <Undo2 className="h-4 w-4 text-[#C2410C]" />,
+                      onClick: () => openOrderWithdrawReturnModal(group),
+                      danger: true,
+                    });
+                  }
+
+                  if (eligibleCancelLines.length > 0) {
+                    orderActions.push({
+                      key: "cancel-order",
+                      label: "Cancel Order",
+                      icon: <Ban className="h-4 w-4 text-[#DC2626]" />,
+                      onClick: () => openOrderCancelModal(group),
+                      danger: true,
+                    });
+                  }
+
+                  if (pendingCancelLines.length > 0) {
+                    orderActions.push({
+                      key: "withdraw-cancel-order",
+                      label: "Withdraw Cancel Request",
+                      icon: <Undo2 className="h-4 w-4 text-[#DC2626]" />,
+                      onClick: () => openOrderWithdrawCancelModal(group),
+                      danger: true,
+                    });
+                  }
 
                   const orderMenu = (
                     <ActionMenu actions={orderActions} title="Order actions" />
@@ -1231,23 +1395,18 @@ export default function OrdersPage() {
                             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-[#8592A7] sm:text-[11px]">
                               <span>Placed {formatDate(group.order_date)}</span>
                               <span>
-                                {lines.length}{" "}
-                                {lines.length === 1 ? "product" : "products"}
+                                {lines.length} {lines.length === 1 ? "product" : "products"}
                               </span>
                               <span>
-                                {group.quantity}{" "}
-                                {group.quantity === 1 ? "item" : "items"}
+                                {group.quantity} {group.quantity === 1 ? "item" : "items"}
                               </span>
                               <span className="capitalize">
-                                Payment:{" "}
-                                {getStatusDisplayName(
-                                  representative.payment_status,
-                                )}
+                                Payment: {getStatusDisplayName(representative.payment_status)}
                               </span>
                             </div>
                           </div>
 
-                          {/* Desktop: total + menu */}
+                          {/* DESKTOP: ORDER TOTAL + ONE ORDER MENU */}
                           <div className="hidden shrink-0 items-start gap-4 sm:flex">
                             <div className="flex flex-col items-end gap-1">
                               <span className="text-[9px] font-semibold uppercase tracking-[0.08em] text-[#8A96A9]">
@@ -1260,11 +1419,11 @@ export default function OrdersPage() {
                             {orderMenu}
                           </div>
 
-                          {/* Mobile: menu only */}
+                          {/* MOBILE: ORDER MENU */}
                           <div className="shrink-0 sm:hidden">{orderMenu}</div>
                         </div>
 
-                        {/* Mobile: total row */}
+                        {/* MOBILE TOTAL */}
                         <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-[#F6F8FC] px-3.5 py-2.5 sm:hidden">
                           <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A96A9]">
                             Order total
@@ -1275,28 +1434,15 @@ export default function OrdersPage() {
                         </div>
                       </div>
 
-                      {/* PRODUCTS IN THIS ORDER */}
+                      {/* PRODUCTS */}
                       <div className="divide-y divide-[#EEF2F7]">
                         {lines.map((line) => {
-                          const lineStatus = normalizeStatus(
-                            line.delivery_status,
-                          );
-
                           const LineIcon = getStatusIcon(line.delivery_status);
-
                           const lineCancelled = line.is_line_cancelled;
-
                           const hasReviews =
-                            line.product_reviews &&
-                            line.product_reviews.length > 0;
+                            line.product_reviews && line.product_reviews.length > 0;
 
-                          const returnTill = toDate(
-                            line.timeline?.return_applicable_till,
-                          );
-
-                          const returnOpen =
-                            !!returnTill && returnTill.getTime() > Date.now();
-
+                          /* ITEM MENU: PRODUCT / INVOICE / REVIEW ONLY */
                           const lineActions: MenuAction[] = [];
 
                           if (line.product_slug) {
@@ -1320,10 +1466,7 @@ export default function OrdersPage() {
                                 <FileText className="h-4 w-4 text-[#344054]" />
                               ),
                               onClick: () =>
-                                handleInvoiceDownload(
-                                  line.order_id,
-                                  line.line_id,
-                                ),
+                                handleInvoiceDownload(line.order_id, line.line_id),
                             });
                           }
 
@@ -1336,53 +1479,12 @@ export default function OrdersPage() {
                             });
                           }
 
-                          if (canReturnOrder(line) && !lineCancelled) {
-                            lineActions.push({
-                              key: "return",
-                              label: "Return Item",
-                              icon: (
-                                <RotateCcw className="h-4 w-4 text-[#EA580C]" />
-                              ),
-                              onClick: () => openReturnModal(line),
-                            });
-                          }
-
-                          if (canWithdrawReturnRequest(line)) {
-                            lineActions.push({
-                              key: "withdraw-return",
-                              label: "Withdraw Return Request",
-                              icon: <Undo2 className="h-4 w-4" />,
-                              onClick: () => openWithdrawReturnModal(line),
-                              danger: true,
-                            });
-                          }
-
-                          if (canCancelOrder(line)) {
-                            lineActions.push({
-                              key: "cancel",
-                              label: "Cancel Item",
-                              icon: <Ban className="h-4 w-4" />,
-                              onClick: () => openCancelModal(line),
-                              danger: true,
-                            });
-                          }
-
-                          if (canWithdrawCancelRequest(line)) {
-                            lineActions.push({
-                              key: "withdraw-cancel",
-                              label: "Withdraw Cancel Request",
-                              icon: <Undo2 className="h-4 w-4" />,
-                              onClick: () => openWithdrawModal(line),
-                              danger: true,
-                            });
-                          }
-
                           return (
                             <div
                               key={line.display_id}
                               className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:gap-4 sm:p-4"
                             >
-                              {/* Image + name */}
+                              {/* IMAGE + PRODUCT NAME */}
                               <div className="flex min-w-0 flex-1 items-start gap-3">
                                 <button
                                   type="button"
@@ -1416,10 +1518,7 @@ export default function OrdersPage() {
 
                                   <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] text-[#8290A5]">
                                     <span>
-                                      Qty:{" "}
-                                      <strong className="text-[#485A73]">
-                                        {line.quantity}
-                                      </strong>
+                                      Qty: <strong className="text-[#485A73]">{line.quantity}</strong>
                                     </span>
 
                                     {line.product_code ? (
@@ -1432,9 +1531,7 @@ export default function OrdersPage() {
                                       )}`}
                                     >
                                       <LineIcon className="h-3 w-3" />
-                                      {getStatusDisplayName(
-                                        line.delivery_status,
-                                      )}
+                                      {getStatusDisplayName(line.delivery_status)}
                                     </span>
 
                                     {hasReviews && (
@@ -1451,27 +1548,10 @@ export default function OrdersPage() {
                                       </span>
                                     )}
                                   </div>
-
-                                  {lineStatus === "delivered" && returnTill && (
-                                    <p
-                                      className={`mt-1.5 text-[10px] font-medium ${
-                                        returnOpen
-                                          ? "text-[#26805E]"
-                                          : "text-[#B45B4B]"
-                                      }`}
-                                    >
-                                      {returnOpen
-                                        ? "Return window closes on"
-                                        : "Return window closed on"}{" "}
-                                      {formatDate(
-                                        line.timeline.return_applicable_till,
-                                      )}
-                                    </p>
-                                  )}
                                 </div>
                               </div>
 
-                              {/* Price + menu */}
+                              {/* PRICE + ITEM MENU */}
                               <div className="flex items-center justify-between gap-3 border-t border-dashed border-[#EEF2F7] pt-3 sm:min-w-[170px] sm:justify-end sm:border-0 sm:pt-0">
                                 <div className="sm:text-right">
                                   <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-[#91A0B4]">
@@ -1487,15 +1567,16 @@ export default function OrdersPage() {
                                     {formatPrice(line.final_amount)}
                                   </p>
                                   <p className="mt-0.5 text-[10px] text-[#8B98AA]">
-                                    {formatPrice(Number(line.unit_price) || 0)}{" "}
-                                    each
+                                    {formatPrice(Number(line.unit_price) || 0)} each
                                   </p>
                                 </div>
 
-                                <ActionMenu
-                                  actions={lineActions}
-                                  title="Item actions"
-                                />
+                                {lineActions.length > 0 && (
+                                  <ActionMenu
+                                    actions={lineActions}
+                                    title="Item actions"
+                                  />
+                                )}
                               </div>
                             </div>
                           );
@@ -1505,9 +1586,7 @@ export default function OrdersPage() {
                       {/* EXPAND FOOTER */}
                       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EDF1F7] bg-[#FBFCFE] px-4 py-3 sm:px-5">
                         <p className="text-[10.5px] text-[#8996A9]">
-                          {lines.length}{" "}
-                          {lines.length === 1 ? "product" : "products"} in this
-                          order
+                          {lines.length} {lines.length === 1 ? "product" : "products"} in this order
                         </p>
 
                         <button
@@ -1518,9 +1597,7 @@ export default function OrdersPage() {
                           aria-expanded={isExpanded}
                           className="inline-flex items-center gap-2 rounded-lg border border-[#DCE5F1] bg-white px-3.5 py-2 text-[10.5px] font-bold text-[#31527B] transition hover:border-[#B8C9E0] hover:bg-[#F6F9FD]"
                         >
-                          {isExpanded
-                            ? "Hide Order Details"
-                            : "View Order Details"}
+                          {isExpanded ? "Hide Order Details" : "View Order Details"}
                           <ChevronDown
                             size={14}
                             className={`transition-transform duration-300 ease-in-out ${
@@ -1544,6 +1621,7 @@ export default function OrdersPage() {
                             className="overflow-hidden rounded-b-[16px] border-t border-[#E6E6E4] bg-[#FAFBFC]"
                           >
                             <div className="space-y-4 p-4 sm:p-5">
+                              {/* ORDER INFORMATION */}
                               <div className="overflow-hidden rounded-[12px] border border-[#E1E5EB] bg-white">
                                 <div className="grid grid-cols-1 gap-x-8 gap-y-4 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-3">
                                   <div>
@@ -1562,11 +1640,9 @@ export default function OrdersPage() {
                                     <p className="mt-1">
                                       <span
                                         className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium capitalize ${
-                                          representative.payment_status ===
-                                          "paid"
+                                          representative.payment_status === "paid"
                                             ? "bg-[#F1F7F3] text-[#3F765A]"
-                                            : representative.payment_status ===
-                                                "failed"
+                                            : representative.payment_status === "failed"
                                               ? "bg-[#FDF2F2] text-[#B24C4C]"
                                               : "bg-[#FBF3E4] text-[#A9711F]"
                                         }`}
@@ -1590,8 +1666,7 @@ export default function OrdersPage() {
                                       Transaction ID
                                     </p>
                                     <p className="mt-1 break-all text-[12px] text-[#171717]">
-                                      {representative.gateway_transaction_id ||
-                                        "N/A"}
+                                      {representative.gateway_transaction_id || "N/A"}
                                     </p>
                                   </div>
 
@@ -1621,26 +1696,21 @@ export default function OrdersPage() {
                                       Shipping Address
                                     </p>
                                     <div className="mt-1.5 flex items-start gap-2 text-[12.5px] leading-5 text-[#344054]">
-                                      <MapPin
-                                        size={14}
-                                        className="mt-0.5 shrink-0 text-[#98a2b3]"
-                                      />
+                                      <MapPin className="mt-0.5 shrink-0 text-[#98a2b3]" size={14} />
                                       <span className="break-words">
-                                        {representative.delivery_address
-                                          ?.full_address || "N/A"}
+                                        {representative.delivery_address?.full_address || "N/A"}
                                       </span>
                                     </div>
                                   </div>
                                 )}
                               </div>
 
-                              {/* REVIEWS */}
+                              {/* PRODUCT REVIEWS */}
                               {linesWithReviews.length > 0 && (
                                 <div className="space-y-3">
                                   <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-[#888888]">
                                     Product Reviews
                                   </p>
-
                                   {linesWithReviews.map((l) => (
                                     <div key={l.display_id}>
                                       {lines.length > 1 && (
@@ -1648,9 +1718,7 @@ export default function OrdersPage() {
                                           {l.product_name}
                                         </p>
                                       )}
-                                      <ReviewDisplay
-                                        reviews={l.product_reviews}
-                                      />
+                                      <ReviewDisplay reviews={l.product_reviews} />
                                     </div>
                                   ))}
                                 </div>
@@ -1658,9 +1726,7 @@ export default function OrdersPage() {
 
                               {/* REFUND / CREDIT NOTES */}
                               {creditNotes.length > 0 && (
-                                <RefundCreditDisplay
-                                  creditNotes={creditNotes}
-                                />
+                                <RefundCreditDisplay creditNotes={creditNotes} />
                               )}
 
                               {/* FOOTER ACTIONS */}
@@ -1674,16 +1740,14 @@ export default function OrdersPage() {
                                   Track Order
                                 </button>
 
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => setBreakupOrder(group)}
-                                    className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#C9D5F7] bg-[#F4F6FC] px-3.5 py-2 text-[11px] font-semibold text-[#3955A6] transition hover:bg-[#ECEFFC]"
-                                  >
-                                    <LuReceiptIndianRupee size={14} />
-                                    View Breakup
-                                  </button>
-                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setBreakupOrder(group)}
+                                  className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#C9D5F7] bg-[#F4F6FC] px-3.5 py-2 text-[11px] font-semibold text-[#3955A6] transition hover:bg-[#ECEFFC]"
+                                >
+                                  <LuReceiptIndianRupee size={14} />
+                                  View Breakup
+                                </button>
                               </div>
                             </div>
                           </motion.div>
@@ -1723,12 +1787,10 @@ export default function OrdersPage() {
                     <h3 className="text-[16px] font-semibold text-[#171717]">
                       Order Price Breakup
                     </h3>
-
                     <p className="mt-0.5 break-all text-[10px] text-[#888888]">
                       {breakupOrder.order_reference}
                     </p>
                   </div>
-
                   <button
                     onClick={() => setBreakupOrder(null)}
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border border-[#D7D7D5] bg-white text-[#777777] transition hover:border-[#BDBDBA] hover:text-[#111111]"
@@ -1742,7 +1804,6 @@ export default function OrdersPage() {
                     {breakupOrder.lines.map((item: any) => {
                       const isCancelled =
                         normalizeStatus(item.delivery_status) === "cancelled";
-
                       return (
                         <div
                           key={item.line_id}
@@ -1778,7 +1839,6 @@ export default function OrdersPage() {
                                   </span>
                                 )}
                               </p>
-
                               <p className="mt-0.5 text-[10px] text-[#888888]">
                                 Qty: {item.quantity}
                                 {Number(item.gst_amount) > 0
@@ -1791,17 +1851,13 @@ export default function OrdersPage() {
                           <div className="shrink-0 text-right">
                             <p
                               className={`text-[14px] font-semibold ${
-                                isCancelled
-                                  ? "text-[#B24C4C]"
-                                  : "text-[#111111]"
+                                isCancelled ? "text-[#B24C4C]" : "text-[#111111]"
                               }`}
                             >
                               {formatPrice(Number(item.final_amount) || 0)}
                             </p>
-
                             <p className="mt-0.5 text-[10px] text-[#888888]">
-                              {formatPrice(Number(item.unit_price) || 0)} ×{" "}
-                              {item.quantity}
+                              {formatPrice(Number(item.unit_price) || 0)} × {item.quantity}
                             </p>
                           </div>
                         </div>
@@ -1812,40 +1868,30 @@ export default function OrdersPage() {
                   <div className="mt-4 border-t border-[#E6E6E4] pt-4">
                     <div className="flex justify-between py-1.5 text-[12px]">
                       <span className="text-[#888888]">Subtotal</span>
-
                       <span className="font-medium text-[#171717]">
-                        {formatPrice(
-                          Number(breakupOrder.representative.subtotal) || 0,
-                        )}
+                        {formatPrice(Number(breakupOrder.representative.subtotal) || 0)}
                       </span>
                     </div>
 
                     <div className="flex justify-between py-1.5 text-[12px]">
                       <span className="text-[#888888]">GST</span>
-
                       <span className="font-medium text-[#171717]">
-                        {formatPrice(
-                          Number(breakupOrder.representative.total_gst) || 0,
-                        )}
+                        {formatPrice(Number(breakupOrder.representative.total_gst) || 0)}
                       </span>
                     </div>
 
                     <div className="flex justify-between py-1.5 text-[12px]">
                       <span className="text-[#888888]">Shipping</span>
-
                       <span className="font-medium text-[#171717]">
                         {formatPrice(
-                          Number(breakupOrder.representative.shipping_charge) ||
-                            0,
+                          Number(breakupOrder.representative.shipping_charge) || 0,
                         )}
                       </span>
                     </div>
 
-                    {Number(breakupOrder.representative.coin_redeemed_amount) >
-                      0 && (
+                    {Number(breakupOrder.representative.coin_redeemed_amount) > 0 && (
                       <div className="flex justify-between py-1.5 text-[12px]">
                         <span className="text-[#888888]">Coins Redeemed</span>
-
                         <span className="font-medium text-[#3F765A]">
                           -
                           {formatPrice(
@@ -1861,7 +1907,6 @@ export default function OrdersPage() {
                       <span className="text-[13px] font-semibold text-[#171717]">
                         Final Amount
                       </span>
-
                       <span className="text-[17px] font-semibold text-[#111111]">
                         {formatPrice(breakupOrder.total)}
                       </span>
@@ -1888,10 +1933,8 @@ export default function OrdersPage() {
               order={selectedOrderForTracking}
               tracking={
                 indiaPostTrackingResponse?.data &&
-                // Never show previous order's cached tracking in a new modal.
                 Number(indiaPostTrackingResponse.data.order_id) ===
                   Number(selectedOrderForTracking?.order_id) &&
-                // Reference must also match whenever Laravel sends it.
                 (!indiaPostTrackingResponse.data.order_reference ||
                   indiaPostTrackingResponse.data.order_reference ===
                     selectedOrderForTracking?.order_reference)

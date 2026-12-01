@@ -194,23 +194,20 @@ function AddressSelectorModal({
                 }}
                 role="button"
                 tabIndex={isDeleting ? -1 : 0}
-                className={`relative rounded-xl border p-4 transition-all duration-200 ${
-                  isDeleting
+                className={`relative rounded-xl border p-4 transition-all duration-200 ${isDeleting
                     ? "pointer-events-none opacity-50"
                     : "cursor-pointer"
-                } ${
-                  isSelected
+                  } ${isSelected
                     ? "border-[#16845B] bg-[#F5FBF6] shadow-sm ring-1 ring-[#16845B]"
                     : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50"
-                }`}
+                  }`}
               >
                 <div className="flex items-start gap-3">
                   <div
-                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
-                      isSelected
+                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${isSelected
                         ? "border-[#16845B] bg-[#16845B]"
                         : "border-gray-300"
-                    }`}
+                      }`}
                   >
                     {isSelected && <Check className="h-3.5 w-3.5 text-white" />}
                   </div>
@@ -472,9 +469,9 @@ export default function CartPage() {
     .toLowerCase();
   const profileUserRole = String(
     profileUser?.account_type ??
-      profilePayload?.user?.account_type ??
-      profilePayload?.data?.user?.account_type ??
-      "",
+    profilePayload?.user?.account_type ??
+    profilePayload?.data?.user?.account_type ??
+    "",
   )
     .trim()
     .toLowerCase();
@@ -483,16 +480,16 @@ export default function CartPage() {
     coinRole === "distributor" ||
     profileUserRole === "distributor" ||
     String((cartData as any)?.user_type || "").trim().toLowerCase() ===
-      "distributor";
+    "distributor";
 
   // A zero-CV order does not need the BV allocation step. Keep the same
   // value for the cart CTA label and the checkout click handler.
   const ignitePreviewTotalCV = Number(
     igniteCVPreview?.total_cv ??
-      igniteCVPreview?.summary?.total_cv ??
-      igniteCVPreview?.base_product_cv ??
-      igniteCVPreview?.summary?.base_product_cv ??
-      0,
+    igniteCVPreview?.summary?.total_cv ??
+    igniteCVPreview?.base_product_cv ??
+    igniteCVPreview?.summary?.base_product_cv ??
+    0,
   );
 
   const checkoutButtonLabel = !isDistributor
@@ -819,7 +816,7 @@ export default function CartPage() {
       ) {
         throw new Error(
           response?.message ||
-            "Stock API returned an invalid response. Please retry.",
+          "Stock API returned an invalid response. Please retry.",
         );
       }
 
@@ -872,11 +869,10 @@ export default function CartPage() {
           reasons.push(
             insufficient
               ? `${line.name}: only ${availableQty} available, but ${qty} requested.`
-              : `${line.name}: ${
-                  unconfirmed
-                    ? "availability could not be confirmed"
-                    : "out of stock"
-                }.`,
+              : `${line.name}: ${unconfirmed
+                ? "availability could not be confirmed"
+                : "out of stock"
+              }.`,
           );
         }
       }
@@ -913,10 +909,10 @@ export default function CartPage() {
   ) => {
     const totalCV = Number(
       igniteCVPreview?.total_cv ??
-        igniteCVPreview?.summary?.total_cv ??
-        igniteCVPreview?.base_product_cv ??
-        igniteCVPreview?.summary?.base_product_cv ??
-        0,
+      igniteCVPreview?.summary?.total_cv ??
+      igniteCVPreview?.base_product_cv ??
+      igniteCVPreview?.summary?.base_product_cv ??
+      0,
     );
 
     // Skip path: do not call the allocation persistence flow or block checkout.
@@ -1206,9 +1202,9 @@ export default function CartPage() {
     const availableLimit = item.allowedPurchase
       ? MAX_CART_QUANTITY
       : Math.min(
-          MAX_CART_QUANTITY,
-          item.stockQuantity ?? MAX_CART_QUANTITY,
-        );
+        MAX_CART_QUANTITY,
+        item.stockQuantity ?? MAX_CART_QUANTITY,
+      );
 
     if (
       !item.allowedPurchase &&
@@ -1242,7 +1238,7 @@ export default function CartPage() {
     } catch (error: unknown) {
       toast.error(
         readCaughtMessage(error, "data", "message") ||
-          "Unable to update quantity",
+        "Unable to update quantity",
       );
     } finally {
       setIsUpdating(null);
@@ -1347,7 +1343,7 @@ export default function CartPage() {
     } catch (error: unknown) {
       toast.error(
         readCaughtMessage(error, "data", "message") ||
-          "Unable to clear cart",
+        "Unable to clear cart",
       );
     }
   };
@@ -1393,7 +1389,7 @@ export default function CartPage() {
     } catch (error: unknown) {
       toast.error(
         readCaughtMessage(error, "data", "message") ||
-          "Unable to add product",
+        "Unable to add product",
         { position: "bottom-center" },
       );
     } finally {
@@ -1456,8 +1452,8 @@ export default function CartPage() {
           cartCount={0}
           cartSubtotal={0}
           wishlistCount={0}
-          onRemoveFromCart={() => {}}
-          onClearCart={() => {}}
+          onRemoveFromCart={() => { }}
+          onClearCart={() => { }}
         />
         <main className="mx-auto flex min-h-[65vh] w-full max-w-[1200px] items-center justify-center px-4">
           <div className="text-center">
@@ -1484,8 +1480,10 @@ export default function CartPage() {
       />
 
       <main className="mx-auto w-full max-w-[1200px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
-        <Breadcrumb currentPage="Cart" />
-
+        <Breadcrumb
+          currentPage="Cart"
+          accountType={isDistributor ? "distributor" : "customer"}
+        />
         {isLoadingAddresses ? (
           <div className="mb-4 h-[68px] animate-pulse rounded-xl bg-[#F4F4F4]" />
         ) : availableAddresses.length > 0 && selectedDeliveryAddress ? (

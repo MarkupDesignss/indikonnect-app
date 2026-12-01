@@ -1,8 +1,7 @@
-// components/customer/Registration/CustomerRegistrationForm.tsx
 
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDispatch } from "react-redux";
 import { Input } from "@/components/common/Input";
@@ -13,12 +12,25 @@ import Link from "next/link";
 import { ROUTES } from "@/lib/constants/routes";
 import ConstellationBackground from "@/components/common/ConstellationBackground";
 import { useConfirmRegistrationMutation } from "@/lib/redux/api/authApi";
+import { useGetContentsQuery } from "@/lib/redux/api/Home/contentApi";
 import { showToast } from "@/lib/slices/toastSlice";
-import { Shield, CheckCircle, ArrowRight, Users, Sparkles, ArrowLeft } from "lucide-react";
+import {
+  Shield,
+  CheckCircle,
+  ArrowRight,
+  Users,
+  Sparkles,
+  ArrowLeft,
+  X,
+  FileText,
+  Loader2,
+  AlertCircle,
+} from "lucide-react";
 
-/**
- * Same theme tokens as all registration steps and login components
- */
+/* =========================================================
+   THEME
+========================================================= */
+
 const theme = {
   font: "'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif",
   gold: "#F9C744",
@@ -28,10 +40,364 @@ const theme = {
   navySoft: "#0B1B2E",
 };
 
+/* =========================================================
+   TYPES
+========================================================= */
+
 interface CustomerRegistrationFormProps {
   onBack?: () => void;
   phoneNumber?: string;
 }
+
+interface ContentBlock {
+  id?: number;
+  heading?: string | null;
+  short_description?: string | null;
+  description?: string | null;
+  sort_order?: number;
+}
+
+interface ContentPage {
+  id?: number;
+  title?: string;
+  slug?: string;
+  status?: string;
+  version?: string;
+  blocks?: ContentBlock[];
+}
+
+type PolicySlug = "terms-of-use" | "privacy-policy";
+
+/* =========================================================
+   API RESPONSE NORMALIZER
+
+   Handles these possible response structures:
+
+   1. { success: true, data: [...] }
+   2. { data: { success: true, data: [...] } }
+   3. [...] (if transformResponse returns the array)
+========================================================= */
+
+const extractContentPages = (response: unknown): ContentPage[] => {
+  if (!response) return [];
+
+  const value = response as any;
+
+  if (Array.isArray(value)) {
+    return value;
+  }
+
+  if (Array.isArray(value?.data)) {
+    return value.data;
+  }
+
+  if (Array.isArray(value?.data?.data)) {
+    return value.data.data;
+  }
+
+  if (Array.isArray(value?.data?.data?.data)) {
+    return value.data.data.data;
+  }
+
+  return [];
+};
+
+/* =========================================================
+   POLICY MODAL
+========================================================= */
+
+interface PolicyModalProps {
+  open: boolean;
+  onClose: () => void;
+  policySlug: PolicySlug | null;
+  page?: ContentPage;
+  isLoading: boolean;
+  isError: boolean;
+}
+
+const PolicyModal: React.FC<PolicyModalProps> = ({
+  open,
+  onClose,
+  policySlug,
+  page,
+  isLoading,
+  isError,
+}) => {
+  useEffect(() => {
+    if (!open) return;
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    window.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [open, onClose]);
+
+  const sortedBlocks = useMemo(() => {
+    return [...(page?.blocks || [])].sort(
+      (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0),
+    );
+  }, [page]);
+
+  if (!open || !policySlug) return null;
+
+  const fallbackTitle =
+    policySlug === "terms-of-use" ? "Terms of Service" : "Privacy Policy";
+
+  return (
+    <div
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#06101E]/65 backdrop-blur-sm p-3 sm:p-5"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+      role="presentation"
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="policy-modal-title"
+        className="relative flex w-full max-w-4xl max-h-[90vh] flex-col overflow-hidden rounded-2xl sm:rounded-3xl border border-gray-200 bg-white shadow-[0_25px_100px_-20px_rgba(0,0,0,0.4)]"
+      >
+        {/* Modal Header */}
+        <div className="relative flex items-center justify-between gap-4 border-b border-gray-100 bg-gradient-to-r from-[#FFFDF6] via-white to-[#FFF9E9] px-5 py-4 sm:px-7 sm:py-5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F9C744]/20 text-[#C9922A]">
+              <FileText className="h-5 w-5" />
+            </div>
+
+            <div className="min-w-0">
+              <h2
+                id="policy-modal-title"
+                className="truncate text-base sm:text-lg font-bold text-[#06101E]"
+              >
+                {page?.title || fallbackTitle}
+              </h2>
+
+              <p className="mt-0.5 text-[11px] sm:text-xs text-gray-500">
+                IndieKonnect Policies & Information
+                {page?.version ? ` · Version ${page.version}` : ""}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close policy"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 transition-all hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Modal Content */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-8 sm:py-7">
+          {isLoading ? (
+            <div className="flex min-h-[280px] flex-col items-center justify-center gap-3">
+              <Loader2 className="h-9 w-9 animate-spin text-[#C9922A]" />
+              <p className="text-sm font-medium text-gray-500">
+                Loading policy information...
+              </p>
+            </div>
+          ) : isError ? (
+            <div className="flex min-h-[280px] flex-col items-center justify-center gap-3 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-50">
+                <AlertCircle className="h-6 w-6 text-red-500" />
+              </div>
+
+              <h3 className="text-base font-semibold text-gray-800">
+                Unable to load policy
+              </h3>
+
+              <p className="max-w-sm text-sm text-gray-500">
+                Something went wrong while fetching this information. Please
+                try again later.
+              </p>
+            </div>
+          ) : !page || sortedBlocks.length === 0 ? (
+            <div className="flex min-h-[280px] flex-col items-center justify-center gap-3 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-50">
+                <FileText className="h-6 w-6 text-amber-600" />
+              </div>
+
+              <h3 className="text-base font-semibold text-gray-800">
+                Policy content not available
+              </h3>
+
+              <p className="max-w-sm text-sm text-gray-500">
+                The requested policy has not been published yet.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-7">
+              {sortedBlocks.map((block, index) => (
+                <section
+                  key={block.id ?? index}
+                  className="policy-content"
+                >
+                  {block.heading && (
+                    <div
+                      className="mb-3 text-[#06101E]"
+                      dangerouslySetInnerHTML={{
+                        __html: block.heading,
+                      }}
+                    />
+                  )}
+
+                  {block.short_description && (
+                    <div
+                      className="mb-4 text-sm font-medium leading-7 text-gray-600"
+                      dangerouslySetInnerHTML={{
+                        __html: block.short_description,
+                      }}
+                    />
+                  )}
+
+                  {block.description && (
+                    <div
+                      className="text-sm leading-7 text-gray-600"
+                      dangerouslySetInnerHTML={{
+                        __html: block.description,
+                      }}
+                    />
+                  )}
+                </section>
+              ))}
+            </div>
+          )}
+
+          <style jsx>{`
+            .policy-content :global(h1) {
+              font-size: 1.45rem;
+              font-weight: 800;
+              line-height: 1.4;
+              color: #06101e;
+              margin: 0 0 1rem;
+            }
+
+            .policy-content :global(h2) {
+              font-size: 1.2rem;
+              font-weight: 750;
+              line-height: 1.5;
+              color: #06101e;
+              margin: 1.5rem 0 0.75rem;
+            }
+
+            .policy-content :global(h3) {
+              font-size: 1rem;
+              font-weight: 750;
+              line-height: 1.6;
+              color: #172b45;
+              margin: 1.4rem 0 0.65rem;
+            }
+
+            .policy-content :global(h4) {
+              font-size: 0.92rem;
+              font-weight: 700;
+              color: #172b45;
+              margin: 1.1rem 0 0.5rem;
+            }
+
+            .policy-content :global(p) {
+              margin: 0 0 0.85rem;
+              color: #5b6472;
+              line-height: 1.85;
+              overflow-wrap: anywhere;
+            }
+
+            .policy-content :global(ul) {
+              list-style: disc;
+              padding-left: 1.5rem;
+              margin: 0.5rem 0 1rem;
+            }
+
+            .policy-content :global(ol) {
+              list-style: decimal;
+              padding-left: 1.5rem;
+              margin: 0.5rem 0 1rem;
+            }
+
+            .policy-content :global(li) {
+              padding-left: 0.2rem;
+              margin-bottom: 0.45rem;
+              color: #5b6472;
+              line-height: 1.8;
+            }
+
+            .policy-content :global(strong),
+            .policy-content :global(b) {
+              color: #172b45;
+              font-weight: 700;
+            }
+
+            .policy-content :global(a) {
+              color: #a87916;
+              text-decoration: underline;
+              text-underline-offset: 3px;
+            }
+
+            .policy-content :global(table) {
+              width: 100%;
+              border-collapse: collapse;
+              margin: 1rem 0;
+              font-size: 0.85rem;
+            }
+
+            .policy-content :global(th),
+            .policy-content :global(td) {
+              border: 1px solid #e5e7eb;
+              padding: 0.65rem;
+              text-align: left;
+            }
+
+            .policy-content :global(th) {
+              background: #fff9e9;
+              color: #172b45;
+              font-weight: 700;
+            }
+
+            .policy-content :global(img) {
+              max-width: 100%;
+              height: auto;
+              border-radius: 0.75rem;
+            }
+          `}</style>
+        </div>
+
+        {/* Modal Footer */}
+        <div className="flex items-center justify-between gap-3 border-t border-gray-100 bg-gray-50/80 px-5 py-3.5 sm:px-7">
+          <p className="text-[10px] sm:text-xs text-gray-400">
+            IndieKonnect · Official Policy
+          </p>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg bg-[#06101E] px-5 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#142b46]"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* =========================================================
+   CUSTOMER REGISTRATION FORM
+========================================================= */
 
 export const CustomerRegistrationForm: React.FC<
   CustomerRegistrationFormProps
@@ -39,7 +405,46 @@ export const CustomerRegistrationForm: React.FC<
   const router = useRouter();
   const dispatch = useDispatch();
   const searchParams = useSearchParams();
-  const [confirmRegistration, { isLoading }] = useConfirmRegistrationMutation();
+
+  const [
+    confirmRegistration,
+    { isLoading: isSubmitting },
+  ] = useConfirmRegistrationMutation();
+
+  // CMS contents API
+  const {
+    data: contentsResponse,
+    isLoading: isContentsLoading,
+    isError: isContentsError,
+  } = useGetContentsQuery();
+
+  const contentPages = useMemo(
+    () => extractContentPages(contentsResponse),
+    [contentsResponse],
+  );
+
+  // Policy popup state
+  const [activePolicy, setActivePolicy] = useState<PolicySlug | null>(null);
+
+  const activePolicyPage = useMemo(() => {
+    if (!activePolicy) return undefined;
+
+    return contentPages.find(
+      (page) =>
+        page.slug?.toLowerCase() === activePolicy &&
+        page.status?.toLowerCase() === "published",
+    );
+  }, [activePolicy, contentPages]);
+
+  const openPolicy = (slug: PolicySlug) => {
+    setActivePolicy(slug);
+  };
+
+  const closePolicy = () => {
+    setActivePolicy(null);
+  };
+
+  // Registration states
   const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [tempToken, setTempToken] = useState<string | null>(null);
@@ -58,62 +463,74 @@ export const CustomerRegistrationForm: React.FC<
 
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // Helper function to clean phone number (remove +91 if present)
+  /* =========================================================
+     PHONE HELPERS
+  ========================================================= */
+
   const cleanPhoneNumber = (phone: string): string => {
     if (!phone) return "";
-    // Remove +91 if present
+
     let cleaned = phone.replace(/^\+91/, "");
-    // Remove any other non-digit characters except +
     cleaned = cleaned.replace(/[^\d]/g, "");
+
     return cleaned;
   };
 
-  // Handle back button - go to login instead of OTP
+  /* =========================================================
+     BACK TO LOGIN
+  ========================================================= */
+
   const handleBack = () => {
     if (onBack) {
       onBack();
-    } else {
-      // Clear temporary data
-      if (typeof window !== "undefined") {
-        localStorage.removeItem("temp_token");
-        localStorage.removeItem("verified_phone");
-        localStorage.removeItem("customer_otp");
-        localStorage.removeItem("customer_phone");
-        sessionStorage.removeItem("temp_token");
-        sessionStorage.removeItem("verified_phone");
-        sessionStorage.removeItem("customer_phone");
-      }
-      // Navigate to login page
-      router.push(ROUTES.auth.customer.login);
+      return;
     }
+
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("temp_token");
+      localStorage.removeItem("verified_phone");
+      localStorage.removeItem("customer_otp");
+      localStorage.removeItem("customer_phone");
+
+      sessionStorage.removeItem("temp_token");
+      sessionStorage.removeItem("verified_phone");
+      sessionStorage.removeItem("customer_phone");
+    }
+
+    router.push(ROUTES.auth.customer.login);
   };
 
-  // Effect to check if user came from OTP flow
+  /* =========================================================
+     CHECK OTP VERIFICATION
+  ========================================================= */
+
   useEffect(() => {
-    // Check if user has a temp token (meaning they came from OTP verification)
     const hasTempToken =
       typeof window !== "undefined" &&
-      (localStorage.getItem("temp_token") ||
-        sessionStorage.getItem("temp_token"));
+      Boolean(
+        localStorage.getItem("temp_token") ||
+          sessionStorage.getItem("temp_token"),
+      );
+
     const hasVerifiedPhone =
       typeof window !== "undefined" &&
-      (localStorage.getItem("verified_phone") ||
-        sessionStorage.getItem("verified_phone"));
+      Boolean(
+        localStorage.getItem("verified_phone") ||
+          sessionStorage.getItem("verified_phone"),
+      );
 
-    // Also check if phone is in URL
     const urlPhone = searchParams.get("phone");
 
     if (!hasTempToken && !hasVerifiedPhone && !urlPhone && !propPhoneNumber) {
-      console.log(
-        "🚫 No temp token or verified phone found - redirecting to login",
-      );
       setFormError("Please verify your phone number first.");
+
       dispatch(
         showToast({
           message: "Please verify your phone number first.",
           type: "error",
         }),
       );
+
       setTimeout(() => {
         router.push(ROUTES.auth.customer.login);
       }, 1000);
@@ -122,63 +539,44 @@ export const CustomerRegistrationForm: React.FC<
     }
   }, [router, searchParams, propPhoneNumber, dispatch]);
 
-  // Effect to set phone number from various sources
+  /* =========================================================
+     SET VERIFIED PHONE AND TEMP TOKEN
+  ========================================================= */
+
   useEffect(() => {
-    let token = null;
-    let phone = null;
+    let token: string | null = null;
+    let phone: string | null = null;
 
-    console.log("🔍 Looking for phone number...");
-
-    // 1. Check props first
+    // 1. Phone from props
     if (propPhoneNumber) {
       phone = propPhoneNumber;
-      console.log("📱 Phone from props (raw):", phone);
     }
 
-    // 2. Check URL query params
+    // 2. Phone from URL
+    if (!phone) {
+      phone = searchParams.get("phone");
+    }
+
+    // 3. Phone from localStorage
     if (!phone && typeof window !== "undefined") {
-      const urlPhone = searchParams.get("phone");
-      if (urlPhone) {
-        phone = decodeURIComponent(urlPhone);
-        console.log("📱 Phone from URL (raw):", phone);
-      }
+      phone = localStorage.getItem("verified_phone");
     }
 
-    // 3. Check localStorage
+    // 4. Phone from sessionStorage
     if (!phone && typeof window !== "undefined") {
-      const storedPhone = localStorage.getItem("verified_phone");
-      if (storedPhone) {
-        phone = storedPhone;
-        console.log("📱 Phone from localStorage (raw):", phone);
-      }
+      phone = sessionStorage.getItem("verified_phone");
     }
 
-    // 4. Check sessionStorage
-    if (!phone && typeof window !== "undefined") {
-      const sessionPhone = sessionStorage.getItem("verified_phone");
-      if (sessionPhone) {
-        phone = sessionPhone;
-        console.log("📱 Phone from sessionStorage (raw):", phone);
-      }
-    }
-
-    // Get temp token
+    // Get temporary token
     if (typeof window !== "undefined") {
       token = localStorage.getItem("temp_token");
+
       if (!token) {
         token = sessionStorage.getItem("temp_token");
       }
-      console.log("🔑 Temp Token:", token);
     }
 
-    // Clean the phone number (remove +91 if present)
-    let cleanPhone = "";
-    if (phone) {
-      cleanPhone = cleanPhoneNumber(phone);
-      console.log("📱 Cleaned Phone (without +91):", cleanPhone);
-    }
-
-    console.log("📱 Final Clean Phone:", cleanPhone);
+    const cleanPhone = phone ? cleanPhoneNumber(phone) : "";
 
     if (token) {
       setTempToken(token);
@@ -187,44 +585,51 @@ export const CustomerRegistrationForm: React.FC<
     if (cleanPhone) {
       setVerifiedPhone(cleanPhone);
       setIsPhoneVerified(true);
-      // Update form data with cleaned phone number
+
       setFormData((prev) => ({
         ...prev,
         phone: cleanPhone,
       }));
-      console.log("✅ Phone set in form (without +91):", cleanPhone);
     } else {
-      console.log("❌ No phone found - redirecting to login");
-      setFormError("Phone number not found. Please verify your phone again.");
+      setFormError(
+        "Phone number not found. Please verify your phone again.",
+      );
+
       dispatch(
         showToast({
           message: "Phone number not found. Please verify your phone again.",
           type: "error",
         }),
       );
+
       setTimeout(() => {
-        // 🔥 FIX: Redirect to login instead of phone input
         router.push(ROUTES.auth.customer.login);
       }, 2000);
     }
   }, [propPhoneNumber, router, searchParams, dispatch]);
+
+  /* =========================================================
+     FORM VALIDATION
+  ========================================================= */
 
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {};
 
     if (!formData.full_name.trim()) {
       newErrors.full_name = "Full name is required";
-    } else if (formData.full_name.trim().split(" ").length < 2) {
-      newErrors.full_name = "Please enter your full name (First and Last name)";
+    } else if (formData.full_name.trim().split(/\s+/).length < 2) {
+      newErrors.full_name =
+        "Please enter your full name (First and Last name)";
     }
 
-    if (!formData.email) {
+    if (!formData.email.trim()) {
       newErrors.email = "Email address is required";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
       newErrors.email = "Please enter a valid email address";
     }
 
     const cleanPhone = formData.phone.replace(/\D/g, "");
+
     if (!formData.phone) {
       newErrors.phone = "Phone number is required";
     } else if (cleanPhone.length < 10) {
@@ -241,53 +646,59 @@ export const CustomerRegistrationForm: React.FC<
     }
 
     setErrors(newErrors);
+
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  /* =========================================================
+     SUBMIT REGISTRATION
+  ========================================================= */
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
     if (!validateForm()) return;
 
     if (!tempToken) {
-      setFormError("Session expired. Please verify your phone number again.");
+      const message =
+        "Session expired. Please verify your phone number again.";
+
+      setFormError(message);
+
       dispatch(
         showToast({
-          message: "Session expired. Please verify your phone number again.",
+          message,
           type: "error",
         }),
       );
+
       setTimeout(() => {
-        // 🔥 FIX: Redirect to login instead of phone input
         router.push(ROUTES.auth.customer.login);
       }, 2000);
+
       return;
     }
 
     setFormError(null);
     setSuccessMessage(null);
 
-    // Ensure phone has +91 for API
-    const phoneForApi = formData.phone.startsWith("+91")
-      ? formData.phone
-      : `+91${formData.phone}`;
+    const phoneDigits = formData.phone.replace(/\D/g, "");
+    const phoneForApi = `+91${phoneDigits}`;
 
     try {
       const requestBody = {
-        email: formData.email,
+        email: formData.email.trim(),
         account_type: "customer",
         temp_token: tempToken,
         full_name: formData.full_name.trim(),
-        phone: phoneForApi, // Send with +91 to API
+        phone: phoneForApi,
         country: formData.country,
         terms_condition: formData.terms_condition ? "1" : "0",
       };
 
-      console.log("📝 Registration Payload:", requestBody);
-
       const result = await confirmRegistration(requestBody).unwrap();
 
       if (result.status && result.token) {
-        // Show success toast
         dispatch(
           showToast({
             message: result.message || "Account created successfully!",
@@ -296,15 +707,20 @@ export const CustomerRegistrationForm: React.FC<
         );
 
         localStorage.setItem("auth_token", result.token);
+
         if (result.data?.user) {
-          localStorage.setItem("user_data", JSON.stringify(result.data.user));
+          localStorage.setItem(
+            "user_data",
+            JSON.stringify(result.data.user),
+          );
         }
 
-        // Clear temporary data
+        // Clear temporary OTP data
         localStorage.removeItem("temp_token");
         localStorage.removeItem("verified_phone");
         localStorage.removeItem("customer_otp");
         localStorage.removeItem("customer_phone");
+
         sessionStorage.removeItem("temp_token");
         sessionStorage.removeItem("verified_phone");
         sessionStorage.removeItem("customer_phone");
@@ -319,7 +735,9 @@ export const CustomerRegistrationForm: React.FC<
       } else {
         const errorMsg =
           result.message || "Registration failed. Please try again.";
+
         setFormError(errorMsg);
+
         dispatch(
           showToast({
             message: errorMsg,
@@ -331,18 +749,23 @@ export const CustomerRegistrationForm: React.FC<
       console.error("Registration error:", err);
 
       let errorMsg = "Registration failed. Please try again later.";
-      if (err.data?.message) {
-        if (err.data.message.toLowerCase().includes("email")) {
+
+      const apiMessage = err?.data?.message;
+
+      if (apiMessage) {
+        if (apiMessage.toLowerCase().includes("email")) {
           errorMsg =
             "This email is already registered. Please use a different email.";
-        } else if (err.data.message.toLowerCase().includes("phone")) {
+        } else if (apiMessage.toLowerCase().includes("phone")) {
           errorMsg =
             "This phone number is already registered. Please use a different number.";
         } else {
-          errorMsg = err.data.message;
+          errorMsg = apiMessage;
         }
       }
+
       setFormError(errorMsg);
+
       dispatch(
         showToast({
           message: errorMsg,
@@ -351,6 +774,10 @@ export const CustomerRegistrationForm: React.FC<
       );
     }
   };
+
+  /* =========================================================
+     INPUT CHANGE
+  ========================================================= */
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
@@ -372,21 +799,34 @@ export const CustomerRegistrationForm: React.FC<
     }
   };
 
-  // Handler for phone input changes
+  /* =========================================================
+     PHONE CHANGE
+  ========================================================= */
+
   const handlePhoneChange = (value: string) => {
-    // If the value already has +91, clean it
     let cleanedValue = value;
+
     if (cleanedValue.startsWith("+91")) {
       cleanedValue = cleanedValue.replace(/^\+91/, "");
     }
-    console.log("📱 Phone input changed (cleaned):", cleanedValue);
-    setFormData((prev) => ({ ...prev, phone: cleanedValue }));
+
+    setFormData((prev) => ({
+      ...prev,
+      phone: cleanedValue,
+    }));
+
     if (errors.phone) {
-      const newErrors = { ...errors };
-      delete newErrors.phone;
-      setErrors(newErrors);
+      setErrors((prev) => {
+        const newErrors = { ...prev };
+        delete newErrors.phone;
+        return newErrors;
+      });
     }
   };
+
+  /* =========================================================
+     LEFT PANEL FEATURES
+  ========================================================= */
 
   const features = [
     { icon: Sparkles, label: "Easy ordering & reordering" },
@@ -394,7 +834,10 @@ export const CustomerRegistrationForm: React.FC<
     { icon: CheckCircle, label: "Secure & trusted platform" },
   ];
 
-  // Loading state
+  /* =========================================================
+     LOADING STATE
+  ========================================================= */
+
   if (isPageLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FAF8F4]">
@@ -405,6 +848,10 @@ export const CustomerRegistrationForm: React.FC<
       </div>
     );
   }
+
+  /* =========================================================
+     MAIN UI
+  ========================================================= */
 
   return (
     <div
@@ -420,6 +867,7 @@ export const CustomerRegistrationForm: React.FC<
       }
       className="min-h-screen flex items-center justify-center bg-[#FAF8F4] px-3 sm:px-4 py-4 sm:py-8"
     >
+      {/* Background */}
       <ConstellationBackground
         starColor="#F9C744"
         starCount={55}
@@ -432,21 +880,23 @@ export const CustomerRegistrationForm: React.FC<
         glowIntensity={1.2}
         interactive={true}
         onStarClick={(starId) => {
-          console.log(`✨ Star ${starId} exploded!`);
+          console.log(`Star ${starId} clicked`);
         }}
       />
-      {/* Centered surface card */}
-      <div className="w-full max-w-4xl mx-auto">
+
+      {/* Main Card */}
+      <div className="relative z-10 w-full max-w-4xl mx-auto">
         <div className="relative rounded-2xl sm:rounded-[28px] bg-white/90 backdrop-blur-xl border border-[var(--navy)]/[0.06] shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] overflow-hidden">
-          {/* Ambient glow */}
+          {/* Ambient Glow */}
           <div className="pointer-events-none absolute inset-x-0 -top-10 flex justify-center">
             <div className="w-40 sm:w-60 h-40 sm:h-60 rounded-full bg-[radial-gradient(circle,_rgba(249,199,68,0.25)_0%,_rgba(249,199,68,0)_70%)] blur-2xl" />
           </div>
 
           <div className="relative grid grid-cols-1 lg:grid-cols-5">
-            {/* Left Panel - Customer Branding */}
+            {/* =====================================================
+                LEFT PANEL
+            ===================================================== */}
             <div className="hidden lg:flex lg:col-span-2 relative overflow-hidden bg-gradient-to-br from-[#0F2038] via-[#06101E] to-[#030810] p-8 lg:p-10 flex-col justify-between min-h-[400px] lg:min-h-[600px]">
-              {/* Background Pattern */}
               <div className="absolute inset-0 opacity-[0.03]">
                 <div
                   className="absolute inset-0"
@@ -458,7 +908,6 @@ export const CustomerRegistrationForm: React.FC<
                 />
               </div>
 
-              {/* Decorative Elements */}
               <div className="absolute -right-20 -top-20 w-96 h-96 bg-[#F9C744]/5 rounded-full blur-3xl" />
               <div className="absolute -left-20 -bottom-20 w-80 h-80 bg-[#F9C744]/5 rounded-full blur-3xl" />
 
@@ -469,18 +918,25 @@ export const CustomerRegistrationForm: React.FC<
                     key={i}
                     className="absolute w-1.5 h-1.5 bg-[#F9C744] rounded-full"
                     style={{
-                      top: `${((i * 37 + 11) % 101) / 101 * 100}%`,
-                      left: `${((i * 53 + 24) % 101) / 101 * 100}%`,
+                      top: `${((i * 37 + 11) % 101)}%`,
+                      left: `${((i * 53 + 24) % 101)}%`,
                       animation: `pulse 3s ease-in-out ${((i * 69 + 37) % 101) / 101 * 3}s infinite`,
                     }}
                   />
                 ))}
               </div>
 
-              <style>{`
+              <style jsx>{`
                 @keyframes pulse {
-                  0%, 100% { opacity: 0.2; transform: scale(1); }
-                  50% { opacity: 0.8; transform: scale(1.5); }
+                  0%,
+                  100% {
+                    opacity: 0.2;
+                    transform: scale(1);
+                  }
+                  50% {
+                    opacity: 0.8;
+                    transform: scale(1.5);
+                  }
                 }
               `}</style>
 
@@ -490,8 +946,9 @@ export const CustomerRegistrationForm: React.FC<
                   <div className="bg-white/10 backdrop-blur-sm p-2.5 rounded-xl border border-white/10">
                     <Logo width={32} height={32} showText={false} />
                   </div>
+
                   <span className="text-white/40 text-[10px] tracking-[0.2em] font-light uppercase">
-                    Indiekonnet
+                    IndieKonnect
                   </span>
                 </div>
               </div>
@@ -521,6 +978,7 @@ export const CustomerRegistrationForm: React.FC<
                         <div className="w-6 h-6 rounded-lg bg-[#F9C744]/10 flex items-center justify-center flex-shrink-0 group-hover:bg-[#F9C744]/20 transition-colors duration-300">
                           <feature.icon className="w-3.5 h-3.5 text-[#F9C744]" />
                         </div>
+
                         <span className="group-hover:text-white/80 transition-colors duration-300">
                           {feature.label}
                         </span>
@@ -536,10 +994,12 @@ export const CustomerRegistrationForm: React.FC<
                   <p className="text-white font-semibold text-lg">10K+</p>
                   <p className="text-[#5C6B80] text-[10px]">Happy Customers</p>
                 </div>
+
                 <div className="border-l border-white/5 pl-4">
                   <p className="text-white font-semibold text-lg">98%</p>
                   <p className="text-[#5C6B80] text-[10px]">Satisfaction</p>
                 </div>
+
                 <div className="border-l border-white/5 pl-4">
                   <p className="text-white font-semibold text-lg">4.9★</p>
                   <p className="text-[#5C6B80] text-[10px]">User Rating</p>
@@ -547,10 +1007,13 @@ export const CustomerRegistrationForm: React.FC<
               </div>
             </div>
 
-            {/* Right Panel - Registration Form */}
+            {/* =====================================================
+                RIGHT PANEL - REGISTRATION FORM
+            ===================================================== */}
             <div className="lg:col-span-3 p-5 sm:p-6 md:p-8 lg:p-10 flex flex-col justify-center">
-              {/* Back Button - Mobile */}
+              {/* Mobile Back Button */}
               <button
+                type="button"
                 onClick={handleBack}
                 className="lg:hidden flex items-center gap-2 text-gray-500 hover:text-[var(--gold-deep)] transition-colors duration-200 mb-4 group"
               >
@@ -565,18 +1028,21 @@ export const CustomerRegistrationForm: React.FC<
                     <Users className="w-7 h-7 text-[var(--navy)]" />
                   </div>
                 </div>
+
                 <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--navy)]">
                   Customer Registration
                 </h2>
+
                 <p className="text-gray-500 text-xs sm:text-sm font-medium mt-1">
                   Create your customer account
                 </p>
               </div>
 
-              {/* Desktop Header with Back Button */}
+              {/* Desktop Header */}
               <div className="hidden lg:block mb-6 lg:mb-8">
                 <div className="flex items-center gap-3 mb-1">
                   <button
+                    type="button"
                     onClick={handleBack}
                     className="flex items-center gap-2 text-gray-400 hover:text-[var(--gold-deep)] transition-colors duration-200 group"
                   >
@@ -584,19 +1050,23 @@ export const CustomerRegistrationForm: React.FC<
                     <span className="text-sm font-medium">Back to Login</span>
                   </button>
                 </div>
+
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[var(--gold)] via-[var(--gold-dark)] to-[var(--gold-deep)] flex items-center justify-center shadow-[0_8px_20px_-6px_rgba(249,199,68,0.55)] flex-shrink-0">
                     <Users className="w-5 h-5 text-[var(--navy)]" />
                   </div>
+
                   <div>
                     <div className="flex items-center gap-2">
                       <h2 className="text-2xl font-bold tracking-tight text-[var(--navy)]">
                         Create Customer Account
                       </h2>
+
                       <span className="text-[10px] font-semibold text-[var(--gold-deep)] bg-[#FFFBEF] px-2 py-0.5 rounded-full border border-[var(--gold)]/30 hidden sm:inline-block">
                         Customer
                       </span>
                     </div>
+
                     <p className="text-gray-500 text-sm font-medium">
                       Fill in your details to start shopping
                     </p>
@@ -604,20 +1074,29 @@ export const CustomerRegistrationForm: React.FC<
                 </div>
               </div>
 
-              {/* Error/Success Messages */}
+              {/* Error Message */}
               {formError && (
                 <div className="mb-4 bg-red-50/80 backdrop-blur-sm p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-red-200 text-xs sm:text-sm text-red-700 flex items-start gap-2 sm:gap-3 font-medium">
-                  <span className="text-base sm:text-lg flex-shrink-0">❌</span>
+                  <span className="text-base sm:text-lg flex-shrink-0">
+                    ❌
+                  </span>
+
                   <span className="break-words">{formError}</span>
                 </div>
               )}
+
+              {/* Success Message */}
               {successMessage && (
                 <div className="mb-4 bg-green-50/80 backdrop-blur-sm p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-green-200 text-xs sm:text-sm text-green-700 flex items-start gap-2 sm:gap-3 font-medium">
                   <CheckCircle className="w-5 h-5 sm:w-6 sm:h-6 flex-shrink-0 text-green-600" />
+
                   <span className="break-words">{successMessage}</span>
                 </div>
               )}
 
+              {/* =====================================================
+                  FORM
+              ===================================================== */}
               <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
                 {/* Full Name */}
                 <div>
@@ -648,11 +1127,12 @@ export const CustomerRegistrationForm: React.FC<
                   />
                 </div>
 
-                {/* Phone - Fixed with label */}
+                {/* Phone */}
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-gray-700">
                     Phone Number <span className="text-red-500">*</span>
                   </label>
+
                   <PhoneInput
                     value={formData.phone}
                     onChange={handlePhoneChange}
@@ -661,6 +1141,7 @@ export const CustomerRegistrationForm: React.FC<
                     disabled={isPhoneVerified}
                     className="w-full h-12 sm:h-14 px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 transition-all duration-200"
                   />
+
                   {isPhoneVerified && verifiedPhone && (
                     <p className="text-xs text-green-600 mt-1 flex items-center gap-1.5">
                       <CheckCircle className="w-3.5 h-3.5" />
@@ -669,11 +1150,12 @@ export const CustomerRegistrationForm: React.FC<
                   )}
                 </div>
 
-                {/* Country - Full Width */}
+                {/* Country */}
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium text-gray-700">
                     Country <span className="text-red-500">*</span>
                   </label>
+
                   <select
                     name="country"
                     value={formData.country}
@@ -700,6 +1182,7 @@ export const CustomerRegistrationForm: React.FC<
                     <option value="Singapore">🇸🇬 Singapore</option>
                     <option value="Other">🌍 Other</option>
                   </select>
+
                   {errors.country && (
                     <p className="text-xs text-red-500 mt-1">
                       {errors.country}
@@ -707,7 +1190,9 @@ export const CustomerRegistrationForm: React.FC<
                   )}
                 </div>
 
-                {/* Terms & Conditions */}
+                {/* =====================================================
+                    TERMS & CONDITIONS
+                ===================================================== */}
                 <div className="space-y-1.5 pt-2">
                   <label className="flex items-start gap-3 cursor-pointer group">
                     <input
@@ -715,25 +1200,34 @@ export const CustomerRegistrationForm: React.FC<
                       name="terms_condition"
                       checked={formData.terms_condition}
                       onChange={handleChange}
-                      className="mt-1 w-4 h-4 rounded border-gray-300 text-[var(--gold)] focus:ring-[var(--gold)] focus:ring-offset-0 transition-all flex-shrink-0"
+                      className="mt-1 w-4 h-4 rounded border-gray-300 text-[var(--gold)] focus:ring-[var(--gold)] focus:ring-offset-0 transition-all flex-shrink-0 cursor-pointer"
                     />
+
                     <span className="text-xs sm:text-sm text-gray-600 leading-relaxed">
                       I agree to the{" "}
-                      <Link
-                        href="/terms"
-                        className="text-[var(--gold-deep)] hover:underline font-medium transition-colors"
+
+                      {/* Dynamic Terms Popup */}
+                      <button
+                        type="button"
+                        onClick={() => openPolicy("terms-of-use")}
+                        className="text-[var(--gold-deep)] hover:underline font-semibold transition-colors"
                       >
                         Terms of Service
-                      </Link>{" "}
-                      and{" "}
-                      <Link
-                        href="/privacy"
-                        className="text-[var(--gold-deep)] hover:underline font-medium transition-colors"
+                      </button>
+
+                      {" "}and{" "}
+
+                      {/* Dynamic Privacy Popup */}
+                      <button
+                        type="button"
+                        onClick={() => openPolicy("privacy-policy")}
+                        className="text-[var(--gold-deep)] hover:underline font-semibold transition-colors"
                       >
                         Privacy Policy
-                      </Link>
+                      </button>
                     </span>
                   </label>
+
                   {errors.terms_condition && (
                     <p className="text-xs text-red-500 mt-1">
                       {errors.terms_condition}
@@ -741,15 +1235,19 @@ export const CustomerRegistrationForm: React.FC<
                   )}
                 </div>
 
-                {/* Submit Button */}
+                {/* =====================================================
+                    SUBMIT BUTTON
+                ===================================================== */}
                 <button
                   type="submit"
                   disabled={
-                    isLoading || !formData.terms_condition || !tempToken
+                    isSubmitting ||
+                    !formData.terms_condition ||
+                    !tempToken
                   }
                   className="w-full bg-[var(--gold)] hover:bg-[var(--gold-dark)] text-[var(--navy)] font-semibold h-12 sm:h-14 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all duration-200 shadow-[0_8px_20px_-6px_rgba(249,199,68,0.5)] hover:shadow-[0_12px_28px_-8px_rgba(249,199,68,0.6)] active:scale-[0.98] text-sm sm:text-base"
                 >
-                  {isLoading ? (
+                  {isSubmitting ? (
                     <>
                       <svg
                         className="animate-spin h-4 w-4 sm:h-5 sm:w-5"
@@ -764,29 +1262,33 @@ export const CustomerRegistrationForm: React.FC<
                           r="10"
                           stroke="currentColor"
                           strokeWidth="4"
-                        ></circle>
+                        />
+
                         <path
                           className="opacity-75"
                           fill="currentColor"
                           d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                        ></path>
+                        />
                       </svg>
-                      {!tempToken ? "Session Expired" : "Creating Account..."}
+
+                      Creating Account...
                     </>
                   ) : (
                     <>
                       {!tempToken
                         ? "Session Expired"
                         : "Create Customer Account"}
+
                       {tempToken && <ArrowRight className="w-4 h-4" />}
                     </>
                   )}
                 </button>
 
-                {/* Already have an account */}
+                {/* Already Have Account */}
                 <div className="text-center pt-2">
                   <p className="text-xs sm:text-sm text-gray-500 font-medium">
                     Already have an account?{" "}
+
                     <Link
                       href={ROUTES.auth.customer.login}
                       className="text-[var(--gold-deep)] font-semibold hover:underline transition-colors"
@@ -799,6 +1301,7 @@ export const CustomerRegistrationForm: React.FC<
                 {/* Security Badge */}
                 <div className="flex items-center justify-center gap-2 pt-1">
                   <Shield className="w-3.5 h-3.5 text-gray-400" />
+
                   <p className="text-[10px] sm:text-xs text-gray-400 font-medium">
                     Secure · Your data is protected
                   </p>
@@ -808,6 +1311,18 @@ export const CustomerRegistrationForm: React.FC<
           </div>
         </div>
       </div>
+
+      {/* =====================================================
+          DYNAMIC POLICY MODAL
+      ===================================================== */}
+      <PolicyModal
+        open={!!activePolicy}
+        onClose={closePolicy}
+        policySlug={activePolicy}
+        page={activePolicyPage}
+        isLoading={isContentsLoading}
+        isError={isContentsError}
+      />
     </div>
   );
 };

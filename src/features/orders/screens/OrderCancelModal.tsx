@@ -22,10 +22,12 @@ import {
   RotateCcw,
   Plus,
   Camera,
-  Truck,
-  Home,
   Info,
 } from "lucide-react";
+
+/* =========================================================
+   TYPES
+========================================================= */
 
 export interface OrderImage {
   id?: string;
@@ -35,14 +37,10 @@ export interface OrderImage {
   uploadProgress?: number;
 }
 
-export type ReturnMethod = "doorstep" | "courier";
-
 export interface CancelOrderData {
   reason: string;
   images: File[];
   quantity?: number;
-  return_method?: ReturnMethod;
-  courier?: string;
 }
 
 export interface OrderCancelModalProps {
@@ -58,9 +56,11 @@ export interface OrderCancelModalProps {
   order?: any;
 }
 
-const OrderCancelModal: React.FC<
-  OrderCancelModalProps
-> = ({
+/* =========================================================
+   COMPONENT
+========================================================= */
+
+const OrderCancelModal: React.FC<OrderCancelModalProps> = ({
   isOpen,
   onClose,
   orderReference,
@@ -72,33 +72,17 @@ const OrderCancelModal: React.FC<
   modalType = "cancel",
   order,
 }) => {
-  const { createObjectUrl, revokeObjectUrl } = useObjectUrlRegistry();
-  const [reason, setReason] =
-    useState("");
+  const { createObjectUrl, revokeObjectUrl } =
+    useObjectUrlRegistry();
 
-  const [images, setImages] =
-    useState<OrderImage[]>([]);
+  const [reason, setReason] = useState("");
+  const [images, setImages] = useState<OrderImage[]>([]);
+  const [error, setError] = useState("");
+  const [isDragging, setIsDragging] = useState(false);
 
-  const [error, setError] =
-    useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [isDragging, setIsDragging] =
-    useState(false);
-
-  /* ============================================================
-     RETURN METHOD STATE
-  ============================================================ */
-  const [returnMethod, setReturnMethod] =
-    useState<ReturnMethod>("doorstep");
-
-  const [courierName, setCourierName] =
-    useState("");
-
-  const fileInputRef =
-    useRef<HTMLInputElement>(null);
-
-  const isReturn =
-    modalType === "return";
+  const isReturn = modalType === "return";
 
   const title = isReturn
     ? "Return Order"
@@ -121,54 +105,51 @@ const OrderCancelModal: React.FC<
     : "Please tell us why you want to cancel this order...";
 
   const maxReturnQuantity =
-    Number(
-      order?.available_for_return
-    ) ||
+    Number(order?.available_for_return) ||
     Number(order?.quantity) ||
     1;
 
-  useEffect(() => {
-    resetForm();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, order]);
+  /* =========================================================
+     RESET FORM
+  ========================================================= */
 
   const resetForm = () => {
     images.forEach((img) => {
       if (img.preview) {
-        revokeObjectUrl(
-          img.preview
-        );
+        revokeObjectUrl(img.preview);
       }
     });
 
     setImages([]);
     setReason("");
     setError("");
-
-    setReturnMethod("doorstep");
-    setCourierName("");
+    setIsDragging(false);
 
     if (fileInputRef.current) {
-      fileInputRef.current.value =
-        "";
+      fileInputRef.current.value = "";
     }
   };
 
-  const validateFile = (
-    file: File
-  ): string | null => {
-    const maxSizeBytes =
-      maxFileSize * 1024 * 1024;
+  useEffect(() => {
+    if (isOpen) {
+      resetForm();
+    }
+
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, order]);
+
+  /* =========================================================
+     FILE VALIDATION
+  ========================================================= */
+
+  const validateFile = (file: File): string | null => {
+    const maxSizeBytes = maxFileSize * 1024 * 1024;
 
     if (file.size > maxSizeBytes) {
       return `File "${file.name}" exceeds ${maxFileSize}MB limit`;
     }
 
-    if (
-      !file.type.startsWith(
-        "image/"
-      )
-    ) {
+    if (!file.type.startsWith("image/")) {
       return `File "${file.name}" is not an image`;
     }
 
@@ -180,166 +161,118 @@ const OrderCancelModal: React.FC<
       "image/svg+xml",
     ];
 
-    if (
-      !validTypes.includes(
-        file.type
-      )
-    ) {
+    if (!validTypes.includes(file.type)) {
       return `File "${file.name}" format not supported`;
     }
 
     return null;
   };
 
+  /* =========================================================
+     IMAGE UPLOAD
+  ========================================================= */
+
   const handleImageUpload = (
     event: ChangeEvent<HTMLInputElement>
   ) => {
     const files = event.target.files;
 
-    if (
-      !files ||
-      files.length === 0
-    ) {
+    if (!files || files.length === 0) {
       return;
     }
 
     processFiles(files);
 
     if (fileInputRef.current) {
-      fileInputRef.current.value =
-        "";
+      fileInputRef.current.value = "";
     }
   };
 
-  const handleDragOver = (
-    e: React.DragEvent
-  ) => {
+  const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(true);
   };
 
-  const handleDragLeave = (
-    e: React.DragEvent
-  ) => {
+  const handleDragLeave = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
   };
 
-  const handleDrop = (
-    e: React.DragEvent
-  ) => {
+  const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
 
-    const files =
-      e.dataTransfer.files;
+    const files = e.dataTransfer.files;
 
-    if (
-      files &&
-      files.length > 0
-    ) {
+    if (files && files.length > 0) {
       processFiles(files);
     }
   };
 
-  const processFiles = (
-    files: FileList
-  ) => {
-    if (
-      images.length +
-        files.length >
-      maxImages
-    ) {
-      setError(
-        `Maximum ${maxImages} images allowed`
-      );
+  const processFiles = (files: FileList) => {
+    if (images.length + files.length > maxImages) {
+      setError(`Maximum ${maxImages} images allowed`);
 
-      setTimeout(
-        () => setError(""),
-        3000
-      );
-
+      setTimeout(() => setError(""), 3000);
       return;
     }
 
-    const validImages: OrderImage[] =
-      [];
+    const validImages: OrderImage[] = [];
+    let validationError = "";
 
-    let hasError = false;
+    Array.from(files).forEach((file) => {
+      const fileError = validateFile(file);
 
-    Array.from(files).forEach(
-      (file) => {
-        const validationError =
-          validateFile(file);
-
-        if (validationError) {
-          setError(
-            validationError
-          );
-
-          hasError = true;
-
-          return;
-        }
-
-        validImages.push({
-          file,
-
-          preview:
-            createObjectUrl(
-              file
-            ),
-
-          isUploading: false,
-
-          uploadProgress: 0,
-        });
+      if (fileError) {
+        validationError = fileError;
+        return;
       }
-    );
 
-    if (hasError) {
-      setTimeout(
-        () => setError(""),
-        3000
-      );
+      validImages.push({
+        file,
+        preview: createObjectUrl(file),
+        isUploading: false,
+        uploadProgress: 0,
+      });
+    });
 
+    if (validationError) {
+      validImages.forEach((img) => {
+        revokeObjectUrl(img.preview);
+      });
+
+      setError(validationError);
+      setTimeout(() => setError(""), 3000);
       return;
     }
 
-    setImages((prev) => [
-      ...prev,
-      ...validImages,
-    ]);
+    setImages((prev) => [...prev, ...validImages]);
   };
 
-  const removeImage = (
-    index: number
-  ) => {
-    setImages((prev) => {
-      const newImages = [
-        ...prev,
-      ];
+  /* =========================================================
+     REMOVE IMAGE
+  ========================================================= */
 
-      if (
-        newImages[index]
-          ?.preview
-      ) {
-        revokeObjectUrl(
-          newImages[index].preview
-        );
+  const removeImage = (index: number) => {
+    setImages((prev) => {
+      const newImages = [...prev];
+
+      if (newImages[index]?.preview) {
+        revokeObjectUrl(newImages[index].preview);
       }
 
-      newImages.splice(
-        index,
-        1
-      );
+      newImages.splice(index, 1);
 
       return newImages;
     });
   };
 
+  /* =========================================================
+     FORM SUBMIT
+  ========================================================= */
+
   const handleSubmit = (
-    e: React.FormEvent
+    e: React.FormEvent<HTMLFormElement>
   ) => {
     e.preventDefault();
 
@@ -348,19 +281,14 @@ const OrderCancelModal: React.FC<
     if (!reason.trim()) {
       setError(
         `Please provide a reason for ${
-          isReturn
-            ? "return"
-            : "cancellation"
+          isReturn ? "return" : "cancellation"
         }`
       );
 
       return;
     }
 
-    if (
-      reason.trim().length <
-      minReasonLength
-    ) {
+    if (reason.trim().length < minReasonLength) {
       setError(
         `Please provide a more detailed reason (minimum ${minReasonLength} characters)`
       );
@@ -368,49 +296,31 @@ const OrderCancelModal: React.FC<
       return;
     }
 
-    if (
-      isReturn &&
-      returnMethod === "courier" &&
-      !courierName.trim()
-    ) {
-      setError(
-        "Please enter the courier name"
-      );
-
-      return;
-    }
-
-    const files = images.map(
-      (img) => img.file
-    );
+    const files = images.map((img) => img.file);
 
     onCancel({
-      reason:
-        reason.trim(),
-
+      reason: reason.trim(),
       images: files,
 
       ...(isReturn
         ? {
-            quantity:
-              maxReturnQuantity,
-
-            return_method:
-              returnMethod,
-
-            courier:
-              returnMethod ===
-              "courier"
-                ? courierName.trim()
-                : undefined,
+            quantity: maxReturnQuantity,
           }
         : {}),
     });
   };
 
+  /* =========================================================
+     ANIMATION VARIANTS
+  ========================================================= */
+
   const backdropVariants = {
-    hidden: { opacity: 0 },
-    visible: { opacity: 1 },
+    hidden: {
+      opacity: 0,
+    },
+    visible: {
+      opacity: 1,
+    },
   };
 
   const modalVariants = {
@@ -426,7 +336,7 @@ const OrderCancelModal: React.FC<
       y: 0,
 
       transition: {
-        type: "spring",
+        type: "spring" as const,
         damping: 25,
         stiffness: 300,
       },
@@ -454,7 +364,7 @@ const OrderCancelModal: React.FC<
       scale: 1,
 
       transition: {
-        type: "spring",
+        type: "spring" as const,
         damping: 20,
         stiffness: 300,
       },
@@ -470,9 +380,9 @@ const OrderCancelModal: React.FC<
     },
   };
 
-  if (!isOpen) {
-    return null;
-  }
+  /* =========================================================
+     RENDER
+  ========================================================= */
 
   return (
     <AnimatePresence>
@@ -499,9 +409,7 @@ const OrderCancelModal: React.FC<
               animate="visible"
               exit="exit"
               className="relative w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl"
-              onClick={(e) =>
-                e.stopPropagation()
-              }
+              onClick={(e) => e.stopPropagation()}
             >
               {/* HEADER */}
 
@@ -539,6 +447,7 @@ const OrderCancelModal: React.FC<
                   </div>
 
                   <button
+                    type="button"
                     onClick={onClose}
                     className="rounded-lg p-1.5 transition-colors hover:bg-gray-100"
                     disabled={isLoading}
@@ -546,230 +455,37 @@ const OrderCancelModal: React.FC<
                     <X className="h-5 w-5 text-gray-500" />
                   </button>
                 </div>
-
-                {order && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600">
-                      {order.items?.length || 1}{" "}
-                      items
-                    </span>
-
-                    <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs text-gray-600">
-                      ₹
-                      {Math.round(
-                        Number(
-                          order.line_total
-                        ) || 0
-                      )}
-                    </span>
-                  </div>
-                )}
               </div>
 
               {/* BODY */}
 
               <div className="max-h-[calc(90vh-180px)] overflow-y-auto px-6 py-4">
                 <form
+                  id="order-cancel-form"
                   onSubmit={handleSubmit}
                   className="space-y-5"
                 >
-                  {/* ============================================
-                      ✅ RETURN METHOD (only for return)
-                  ============================================ */}
+                  {/* RETURN CHARGES NOTICE */}
+
                   {isReturn && (
-                    <div className="space-y-3">
-                      <label className="block text-sm font-medium text-gray-700">
-                        Return Method{" "}
-                        <span className="text-red-500">
-                          *
-                        </span>
-                      </label>
-
-                      <div className="grid grid-cols-2 gap-3">
-                        {/* DOORSTEP */}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setReturnMethod(
-                              "doorstep"
-                            )
-                          }
-                          disabled={isLoading}
-                          className={`flex flex-col items-start gap-2 rounded-xl border-2 p-3.5 text-left transition-all ${
-                            returnMethod ===
-                            "doorstep"
-                              ? "border-orange-500 bg-orange-50"
-                              : "border-gray-200 bg-white hover:border-gray-300"
-                          } disabled:cursor-not-allowed disabled:opacity-60`}
-                        >
-                          <div className="flex w-full items-center justify-between">
-                            <Home
-                              className={`h-5 w-5 ${
-                                returnMethod ===
-                                "doorstep"
-                                  ? "text-orange-600"
-                                  : "text-gray-400"
-                              }`}
-                            />
-
-                            <div
-                              className={`h-4 w-4 rounded-full border-2 ${
-                                returnMethod ===
-                                "doorstep"
-                                  ? "border-orange-500 bg-orange-500"
-                                  : "border-gray-300"
-                              }`}
-                            >
-                              {returnMethod ===
-                                "doorstep" && (
-                                <div className="m-auto mt-[2px] h-1.5 w-1.5 rounded-full bg-white" />
-                              )}
-                            </div>
-                          </div>
-
-                          <div>
-                            <p
-                              className={`text-sm font-semibold ${
-                                returnMethod ===
-                                "doorstep"
-                                  ? "text-orange-700"
-                                  : "text-gray-700"
-                              }`}
-                            >
-                              Doorstep
-                            </p>
-
-                            <p className="mt-0.5 text-[11px] leading-tight text-gray-500">
-                              Pickup from your
-                              address
-                            </p>
-                          </div>
-                        </button>
-
-                        {/* COURIER */}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setReturnMethod(
-                              "courier"
-                            )
-                          }
-                          disabled={isLoading}
-                          className={`flex flex-col items-start gap-2 rounded-xl border-2 p-3.5 text-left transition-all ${
-                            returnMethod ===
-                            "courier"
-                              ? "border-orange-500 bg-orange-50"
-                              : "border-gray-200 bg-white hover:border-gray-300"
-                          } disabled:cursor-not-allowed disabled:opacity-60`}
-                        >
-                          <div className="flex w-full items-center justify-between">
-                            <Truck
-                              className={`h-5 w-5 ${
-                                returnMethod ===
-                                "courier"
-                                  ? "text-orange-600"
-                                  : "text-gray-400"
-                              }`}
-                            />
-
-                            <div
-                              className={`h-4 w-4 rounded-full border-2 ${
-                                returnMethod ===
-                                "courier"
-                                  ? "border-orange-500 bg-orange-500"
-                                  : "border-gray-300"
-                              }`}
-                            >
-                              {returnMethod ===
-                                "courier" && (
-                                <div className="m-auto mt-[2px] h-1.5 w-1.5 rounded-full bg-white" />
-                              )}
-                            </div>
-                          </div>
-
-                          <div>
-                            <p
-                              className={`text-sm font-semibold ${
-                                returnMethod ===
-                                "courier"
-                                  ? "text-orange-700"
-                                  : "text-gray-700"
-                              }`}
-                            >
-                              Courier
-                            </p>
-
-                            <p className="mt-0.5 text-[11px] leading-tight text-gray-500">
-                              Ship it yourself
-                            </p>
-                          </div>
-                        </button>
+                    <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5">
+                      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-amber-100">
+                        <Info className="h-4 w-4 text-amber-600" />
                       </div>
 
-                      {/* COURIER NAME (only when courier selected) */}
-                      {returnMethod ===
-                        "courier" && (
-                        <motion.div
-                          initial={{
-                            opacity: 0,
-                            height: 0,
-                          }}
-                          animate={{
-                            opacity: 1,
-                            height: "auto",
-                          }}
-                          exit={{
-                            opacity: 0,
-                            height: 0,
-                          }}
-                          transition={{
-                            duration: 0.2,
-                          }}
-                        >
-                          <label
-                            htmlFor="courierName"
-                            className="mb-1.5 block text-sm font-medium text-gray-700"
-                          >
-                            Courier Name{" "}
-                            <span className="text-red-500">
-                              *
-                            </span>
-                          </label>
+                      <div>
+                        <p className="text-sm font-semibold text-amber-900">
+                          Return Charges
+                        </p>
 
-                          <input
-                            id="courierName"
-                            type="text"
-                            value={courierName}
-                            onChange={(e) =>
-                              setCourierName(
-                                e.target.value
-                              )
-                            }
-                            placeholder="e.g. Delhivery, BlueDart, DTDC..."
-                            disabled={isLoading}
-                            className="w-full rounded-xl border border-gray-200 px-4 py-2.5 text-sm text-gray-900 placeholder-gray-400 transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-orange-500 disabled:bg-gray-50"
-                          />
-                        </motion.div>
-                      )}
-
-                      {/* ============================================
-                          ✅ SHIPPING CHARGE WARNING BANNER
-                      ============================================ */}
-                      <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3">
-                        <Info className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-600" />
-
-                        <p className="text-[12px] leading-5 text-amber-800">
-                          <span className="font-semibold">
-                            Doorstep return:
+                        <p className="mt-1 text-xs leading-5 text-amber-800">
+                          A flat{" "}
+                          <span className="font-bold">
+                            5% will be deducted
                           </span>{" "}
-                          2× shipping charge
-                          deducted
-                          <br />
-                          <span className="font-semibold">
-                            Courier return:
-                          </span>{" "}
-                          1× shipping charge
-                          deducted
+                          directly from the refundable amount
+                          towards return charges, taxes, and
+                          other applicable charges.
                         </p>
                       </div>
                     </div>
@@ -783,12 +499,8 @@ const OrderCancelModal: React.FC<
                       className="mb-1.5 block text-sm font-medium text-gray-700"
                     >
                       Reason for{" "}
-                      {isReturn
-                        ? "Return"
-                        : "Cancellation"}{" "}
-                      <span className="text-red-500">
-                        *
-                      </span>
+                      {isReturn ? "Return" : "Cancellation"}{" "}
+                      <span className="text-red-500">*</span>
                     </label>
 
                     <textarea
@@ -797,36 +509,28 @@ const OrderCancelModal: React.FC<
                       className="w-full resize-none rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 placeholder-gray-400 transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-50"
                       placeholder={placeholder}
                       value={reason}
-                      onChange={(e) =>
-                        setReason(
-                          e.target.value
-                        )
-                      }
+                      onChange={(e) => setReason(e.target.value)}
                       disabled={isLoading}
                     />
 
                     <div className="mt-1.5 flex items-center justify-between">
                       <p className="text-xs text-gray-400">
-                        Minimum{" "}
-                        {minReasonLength}{" "}
-                        characters
+                        Minimum {minReasonLength} characters
                       </p>
 
                       <p
                         className={`text-xs ${
-                          reason.length >=
-                          minReasonLength
+                          reason.length >= minReasonLength
                             ? "text-green-600"
                             : "text-gray-400"
                         }`}
                       >
-                        {reason.length}/
-                        {minReasonLength}
+                        {reason.length}/{minReasonLength}
                       </p>
                     </div>
                   </div>
 
-                  {/* IMAGE UPLOAD ONLY RETURN */}
+                  {/* IMAGE UPLOAD - RETURN ONLY */}
 
                   {isReturn && (
                     <div>
@@ -837,64 +541,49 @@ const OrderCancelModal: React.FC<
                         </span>
                       </label>
 
+                      {/* IMAGE PREVIEWS */}
+
                       {images.length > 0 && (
                         <div className="mb-3 grid grid-cols-3 gap-3">
                           <AnimatePresence>
-                            {images.map(
-                              (
-                                image,
-                                index
-                              ) => (
-                                <motion.div
-                                  key={index}
-                                  variants={
-                                    imageVariants
-                                  }
-                                  initial="hidden"
-                                  animate="visible"
-                                  exit="exit"
-                                  className="group relative"
-                                >
-                                  <div className="relative aspect-square overflow-hidden rounded-lg border border-gray-200 bg-gray-100">
-                                    <img
-                                      src={
-                                        image.preview
-                                      }
-                                      alt={`Upload ${
-                                        index + 1
-                                      }`}
-                                      className="h-full w-full object-cover"
-                                    />
+                            {images.map((image, index) => (
+                              <motion.div
+                                key={`${image.file.name}-${index}`}
+                                variants={imageVariants}
+                                initial="hidden"
+                                animate="visible"
+                                exit="exit"
+                                className="group relative"
+                              >
+                                <div className="relative aspect-square overflow-hidden rounded-lg border border-gray-200 bg-gray-100">
+                                  <img
+                                    src={image.preview}
+                                    alt={`Upload ${index + 1}`}
+                                    className="h-full w-full object-cover"
+                                  />
 
-                                    <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
+                                  <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
 
-                                    <div className="absolute bottom-1 left-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white backdrop-blur-sm">
-                                      {index + 1}/
-                                      {images.length}
-                                    </div>
-
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        removeImage(
-                                          index
-                                        )
-                                      }
-                                      className="absolute right-1 top-1 rounded-full bg-red-500 p-1 text-white opacity-0 shadow-lg transition-opacity hover:bg-red-600 group-hover:opacity-100"
-                                      disabled={
-                                        isLoading
-                                      }
-                                    >
-                                      <Trash2 className="h-3 w-3" />
-                                    </button>
+                                  <div className="absolute bottom-1 left-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white backdrop-blur-sm">
+                                    {index + 1}/{images.length}
                                   </div>
-                                </motion.div>
-                              )
-                            )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => removeImage(index)}
+                                    className="absolute right-1 top-1 rounded-full bg-red-500 p-1 text-white opacity-0 shadow-lg transition-opacity hover:bg-red-600 group-hover:opacity-100"
+                                    disabled={isLoading}
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              </motion.div>
+                            ))}
                           </AnimatePresence>
 
-                          {images.length <
-                            maxImages && (
+                          {/* ADD MORE */}
+
+                          {images.length < maxImages && (
                             <label className="flex aspect-square cursor-pointer items-center justify-center rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 transition-colors hover:border-blue-400 hover:bg-blue-50">
                               <div className="text-center">
                                 <Plus className="mx-auto h-6 w-6 text-gray-400" />
@@ -905,34 +594,26 @@ const OrderCancelModal: React.FC<
                               </div>
 
                               <input
-                                ref={
-                                  fileInputRef
-                                }
+                                ref={fileInputRef}
                                 type="file"
                                 accept="image/*"
                                 multiple
-                                onChange={
-                                  handleImageUpload
-                                }
+                                onChange={handleImageUpload}
                                 className="hidden"
-                                disabled={
-                                  isLoading
-                                }
+                                disabled={isLoading}
                               />
                             </label>
                           )}
                         </div>
                       )}
 
+                      {/* EMPTY UPLOAD AREA */}
+
                       {images.length === 0 && (
                         <div
                           onDrop={handleDrop}
-                          onDragOver={
-                            handleDragOver
-                          }
-                          onDragLeave={
-                            handleDragLeave
-                          }
+                          onDragOver={handleDragOver}
+                          onDragLeave={handleDragLeave}
                           className="relative"
                         >
                           <label
@@ -958,11 +639,8 @@ const OrderCancelModal: React.FC<
                               </p>
 
                               <p className="mt-1 text-xs text-gray-400">
-                                Max {maxImages}{" "}
-                                images •{" "}
-                                {maxFileSize} MB
-                                each • JPG, PNG,
-                                GIF, WEBP
+                                Max {maxImages} images • {maxFileSize} MB
+                                each • JPG, PNG, GIF, WEBP
                               </p>
                             </div>
 
@@ -971,17 +649,15 @@ const OrderCancelModal: React.FC<
                               type="file"
                               accept="image/*"
                               multiple
-                              onChange={
-                                handleImageUpload
-                              }
+                              onChange={handleImageUpload}
                               className="hidden"
-                              disabled={
-                                isLoading
-                              }
+                              disabled={isLoading}
                             />
                           </label>
                         </div>
                       )}
+
+                      {/* RETURN ERRORS */}
 
                       <AnimatePresence>
                         {error && (
@@ -1011,7 +687,8 @@ const OrderCancelModal: React.FC<
                     </div>
                   )}
 
-                  {/* ERROR (non-return) */}
+                  {/* CANCELLATION ERROR */}
+
                   {!isReturn && error && (
                     <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3">
                       <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-500" />
@@ -1022,7 +699,7 @@ const OrderCancelModal: React.FC<
                     </div>
                   )}
 
-                  {/* MESSAGE */}
+                  {/* BOTTOM MESSAGE */}
 
                   <p className="pt-1 text-center text-xs text-gray-400">
                     {isReturn
@@ -1037,6 +714,7 @@ const OrderCancelModal: React.FC<
               <div className="sticky bottom-0 border-t border-gray-100 bg-white px-6 py-4">
                 <div className="flex flex-col gap-3 sm:flex-row">
                   <button
+                    type="button"
                     onClick={onClose}
                     disabled={isLoading}
                     className="flex-1 rounded-xl bg-gray-100 px-4 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-50"
@@ -1045,16 +723,12 @@ const OrderCancelModal: React.FC<
                   </button>
 
                   <button
-                    onClick={handleSubmit}
+                    type="submit"
+                    form="order-cancel-form"
                     disabled={
                       isLoading ||
                       !reason.trim() ||
-                      reason.trim().length <
-                        minReasonLength ||
-                      (isReturn &&
-                        returnMethod ===
-                          "courier" &&
-                        !courierName.trim())
+                      reason.trim().length < minReasonLength
                     }
                     className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${buttonColor}`}
                   >
@@ -1077,7 +751,6 @@ const OrderCancelModal: React.FC<
                     ) : (
                       <>
                         <IconComponent className="h-4 w-4" />
-
                         {buttonText}
                       </>
                     )}
