@@ -721,38 +721,61 @@ export const checkoutApi = baseApi.injectEndpoints({
           throw new Error("extra_tcs array is required");
         }
 
-        // IMPORTANT:
-        // API expects extra_tc, NOT target.
-        const allocations = data.allocations.map((item) => {
-          const extraTc = Number(item.extra_tc);
-          const cv = Number(item.cv);
+        // EXISTING TC + EXTRA TC ALLOCATIONS
+        const allocations: UpdateCVAllocationItem[] =
+          data.allocations.map((item) => {
+            const cv = Number(item.cv);
 
-          if (!Number.isInteger(extraTc) || extraTc < 0) {
-            throw new Error("Invalid extra_tc index");
-          }
+            if (!Number.isFinite(cv) || cv < 0) {
+              throw new Error("Invalid CV allocation amount");
+            }
 
-          if (!Number.isFinite(cv) || cv < 0) {
-            throw new Error("Invalid CV allocation amount");
-          }
+            // EXISTING TC: ba_id
+            if ("ba_id" in item) {
+              const baId = String(item.ba_id ?? "").trim();
 
-          return {
-            extra_tc: extraTc,
-            cv,
-          };
-        });
+              if (!baId) {
+                throw new Error("Valid ba_id is required");
+              }
 
-        // Preserve placement details for every TC.
-        const extraTcs = data.extra_tcs.map((item) => ({
-          ...(item.placement_member_id !== undefined
-            ? { placement_member_id: Number(item.placement_member_id) }
-            : {}),
-          ...(item.placement_ba_id
-            ? { placement_ba_id: item.placement_ba_id }
-            : {}),
-          ...(item.side !== undefined
-            ? { side: Number(item.side) }
-            : {}),
-        }));
+              return {
+                ba_id: baId,
+                cv,
+              };
+            }
+
+            // EXTRA TC: extra_tc
+            const extraTc = Number(item.extra_tc);
+
+            if (!Number.isInteger(extraTc) || extraTc < 0) {
+              throw new Error("Invalid extra_tc index");
+            }
+
+            return {
+              extra_tc: extraTc,
+              cv,
+            };
+          });
+
+        // EXTRA TC PLACEMENTS
+        const extraTcs: UpdateCVAllocationExtraTc[] =
+          data.extra_tcs.map((item) => {
+            const memberId = Number(item.placement_member_id);
+            const side = Number(item.side);
+
+            if (!Number.isInteger(memberId) || memberId <= 0) {
+              throw new Error("Valid placement_member_id is required");
+            }
+
+            if (side !== 1 && side !== 2) {
+              throw new Error("Side must be 1 (Left) or 2 (Right)");
+            }
+
+            return {
+              placement_member_id: memberId,
+              side: side as 1 | 2,
+            };
+          });
 
         const body: UpdateCVAllocationRequest = {
           allocations,
@@ -767,6 +790,7 @@ export const checkoutApi = baseApi.injectEndpoints({
           body,
         };
       },
+
       invalidatesTags: ["Cart"],
     }),
 
