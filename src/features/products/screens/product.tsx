@@ -110,10 +110,6 @@ export default function ProductsPage() {
     ];
   };
 
-  /* -------------------------------------------------------------------- */
-  /* AVAILABILITY (supports MULTIPLE selected at once via stock_status[]) */
-  /* -------------------------------------------------------------------- */
-
   const getInitialAvailability = () =>
     readAvailabilityFromParams(searchParams);
 
@@ -328,10 +324,6 @@ export default function ProductsPage() {
 
     const nextSearch = searchParams.get("search") || "";
 
-    /* -------------------------------------------------------------------- */
-    /* AVAILABILITY (multi-select aware, supports stock_status[])          */
-    /* -------------------------------------------------------------------- */
-
     const availability = readAvailabilityFromParams(searchParams);
 
     const nextFilters: FilterState = {
@@ -361,8 +353,6 @@ export default function ProductsPage() {
 
   /* --------------------------- URL updater ------------------------------- */
 
-  // ProductsPage is the single owner of the listing URL. FilterSidebar only
-  // emits selections; it never races this updater with a second router.replace.
   const updateBrowserUrl = useCallback(
     ({
       nextFilters = filtersRef.current,
@@ -377,8 +367,6 @@ export default function ProductsPage() {
     } = {}) => {
       const params = new URLSearchParams(searchParamsString);
 
-      // Remove the parameters owned by this page, then write one canonical
-      // representation. Unrelated query parameters remain untouched.
       [
         "new-arrivals",
         "brand_ids",
@@ -494,11 +482,6 @@ export default function ProductsPage() {
     if (filters.priceRange[1] < MAX_PRICE_LIMIT) {
       params.max_price = filters.priceRange[1];
     }
-
-    /* -------------------------------------------------------------------- */
-    /* AVAILABILITY: send ALL selected statuses as an array               */
-    /* productApi.ts converts to `stock_status[]=a&stock_status[]=b`      */
-    /* -------------------------------------------------------------------- */
 
     const { inStock, outOfStock, lowStock } = filters.availability;
 
@@ -940,7 +923,6 @@ export default function ProductsPage() {
         },
       };
 
-      // Update refs immediately to retain rapid successive checkbox selections.
       filtersRef.current = nextFilters;
       currentPageRef.current = 1;
 
@@ -1372,7 +1354,7 @@ export default function ProductsPage() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.9 }}
             whileTap={{ scale: 0.96 }}
-            className="fixed bottom-5 right-4 z-40 flex items-center gap-2 rounded-full bg-[#101827] px-4 py-3 text-white shadow-[0_10px_30px_rgba(0,0,0,0.22)] md:hidden"
+            className="fixed bottom-5 left-4 z-40 flex items-center gap-2 rounded-full bg-[#101827] px-4 py-3 text-white shadow-[0_10px_30px_rgba(0,0,0,0.22)] md:hidden"
             aria-label="Open product filters"
           >
             <SlidersHorizontal className="h-4 w-4" />
@@ -1404,11 +1386,12 @@ export default function ProductsPage() {
               onClick={() => setIsMobileFilterOpen(false)}
             />
 
+            {/* Changed to left-side slide */}
             <motion.div
-              className="fixed inset-x-0 bottom-0 z-[9999] md:hidden"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
+              className="fixed inset-y-0 left-0 z-[9999] w-[85vw] max-w-[380px] md:hidden"
+              initial={{ x: "-100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "-100%" }}
               transition={{
                 type: "spring",
                 stiffness: 340,
@@ -1416,18 +1399,16 @@ export default function ProductsPage() {
                 mass: 0.85,
               }}
             >
-              <div className="mx-auto max-w-2xl">
-                <div className="max-h-[85dvh] overflow-y-auto overscroll-contain touch-pan-y rounded-t-2xl bg-white [-webkit-overflow-scrolling:touch] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#d4d4d4] [&::-webkit-scrollbar-track]:bg-transparent">
-                  <FilterSidebar
-                    mobile
-                    onMobileClose={() => setIsMobileFilterOpen(false)}
-                    onFilterChange={handleFilterChange}
-                    maxPrice={MAX_PRICE_LIMIT}
-                    products={allProducts}
-                    facetProducts={allProductRecords}
-                    productsComplete={currentPage >= lastPage && !isFetching}
-                  />
-                </div>
+              <div className="h-full w-full bg-white shadow-2xl">
+                <FilterSidebar
+                  mobile
+                  onMobileClose={() => setIsMobileFilterOpen(false)}
+                  onFilterChange={handleFilterChange}
+                  maxPrice={MAX_PRICE_LIMIT}
+                  products={allProducts}
+                  facetProducts={allProductRecords}
+                  productsComplete={currentPage >= lastPage && !isFetching}
+                />
               </div>
             </motion.div>
           </>

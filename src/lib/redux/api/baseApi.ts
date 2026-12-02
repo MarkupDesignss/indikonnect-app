@@ -1,3 +1,4 @@
+
 // src/lib/redux/api/baseApi.ts
 
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
@@ -8,18 +9,25 @@ import type {
   FetchBaseQueryError,
 } from "@reduxjs/toolkit/query";
 
-import { getAppType, type AppType, getCustomerDomain, getDistributorDomain } from "@/lib/appConfig";
+import {
+  getAppType,
+  type AppType,
+  getCustomerDomain,
+  getDistributorDomain,
+} from "@/lib/appConfig";
 
 // =========================================================
 // API BASE URL
 // =========================================================
 
-const PRODUCTION_API_BASE_URL = "https://indiekonnect.com/backend/api";
+const PRODUCTION_API_BASE_URL =
+  "https://indiekonnect.com/backend/api";
 
 export const API_BASE_URL = (
   process.env.NODE_ENV === "production"
     ? PRODUCTION_API_BASE_URL
-    : process.env.NEXT_PUBLIC_API_URL?.trim() || PRODUCTION_API_BASE_URL
+    : process.env.NEXT_PUBLIC_API_URL?.trim() ||
+      PRODUCTION_API_BASE_URL
 ).replace(/\/+$/, "");
 
 // =========================================================
@@ -104,7 +112,9 @@ const clearDistributorSessionKeys = () => {
 const syncLegacyAuthState = () => {
   if (typeof window === "undefined") return;
 
-  const customerToken = localStorage.getItem(APP_STORAGE.customer.accessToken);
+  const customerToken = localStorage.getItem(
+    APP_STORAGE.customer.accessToken,
+  );
 
   const distributorToken = localStorage.getItem(
     APP_STORAGE.distributor.accessToken,
@@ -154,22 +164,29 @@ const syncLegacyAuthState = () => {
 // =========================================================
 
 const TokenManager = {
+  // GET ACCESS TOKEN
   getAccessToken: () => {
     if (typeof window === "undefined") return null;
 
     const appType = getAppType();
 
-    return localStorage.getItem(APP_STORAGE[appType].accessToken);
+    return localStorage.getItem(
+      APP_STORAGE[appType].accessToken,
+    );
   },
 
+  // GET REFRESH TOKEN
   getRefreshToken: () => {
     if (typeof window === "undefined") return null;
 
     const appType = getAppType();
 
-    return localStorage.getItem(APP_STORAGE[appType].refreshToken);
+    return localStorage.getItem(
+      APP_STORAGE[appType].refreshToken,
+    );
   },
 
+  // SET TOKENS
   setTokens: (
     accessToken: string,
     refreshToken: string,
@@ -179,28 +196,55 @@ const TokenManager = {
 
     const currentAppType = getAppType();
 
-    if (explicitAppType && explicitAppType !== currentAppType) {
+    // Prevent storing tokens in the wrong application.
+    if (
+      explicitAppType &&
+      explicitAppType !== currentAppType
+    ) {
+      console.warn(
+        "[Auth] Token app type mismatch:",
+        {
+          currentAppType,
+          explicitAppType,
+        },
+      );
+
       return;
     }
 
     const appType = explicitAppType || currentAppType;
     const storage = APP_STORAGE[appType];
 
-    localStorage.setItem(storage.accessToken, accessToken);
+    // Save access token
+    localStorage.setItem(
+      storage.accessToken,
+      accessToken,
+    );
 
+    // Save refresh token
     if (refreshToken) {
-      localStorage.setItem(storage.refreshToken, refreshToken);
+      localStorage.setItem(
+        storage.refreshToken,
+        refreshToken,
+      );
     } else {
       localStorage.removeItem(storage.refreshToken);
     }
 
+    // Save app-specific login state
     localStorage.setItem(storage.userType, appType);
     localStorage.setItem(storage.loggedIn, "true");
 
+    // Maintain legacy login state
     localStorage.setItem("user_type", appType);
     localStorage.setItem("is_logged_in", "true");
+
+    console.info(
+      `[Auth] ${appType} token saved successfully`,
+    );
   },
 
+  // CLEAR TOKENS
   clearTokens: (explicitAppType?: AppType) => {
     if (typeof window === "undefined") return;
 
@@ -220,15 +264,22 @@ const TokenManager = {
     }
 
     syncLegacyAuthState();
+
+    console.warn(
+      `[Auth] ${appType} session cleared`,
+    );
   },
 
+  // GET USER DATA
   getUserData: () => {
     if (typeof window === "undefined") return null;
 
     const appType = getAppType();
     const storage = APP_STORAGE[appType];
 
-    const userData = localStorage.getItem(storage.userData);
+    const userData = localStorage.getItem(
+      storage.userData,
+    );
 
     if (userData) {
       try {
@@ -249,6 +300,7 @@ const TokenManager = {
     }
   },
 
+  // SET USER DATA
   setUserData: (userData: unknown) => {
     if (typeof window === "undefined") return;
 
@@ -257,12 +309,17 @@ const TokenManager = {
 
     const serialized = JSON.stringify(userData);
 
-    localStorage.setItem(storage.userData, serialized);
+    localStorage.setItem(
+      storage.userData,
+      serialized,
+    );
+
     localStorage.setItem("user_data", serialized);
     localStorage.setItem("user_type", appType);
     localStorage.setItem("is_logged_in", "true");
   },
 
+  // GET USER TYPE
   getUserType: () => {
     if (typeof window === "undefined") return null;
 
@@ -274,23 +331,65 @@ const TokenManager = {
     return appType;
   },
 
+  // CHECK DISTRIBUTOR
   isDistributor: () => {
     if (typeof window === "undefined") return false;
 
     return (
       getAppType() === "distributor" &&
-      Boolean(localStorage.getItem(APP_STORAGE.distributor.accessToken))
+      Boolean(
+        localStorage.getItem(
+          APP_STORAGE.distributor.accessToken,
+        ),
+      )
     );
   },
 
+  // CHECK CUSTOMER
   isCustomer: () => {
     if (typeof window === "undefined") return false;
 
     return (
       getAppType() === "customer" &&
-      Boolean(localStorage.getItem(APP_STORAGE.customer.accessToken))
+      Boolean(
+        localStorage.getItem(
+          APP_STORAGE.customer.accessToken,
+        ),
+      )
     );
   },
+};
+
+// =========================================================
+// CHECK AUTHENTICATION REQUEST
+// =========================================================
+
+const isAuthRequest = (
+  args: string | FetchArgs,
+): boolean => {
+  const requestUrl =
+    typeof args === "string" ? args : args.url;
+
+  let pathname = "";
+
+  try {
+    pathname = new URL(
+      requestUrl,
+      `${API_BASE_URL}/`,
+    ).pathname;
+  } catch {
+    pathname = requestUrl.split("?")[0].split("#")[0];
+  }
+
+  pathname = pathname
+    .replace(/\/+$/, "")
+    .toLowerCase();
+
+  // These APIs should never trigger automatic logout.
+  const authEndpointPattern =
+    /\/(login|logout|register|registration|verify-otp|otp-verification|send-otp|resend-otp|verify-phone|forgot-password|reset-password|check-otp)(?:\/|$)/i;
+
+  return authEndpointPattern.test(pathname);
 };
 
 // =========================================================
@@ -304,7 +403,10 @@ const baseQuery = fetchBaseQuery({
     const token = TokenManager.getAccessToken();
 
     if (token) {
-      headers.set("Authorization", `Bearer ${token}`);
+      headers.set(
+        "Authorization",
+        `Bearer ${token}`,
+      );
     }
 
     headers.set("Accept", "application/json");
@@ -320,19 +422,23 @@ const baseQuery = fetchBaseQuery({
 const redirectAuthenticatedUserToLanding = () => {
   if (typeof window === "undefined") return;
 
+  const appType = getAppType();
+
   const redirectUrl = getRedirectUrl();
 
-  // Clear only current app session
-  TokenManager.clearTokens(getAppType());
-
-  // Prevent redirect loop on login page
-  const currentPath = window.location.pathname.replace(/\/+$/, "") || "/";
+  // Check current path
+  const currentPath =
+    window.location.pathname.replace(/\/+$/, "") || "/";
 
   const targetPath = new URL(
     redirectUrl,
     window.location.origin,
   ).pathname.replace(/\/+$/, "");
 
+  // Clear only current application session
+  TokenManager.clearTokens(appType);
+
+  // Prevent redirect loop on login page
   if (currentPath === targetPath) {
     return;
   }
@@ -350,17 +456,53 @@ const baseQueryWithReauth: BaseQueryFn<
   unknown,
   FetchBaseQueryError
 > = async (args, api, extraOptions) => {
+  // Capture app and token before request.
   const appTypeAtRequest = getAppType();
-  const tokenAtRequest = TokenManager.getAccessToken();
-  const result = await baseQuery(args, api, extraOptions);
 
-  // Any API returning HTTP 401 → Login redirect
+  const tokenAtRequest =
+    TokenManager.getAccessToken();
+
+  // Execute API request
+  const result = await baseQuery(
+    args,
+    api,
+    extraOptions,
+  );
+
+  // =======================================================
+  // HANDLE 401 ONLY FOR AUTHENTICATED REQUESTS
+  // =======================================================
+
   if (
     result.error?.status === 401 &&
-    !api.signal.aborted &&
-    getAppType() === appTypeAtRequest &&
-    TokenManager.getAccessToken() === tokenAtRequest
+    !api.signal.aborted
   ) {
+    // 1. Never logout for login/OTP/password APIs.
+    if (isAuthRequest(args)) {
+      return result;
+    }
+
+    // 2. If request started without a token,
+    //    do not clear the current session.
+    if (!tokenAtRequest) {
+      return result;
+    }
+
+    // 3. Do not clear another application's session.
+    if (getAppType() !== appTypeAtRequest) {
+      return result;
+    }
+
+    // 4. If token changed while the request was running,
+    //    this response belongs to the previous token.
+    if (
+      TokenManager.getAccessToken() !== tokenAtRequest
+    ) {
+      return result;
+    }
+
+    // 5. Only clear the session if the same
+    //    authenticated token received a 401.
     redirectAuthenticatedUserToLanding();
   }
 
@@ -438,6 +580,9 @@ export const baseApi = createApi({
 // EXPORTS
 // =========================================================
 
-export { TokenManager, getRedirectUrl };
+export {
+  TokenManager,
+  getRedirectUrl,
+};
 
 export default baseApi;

@@ -1,18 +1,23 @@
+
 "use client";
 
 import React, { useEffect, useState } from "react";
-
 import Link from "next/link";
+import Image from "next/image";
 
 import { Input } from "@/components/common/Input";
-import Logo from "../../../../public/indiekonnect-web/images/logo.png"
+import Logo from "../../../../public/indiekonnect-web/images/logo.png";
 import { ROUTES } from "@/lib/constants/routes";
 import ForgotPasswordModal from "@/features/distributor/auth/ForgotPasswordModal";
 import ConstellationBackground from "@/components/common/ConstellationBackground";
 
 import { useDistributorLoginMutation } from "@/lib/redux/api/distributor/distributorauthApis";
 
-import { getAppHomeUrl, getCustomerDomain, getDistributorDomain, getAppType } from "@/lib/appConfig";
+import {
+  getCustomerDomain,
+  getDistributorDomain,
+  getAppType,
+} from "@/lib/appConfig";
 
 import {
   User,
@@ -25,7 +30,9 @@ import {
   ArrowRight,
   User2,
 } from "lucide-react";
-import Image from "next/image";
+
+const DISTRIBUTOR_HOME_URL =
+  "https://distributor.indiekonnect.com/home/";
 
 const theme = {
   font: "'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif",
@@ -67,11 +74,10 @@ const STAR_POINTS: StarPoint[] = [
 ];
 
 export const DistributorLogin: React.FC = () => {
-
-  const [distributorLogin, { isLoading }] = useDistributorLoginMutation();
+  const [distributorLogin, { isLoading }] =
+    useDistributorLoginMutation();
 
   const [showPassword, setShowPassword] = useState(false);
-
   const [formError, setFormError] = useState<string | null>(null);
 
   const [formData, setFormData] = useState<LoginFormData>({
@@ -81,9 +87,7 @@ export const DistributorLogin: React.FC = () => {
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
-
   const [showForgotPassword, setShowForgotPassword] = useState(false);
-
   const [isMounted, setIsMounted] = useState(false);
 
   // =====================================================
@@ -114,7 +118,6 @@ export const DistributorLogin: React.FC = () => {
 
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {};
-
     const loginValue = formData.login.trim();
 
     if (!loginValue) {
@@ -146,12 +149,8 @@ export const DistributorLogin: React.FC = () => {
 
     if (errors[name]) {
       setErrors((prev) => {
-        const nextErrors = {
-          ...prev,
-        };
-
+        const nextErrors = { ...prev };
         delete nextErrors[name];
-
         return nextErrors;
       });
     }
@@ -169,8 +168,12 @@ export const DistributorLogin: React.FC = () => {
     e.preventDefault();
 
     setFormError(null);
+
+    // Redirect to distributor login if opened from another app.
     if (getAppType() !== "distributor") {
-      window.location.replace(`${getDistributorDomain()}/distributor/login/`);
+      window.location.replace(
+        `${getDistributorDomain()}/distributor/login/`
+      );
       return;
     }
 
@@ -179,92 +182,86 @@ export const DistributorLogin: React.FC = () => {
     }
 
     try {
-      // -------------------------------------------------
       // Clear only the current distributor token.
-      //
-      // DO NOT clear customer authentication because
-      // the two apps use separate origins.
-      // -------------------------------------------------
+      // Do not clear customer authentication.
 
       localStorage.removeItem("distributor_token");
-
       localStorage.removeItem("distributor_refresh_token");
 
-      // -------------------------------------------------
-      // LOGIN
-      //
-      // distributorAuthApi transformResponse() handles:
-      //
-      // distributor_token
-      // distributor_refresh_token
-      // distributor_user_data
-      // -------------------------------------------------
+      // =================================================
+      // LOGIN API
+      // Token storage is handled by distributorAuthApi /
+      // TokenManager.
+      // =================================================
 
       const response = await distributorLogin({
         login: formData.login.trim(),
         password: formData.password,
       }).unwrap();
 
-      // -------------------------------------------------
+      // =================================================
       // CHECK LOGIN STATUS
-      // -------------------------------------------------
+      // =================================================
 
       if (response.status !== true) {
         setFormError(
-          response.message || "Login failed. Please check your credentials.",
+          response.message ||
+            "Login failed. Please check your credentials."
         );
-
         return;
       }
 
-      // -------------------------------------------------
+      // =================================================
       // EXTRACT TOKEN
-      // Used only as a safety validation here.
-      // Actual token storage is handled by
-      // distributorAuthApi / TokenManager.
-      // -------------------------------------------------
+      // =================================================
 
       const accessToken =
-        (response as any)?.access_token || (response as any)?.token;
+        (response as any)?.access_token ||
+        (response as any)?.token;
 
       if (!accessToken) {
         setFormError("Login failed: No access token received");
-
         return;
       }
 
-      // -------------------------------------------------
-      // DISTRIBUTOR PROFILE
-      //
-      // Keep distributor-specific profile separate.
-      // -------------------------------------------------
+      // =================================================
+      // SAVE DISTRIBUTOR PROFILE
+      // =================================================
 
       const distributorProfile = (response as any)?.distributor_profile;
 
       if (distributorProfile) {
         localStorage.setItem(
           "distributor_profile",
-          JSON.stringify(distributorProfile),
+          JSON.stringify(distributorProfile)
         );
       }
 
-      // -------------------------------------------------
+      // =================================================
       // REMEMBER LOGIN
-      // -------------------------------------------------
+      // =================================================
 
       if (formData.remember_me) {
-        localStorage.setItem("distributor_login", formData.login.trim());
+        localStorage.setItem(
+          "distributor_login",
+          formData.login.trim()
+        );
       } else {
         localStorage.removeItem("distributor_login");
       }
 
-      window.location.replace(getAppHomeUrl());
+      // =================================================
+      // SUCCESS REDIRECT
+      // Always redirect to distributor home dashboard.
+      // =================================================
+
+      window.location.replace(DISTRIBUTOR_HOME_URL);
     } catch (err: any) {
       setFormError(
         err?.data?.message ||
-        err?.error ||
-        err?.message ||
-        "Unable to login. Please try again.",
+          err?.error ||
+          err?.message ||
+          "Unable to login. Please try again."
       );
     }
   };
@@ -340,9 +337,7 @@ export const DistributorLogin: React.FC = () => {
           </div>
 
           <div className="relative grid grid-cols-1 lg:grid-cols-5">
-            {/* =====================================================
-                LEFT PANEL
-            ====================================================== */}
+            {/* LEFT PANEL */}
 
             <div className="lg:col-span-2 relative overflow-hidden bg-gradient-to-br from-[#0F2038] via-[#06101E] to-[#030810] p-8 lg:p-10 flex flex-col justify-between min-h-[400px] lg:min-h-[600px]">
               <div className="absolute inset-0 opacity-[0.03]">
@@ -402,6 +397,7 @@ export const DistributorLogin: React.FC = () => {
                       height={32}
                     />
                   </div>
+
                   <span className="text-white/40 text-[10px] tracking-[0.2em] font-light uppercase">
                     Indiekonnect
                   </span>
@@ -417,12 +413,14 @@ export const DistributorLogin: React.FC = () => {
                   <h2 className="text-white text-2xl lg:text-3xl font-bold leading-tight">
                     Welcome
                     <br />
-                    <span className="text-[#F9C744]">Distributor</span>
+                    <span className="text-[#F9C744]">
+                      Distributor
+                    </span>
                   </h2>
 
                   <p className="text-[#8291A6] text-sm leading-relaxed">
-                    Access your partner dashboard to manage commissions, track
-                    sales, and grow your network.
+                    Access your partner dashboard to manage commissions,
+                    track sales, and grow your network.
                   </p>
 
                   <div className="space-y-2.5">
@@ -448,28 +446,35 @@ export const DistributorLogin: React.FC = () => {
 
               <div className="relative z-10 grid grid-cols-3 gap-4 text-xs border-t border-white/5 pt-4">
                 <div>
-                  <p className="text-white font-semibold text-lg">500+</p>
-
-                  <p className="text-[#5C6B80] text-[10px]">Brands Available</p>
+                  <p className="text-white font-semibold text-lg">
+                    500+
+                  </p>
+                  <p className="text-[#5C6B80] text-[10px]">
+                    Brands Available
+                  </p>
                 </div>
 
                 <div className="border-l border-white/5 pl-4">
-                  <p className="text-white font-semibold text-lg">200+</p>
-
-                  <p className="text-[#5C6B80] text-[10px]">Distributors</p>
+                  <p className="text-white font-semibold text-lg">
+                    200+
+                  </p>
+                  <p className="text-[#5C6B80] text-[10px]">
+                    Distributors
+                  </p>
                 </div>
 
                 <div className="border-l border-white/5 pl-4">
-                  <p className="text-white font-semibold text-lg">98%</p>
-
-                  <p className="text-[#5C6B80] text-[10px]">Satisfaction</p>
+                  <p className="text-white font-semibold text-lg">
+                    98%
+                  </p>
+                  <p className="text-[#5C6B80] text-[10px]">
+                    Satisfaction
+                  </p>
                 </div>
               </div>
             </div>
 
-            {/* =====================================================
-                RIGHT PANEL - LOGIN
-            ====================================================== */}
+            {/* RIGHT PANEL - LOGIN */}
 
             <div className="lg:col-span-3 p-8 lg:p-10 flex flex-col justify-center">
               {/* MOBILE HEADING */}
@@ -513,7 +518,6 @@ export const DistributorLogin: React.FC = () => {
               {formError && (
                 <div className="mb-5 bg-red-50/80 backdrop-blur-sm p-4 rounded-2xl border border-red-200 text-sm text-red-700 flex items-start gap-3 font-medium">
                   <span className="text-lg flex-shrink-0">❌</span>
-
                   <span>{formError}</span>
                 </div>
               )}
