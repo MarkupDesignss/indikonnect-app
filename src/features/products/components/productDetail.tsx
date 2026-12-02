@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import ErrorState from "@/components/common/ErrorState";
 import Footer from "@/components/Footer/Footer";
 import Header from "@/components/common/Header";
 import Loding from "@/components/common/Loding";
@@ -115,6 +115,8 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
     showRelatedSheet,
     sortedSimilarProducts,
     isProductLoading,
+    productError,
+    retryProduct,
   } = useProductDetail({ productSlug });
   if (isProductLoading && !product) {
     return (
@@ -124,53 +126,34 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
     );
   }
   if (!product) {
+    const isMissing =
+      !productError ||
+      ("status" in productError && productError.status === 404);
+    if (isMissing) return <ErrorState kind="product" />;
+
     return (
-      <div className="flex min-h-[60vh] items-center justify-center bg-white">
-        <div className="max-w-md px-4 text-center">
-          <div className="mb-4 text-6xl">🔍</div>
-
-          <h2 className="mb-3 text-2xl font-bold">Product Not Found</h2>
-
-          <p className="mb-6 text-sm text-[#777]">
-            The product you&apos;re looking for doesn&apos;t exist or has been
-            removed.
-          </p>
-
-          <div className="flex justify-center gap-3">
-            <button
-              onClick={() => router.back()}
-              className="rounded-full border px-5 py-2.5 text-sm font-semibold"
-            >
-              Go Back
-            </button>
-
-            <Link
-              href="/products"
-              className="rounded-full bg-[#111] px-5 py-2.5 text-sm font-semibold text-white"
-            >
-              Browse Products
-            </Link>
-          </div>
-        </div>
-      </div>
+      <ErrorState
+        kind="unavailable"
+        onRetry={() => {
+          void retryProduct();
+        }}
+      />
     );
   }
   // Parse the original API specification.
   const specification = parseJsonObject(
-    apiProduct?.specification ?? product.specification
+    apiProduct?.specification ?? product.specification,
   ) as Record<string, unknown>;
 
   // Read specification values without case sensitivity.
   const getSpecificationValue = (label: string): string => {
     const entry = Object.entries(specification).find(
-      ([key]) => key.trim().toLowerCase() === label.toLowerCase()
+      ([key]) => key.trim().toLowerCase() === label.toLowerCase(),
     );
 
     const value = entry?.[1];
 
-    return value === null || value === undefined
-      ? ""
-      : String(value).trim();
+    return value === null || value === undefined ? "" : String(value).trim();
   };
 
   // Complete manufacturing information.
@@ -183,29 +166,27 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
       manufacturingInfo?.manufacturedBy ||
       getSpecificationValue("Manufactured By"),
 
-    manufacturerAddress:
-      getSpecificationValue("Manufacturer Address"),
+    manufacturerAddress: getSpecificationValue("Manufacturer Address"),
 
     marketedBy:
-      manufacturingInfo?.marketedBy ||
-      getSpecificationValue("Marketed By"),
+      manufacturingInfo?.marketedBy || getSpecificationValue("Marketed By"),
   };
   const specRows =
     Object.keys(specification).length > 0
       ? Object.entries(specification).map(([key, value]) => [
-        key.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase()),
-        String(value),
-      ])
+          key.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase()),
+          String(value),
+        ])
       : [
-        ["Product Type", product.category],
-        ["Product Code", product.productCode || "N/A"],
-        ["Availability", product.inStock ? "In Stock" : "Out of Stock"],
-        ["Stock Quantity", product.stockQuantity],
-        ["UOM", apiProduct?.uom || "NOS"],
-        ["HSN Code", apiProduct?.hsn_code || "N/A"],
-        ["Warranty", "1 Year"],
-        ["Return Policy", "7 Days"],
-      ];
+          ["Product Type", product.category],
+          ["Product Code", product.productCode || "N/A"],
+          ["Availability", product.inStock ? "In Stock" : "Out of Stock"],
+          ["Stock Quantity", product.stockQuantity],
+          ["UOM", apiProduct?.uom || "NOS"],
+          ["HSN Code", apiProduct?.hsn_code || "N/A"],
+          ["Warranty", "1 Year"],
+          ["Return Policy", "7 Days"],
+        ];
 
   const contentTabs: [string, string][] = [
     ["details", "Details"],

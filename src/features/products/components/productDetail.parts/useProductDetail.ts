@@ -54,19 +54,6 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
 
   const isDistributorApp = currentAppType === "distributor";
 
-  useEffect(() => {
-    if (!productSlug) {
-      dispatch(
-        showToast({
-          message: "Invalid product URL",
-          type: "error",
-        }),
-      );
-
-      router.push("/products");
-    }
-  }, [productSlug, router, dispatch]);
-
   const [quantity, setQuantity] = useState(1);
 
   const [isWishlisted, setIsWishlisted] = useState(false);
@@ -160,24 +147,12 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
   const {
     data: productData,
     isLoading: isProductLoading,
+    isFetching: isProductFetching,
     error,
     refetch: refetchProduct,
   } = useGetProductBySlugQuery(activeProductSlug, {
     skip: !activeProductSlug,
   });
-
-  useEffect(() => {
-    if (error && !lastLoadedProduct) {
-      dispatch(
-        showToast({
-          message: "Product not found",
-          type: "error",
-        }),
-      );
-
-      router.push("/products");
-    }
-  }, [error, router, dispatch, lastLoadedProduct]);
 
   useEffect(() => {
     if (error && lastLoadedProduct) {
@@ -989,19 +964,6 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     }
   };
 
-  useEffect(() => {
-    if (!isProductLoading && !product && !error) {
-      dispatch(
-        showToast({
-          message: "Product not found",
-          type: "error",
-        }),
-      );
-
-      router.push("/products");
-    }
-  }, [isProductLoading, product, error, router, dispatch]);
-
   return {
     product,
     gallery,
@@ -1094,7 +1056,9 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     showAllThumbnails,
     showRelatedSheet,
     sortedSimilarProducts,
-    isProductLoading,
+    isProductLoading: isProductLoading || isProductFetching,
+    productError: error,
+    retryProduct: refetchProduct,
   };
 }
 
