@@ -17,7 +17,6 @@ import {
   useScroll,
   useSpring,
   useTransform,
-  type MotionValue,
 } from "framer-motion";
 
 import {
@@ -64,12 +63,6 @@ const TIER_CLASS = {
   s: styles.tierS,
 };
 
-const TIER_DEPTH = {
-  l: 4,
-  m: 7,
-  s: 10,
-};
-
 /* =========================================================
    CATEGORY TYPE
 ========================================================= */
@@ -108,8 +101,7 @@ export function Collections() {
     (block: any) => block?.sort_order === 0
   );
 
-  const chapterHeading =
-    stripHtml(chapterThreeBlock?.heading) || null;
+  const chapterHeading = stripHtml(chapterThreeBlock?.heading) || null;
 
   const chapterDescription =
     stripHtml(chapterThreeBlock?.description) ||
@@ -119,10 +111,8 @@ export function Collections() {
      CATEGORIES API
   ========================================================= */
 
-  const {
-    data: categoriesData,
-    isLoading: categoriesLoading,
-  } = useGetCategoriesQuery();
+  const { data: categoriesData, isLoading: categoriesLoading } =
+    useGetCategoriesQuery();
 
   const categories = useMemo<Category[]>(() => {
     const apiCategories = categoriesData?.data || [];
@@ -135,7 +125,7 @@ export function Collections() {
 
         const rawTitle = stripHtml(category?.title);
 
-        // ❌ Hide categories whose title contains "&" or "+"
+        // Hide categories whose title contains "&" or "+"
         if (/[&+]/.test(rawTitle)) {
           return false;
         }
@@ -147,12 +137,7 @@ export function Collections() {
         title: stripHtml(category?.title) || "Collection",
         image: category.image,
         description: stripHtml(category?.description) || "",
-        tier:
-          index % 3 === 0
-            ? "l"
-            : index % 3 === 1
-              ? "m"
-              : "s",
+        tier: index % 3 === 0 ? "l" : index % 3 === 1 ? "m" : "s",
       }));
   }, [categoriesData]);
 
@@ -176,48 +161,33 @@ export function Collections() {
 
     if (!track) return;
 
-    const base =
-      parseFloat(
-        getComputedStyle(track).paddingLeft
-      ) || 0;
+    const base = parseFloat(getComputedStyle(track).paddingLeft) || 0;
 
     track.style.paddingRight = base + "px";
 
-    const cards =
-      cardsRef.current.filter(Boolean) as HTMLElement[];
+    const cards = cardsRef.current.filter(Boolean) as HTMLElement[];
 
     if (cards.length) {
       const last = cards[cards.length - 1];
 
-      const trackLeft =
-        track.getBoundingClientRect().left;
+      const trackLeft = track.getBoundingClientRect().left;
 
       const rect = last.getBoundingClientRect();
 
-      const lastCentre =
-        rect.left + rect.width / 2 - trackLeft;
+      const lastCentre = rect.left + rect.width / 2 - trackLeft;
 
-      const trailing =
-        track.scrollWidth - lastCentre;
+      const trailing = track.scrollWidth - lastCentre;
 
-      const need =
-        window.innerWidth * 0.66 - trailing;
+      const need = window.innerWidth * 0.66 - trailing;
 
       if (need > 0) {
-        track.style.paddingRight =
-          base + need + "px";
+        track.style.paddingRight = base + need + "px";
       }
     }
 
-    const pad =
-      parseFloat(
-        getComputedStyle(track).paddingRight
-      ) || 0;
+    const pad = parseFloat(getComputedStyle(track).paddingRight) || 0;
 
-    const d = Math.max(
-      0,
-      track.scrollWidth - window.innerWidth + pad
-    );
+    const d = Math.max(0, track.scrollWidth - window.innerWidth + pad);
 
     setDistance(d);
     setExtra(d + window.innerHeight * 0.5);
@@ -277,9 +247,7 @@ export function Collections() {
 
       const rect = card.getBoundingClientRect();
 
-      const d = Math.abs(
-        rect.left + rect.width / 2 - line
-      );
+      const d = Math.abs(rect.left + rect.width / 2 - line);
 
       if (d < bestD) {
         bestD = d;
@@ -308,9 +276,7 @@ export function Collections() {
      HEADING SPLIT
   ========================================================= */
 
-  const descriptionWords = chapterDescription
-    .split(/\s+/)
-    .filter(Boolean);
+  const descriptionWords = chapterDescription.split(/\s+/).filter(Boolean);
 
   const firstHeadingPart =
     descriptionWords.length > 1
@@ -337,41 +303,29 @@ export function Collections() {
       }
     >
       <div className={styles.pin}>
-        {/* =====================================================
-            GHOST CATEGORY WORDS
-        ====================================================== */}
-
+        {/* GHOST CATEGORY WORDS */}
         <div className={styles.ghost} aria-hidden="true">
           {ghostWords.map((item) => (
             <span
               key={item.word}
-              className={cx(
-                item.category === current?.title && styles.on
-              )}
+              className={cx(item.category === current?.title && styles.on)}
             >
               {item.word}
             </span>
           ))}
         </div>
 
-        {/* =====================================================
-            HEADER
-        ====================================================== */}
-
+        {/* HEADER */}
         <div className={styles.head}>
           <div>
-            {chapterHeading && (
-              <Eyebrow>{chapterHeading}</Eyebrow>
-            )}
+            {chapterHeading && <Eyebrow>{chapterHeading}</Eyebrow>}
 
             <Display
               size="lg"
               style={{ marginTop: chapterHeading ? 16 : 0 }}
             >
               {firstHeadingPart}{" "}
-              {lastHeadingWord ? (
-                <Accent>{lastHeadingWord}</Accent>
-              ) : null}
+              {lastHeadingWord ? <Accent>{lastHeadingWord}</Accent> : null}
             </Display>
           </div>
 
@@ -381,16 +335,10 @@ export function Collections() {
           </p>
         </div>
 
-        {/* =====================================================
-            CATEGORY STAGE
-        ====================================================== */}
-
+        {/* CATEGORY STAGE */}
         <div className={styles.stage}>
           <motion.div
-            className={cx(
-              styles.track,
-              reduced && styles.staticTrack
-            )}
+            className={cx(styles.track, reduced && styles.staticTrack)}
             ref={trackRef}
             style={reduced ? undefined : { x }}
           >
@@ -402,19 +350,13 @@ export function Collections() {
                     className={cx(
                       styles.card,
                       TIER_CLASS[
-                        index % 3 === 0
-                          ? "l"
-                          : index % 3 === 1
-                            ? "m"
-                            : "s"
+                        index % 3 === 0 ? "l" : index % 3 === 1 ? "m" : "s"
                       ]
                     )}
                   >
                     <div
                       className={styles.media}
-                      style={{
-                        background: "rgba(255,255,255,0.05)",
-                      }}
+                      style={{ background: "rgba(255,255,255,0.05)" }}
                     />
                   </article>
                 ))}
@@ -425,19 +367,14 @@ export function Collections() {
                   <Card
                     key={category.id}
                     category={category}
-                    progress={p}
                     active={!reduced && index === active}
-                    reduced={Boolean(reduced)}
                     register={(element) => {
                       cardsRef.current[index] = element;
                     }}
                   />
                 ))}
 
-                {/* =================================================
-                    END CARD
-                ================================================== */}
-
+                {/* END CARD */}
                 <div className={styles.end}>
                   <Eyebrow>The full range</Eyebrow>
 
@@ -464,16 +401,11 @@ export function Collections() {
           </motion.div>
         </div>
 
-        {/* =====================================================
-            FOOT
-        ====================================================== */}
-
+        {/* FOOT */}
         <div className={styles.foot}>
           <span className={styles.idx}>
             <b>
-              {String(
-                categories.length ? active + 1 : 0
-              ).padStart(2, "0")}
+              {String(categories.length ? active + 1 : 0).padStart(2, "0")}
             </b>{" "}
             / {String(categories.length).padStart(2, "0")}
           </span>
@@ -483,11 +415,7 @@ export function Collections() {
           </span>
 
           <span className={styles.rail}>
-            <motion.i
-              style={{
-                scaleX: reduced ? 1 : p,
-              }}
-            />
+            <motion.i style={{ scaleX: reduced ? 1 : p }} />
           </span>
         </div>
       </div>
@@ -497,29 +425,20 @@ export function Collections() {
 
 /* =========================================================
    CATEGORY CARD
+   - Full photo is shown (object-fit: contain), never cropped
+   - Blurred copy of the same photo fills any empty space
+   - Caption sits below the photo, not on top of it
 ========================================================= */
 
 function Card({
   category,
-  progress,
   active,
-  reduced,
   register,
 }: {
   category: Category;
-  progress: MotionValue<number>;
   active: boolean;
-  reduced: boolean;
   register: (el: HTMLElement | null) => void;
 }) {
-  const depth = TIER_DEPTH[category.tier];
-
-  const y = useTransform(
-    progress,
-    [0, 1],
-    [`-${depth}%`, `${depth * 0.7}%`]
-  );
-
   return (
     <article
       ref={register}
@@ -530,23 +449,29 @@ function Card({
       )}
     >
       <div className={styles.media}>
-        <motion.div
-          className={styles.mediaShift}
-          style={reduced ? undefined : { y }}
-        >
-          <Image
-            src={category.image}
-            alt={category.title}
-            fill
-            sizes="(max-width: 760px) 60vw, 30vw"
-            className="object-cover"
-          />
-        </motion.div>
-      </div>
+        {/* Blurred background (decorative) */}
+        <Image
+          src={category.image}
+          alt=""
+          aria-hidden="true"
+          fill
+          sizes="(max-width: 760px) 60vw, 30vw"
+          className={styles.mediaBg}
+        />
 
-      <span className={styles.num}>
-        {String(category.id).padStart(2, "0")}
-      </span>
+        {/* Full, uncropped photo */}
+        <Image
+          src={category.image}
+          alt={category.title}
+          fill
+          sizes="(max-width: 760px) 60vw, 30vw"
+          className={styles.mediaFg}
+        />
+
+        <span className={styles.num}>
+          {String(category.id).padStart(2, "0")}
+        </span>
+      </div>
 
       <div className={styles.cap}>
         <p className={styles.cat}>Collection</p>

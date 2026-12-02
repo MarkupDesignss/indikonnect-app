@@ -95,6 +95,8 @@ interface ExistingTcRow {
   label: string;
   baId: string;
   existingCV: number;
+  allocatedCV: number;
+  finalCV: number;
   allocationKey: string;
   fallbackNewCV: number;
   isQualified: boolean;
@@ -176,25 +178,17 @@ const getAllocationExtraIndex = (
 
 const findAllocationForExistingTc = (
   allocations: IgniteCVAllocation[],
-  tcKey: string,
   baId?: string,
-): IgniteCVAllocation | undefined =>
-  allocations.find((item) => {
-    if (getAllocationExtraIndex(item) !== null) return false;
+): IgniteCVAllocation | undefined => {
+  const normalizedBaId = String(baId ?? "").trim();
+  if (!normalizedBaId) return undefined;
 
-    const target = String(item.target ?? "").trim();
-    const targetLower = target.toLowerCase();
-    const itemBaId = String(item.ba_id ?? "").trim();
-
-    return Boolean(
-      (baId && (itemBaId === baId || target === baId)) ||
-        itemBaId === tcKey ||
-        target === tcKey ||
-        targetLower === `tc-${tcKey}`.toLowerCase() ||
-        targetLower === `tc ${tcKey}`.toLowerCase() ||
-        targetLower === `tc:${tcKey}`.toLowerCase(),
-    );
-  });
+  // Existing TC allocation CV must come from the allocations array,
+  // matched by the BA ID returned in summary.nodes.
+  return allocations.find(
+    (item) => String(item.ba_id ?? "").trim() === normalizedBaId,
+  );
+};
 
 const findAllocationForExtraTc = (
   allocations: IgniteCVAllocation[],
@@ -215,18 +209,22 @@ const buildExistingTcRows = (
     const baId = String(
       node?.ba_id ?? (key === "001" ? preview?.main_ba_id : "") ?? "",
     ).trim();
-    const allocation = findAllocationForExistingTc(allocations, key, baId);
+    const allocation = findAllocationForExistingTc(allocations, baId);
+    const existingCV = toNumber(node?.cv_allocated);
     const allocationCV = toNumber(allocation?.cv);
 
     return {
       key,
       label: `TC-${key}`,
       baId: baId || "—",
-      existingCV: toNumber(node?.cv_allocated),
+      existingCV,
+      allocatedCV: allocationCV,
+      finalCV: existingCV + allocationCV,
       allocationKey: `ba:${baId || key}`,
-      // TC-001 is fixed. TC-002 and TC-003 can receive additional CV,
-      // including when Extra TCs are also present.
-      fallbackNewCV: key === "001" ? 0 : allocationCV,
+      // TC-001 keeps its API-provided allocation as a fixed amount.
+      // TC-002 and TC-003 use the same allocations[].cv value as their
+      // editable starting amount.
+      fallbackNewCV: allocationCV,
       isQualified: node?.already_qualified === true,
       requiredCV: toNumber(node?.needs_cv),
     };
@@ -412,8 +410,17 @@ export default function BVAllocationModal({
   const getAmount = (key: string, fallback: number): number =>
     toNumber(amounts[key] ?? fallback);
 
-  // All newly allocated CV is counted together: TC-002 + TC-003 + Extra TCs.
-  // Existing CV already present in a TC is not counted a second time.
+  // TC-001 is fixed, but its allocations[].cv must still count toward the
+  // order total. Only TC-002, TC-003 and Extra TCs are editable.
+  const fixedAllocatedCV = useMemo(
+    () =>
+      existingTcRows.reduce(
+        (sum, row) => sum + (row.key === "001" ? row.allocatedCV : 0),
+        0,
+      ),
+    [existingTcRows],
+  );
+
   const editableAllocationRows = useMemo(
     () => [
       ...existingTcRows
@@ -432,11 +439,12 @@ export default function BVAllocationModal({
 
   const allocatedCV = useMemo(
     () =>
+      fixedAllocatedCV +
       editableAllocationRows.reduce(
         (sum, row) => sum + getAmount(row.allocationKey, row.fallbackCV),
         0,
       ),
-    [editableAllocationRows, amounts],
+    [fixedAllocatedCV, editableAllocationRows, amounts],
   );
 
   const remainingCV = totalCV - allocatedCV;
@@ -517,10 +525,11 @@ export default function BVAllocationModal({
 
   // Maximum available CV for one row after all other rows are considered.
   const getMaximumForRow = (allocationKey: string): number => {
-    const otherTotal = editableAllocationRows.reduce((sum, row) => {
-      if (row.allocationKey === allocationKey) return sum;
-      return sum + getAmount(row.allocationKey, row.fallbackCV);
-    }, 0);
+    const otherTotal = fixedAllocatedCV +
+      editableAllocationRows.reduce((sum, row) => {
+        if (row.allocationKey === allocationKey) return sum;
+        return sum + getAmount(row.allocationKey, row.fallbackCV);
+      }, 0);
 
     return Math.max(0, totalCV - otherTotal);
   };
@@ -534,12 +543,13 @@ export default function BVAllocationModal({
       const parsed = Number(rawValue);
       if (!Number.isFinite(parsed)) return current;
 
-      const otherTotal = editableAllocationRows.reduce((sum, row) => {
-        if (row.allocationKey === allocationKey) return sum;
-        return (
-          sum + toNumber(current[row.allocationKey] ?? row.fallbackCV)
-        );
-      }, 0);
+      const otherTotal = fixedAllocatedCV +
+        editableAllocationRows.reduce((sum, row) => {
+          if (row.allocationKey === allocationKey) return sum;
+          return (
+            sum + toNumber(current[row.allocationKey] ?? row.fallbackCV)
+          );
+        }, 0);
 
       const availableForRow = Math.max(0, totalCV - otherTotal);
       const safeValue = Math.max(0, Math.min(parsed, availableForRow));
@@ -597,11 +607,12 @@ export default function BVAllocationModal({
     const allocations: CVAllocationRequestItem[] = [];
 
     existingTcRows.forEach((row) => {
-      // TC-001 is fixed and is not manually allocated.
-      if (row.key === "001") return;
-
-      const cv = getAmount(row.allocationKey, row.fallbackNewCV);
-      if (cv <= 0) return;
+      // TC-001 is fixed, but its allocations[].cv must still be sent.
+      // TC-002 and TC-003 use the values currently shown in the editable inputs.
+      const cv =
+        row.key === "001"
+          ? row.allocatedCV
+          : getAmount(row.allocationKey, row.fallbackNewCV);
 
       if (!row.baId || row.baId === "—") {
         throw new Error(
@@ -609,6 +620,7 @@ export default function BVAllocationModal({
         );
       }
 
+      // Keep all three existing TCs in the request, even if a CV value is 0.
       allocations.push({ ba_id: row.baId, cv });
     });
 
@@ -623,9 +635,8 @@ export default function BVAllocationModal({
       }
 
       const cv = getAmount(row.allocationKey, row.fallbackCV);
-      if (cv > 0) {
-        allocations.push({ extra_tc: row.index, cv });
-      }
+      // Include every Extra TC allocation in the same ordered payload array.
+      allocations.push({ extra_tc: row.index, cv });
 
       // API contract expects only placement_member_id and side.
       // baId remains in component state for the parent dropdown and UI validation,
@@ -849,12 +860,14 @@ export default function BVAllocationModal({
                 {existingTcRows.map((row) => {
                   const isLocked = row.key === "001";
                   const newCV = isLocked
-                    ? 0
+                    ? row.allocatedCV
                     : getAmount(row.allocationKey, row.fallbackNewCV);
                   const maximum = isLocked
                     ? 0
                     : getMaximumForRow(row.allocationKey);
-                  const finalCV = row.existingCV + newCV;
+                  const finalCV = isLocked
+                    ? row.finalCV
+                    : row.existingCV + newCV;
 
                   return (
                     <div
@@ -880,14 +893,12 @@ export default function BVAllocationModal({
                           {formatCV(row.existingCV)} CV
                         </p>
 
-                        {!isLocked && (
-                          <p className="mt-1 text-[9px] text-[#667085]">
-                            Final CV: {" "}
-                            <span className="font-semibold text-[#344054]">
-                              {formatCV(finalCV)}
-                            </span>
-                          </p>
-                        )}
+                        <p className="mt-1 text-[9px] text-[#667085]">
+                          Final CV: {" "}
+                          <span className="font-semibold text-[#344054]">
+                            {formatCV(finalCV)}
+                          </span>
+                        </p>
 
                         {!isLocked &&
                           !row.isQualified &&
@@ -902,7 +913,7 @@ export default function BVAllocationModal({
                       {isLocked ? (
                         <div className="flex shrink-0 items-center gap-1.5">
                           <span className="text-[11px] font-semibold tabular-nums text-[#667085]">
-                            0 CV
+                            {formatCV(newCV)} CV
                           </span>
                           <Lock className="h-3 w-3 text-[#98A2B3]" />
                         </div>

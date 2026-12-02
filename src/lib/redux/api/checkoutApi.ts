@@ -164,15 +164,19 @@ export interface ApplyCoinsResponse {
 // UPDATE CV ALLOCATION REQUEST
 // =========================================================
 
-export interface UpdateCVAllocationItem {
-  extra_tc: number;
-  cv: number;
-}
+export type UpdateCVAllocationItem =
+  | {
+      ba_id: string;
+      cv: number;
+    }
+  | {
+      extra_tc: number;
+      cv: number;
+    };
 
 export interface UpdateCVAllocationExtraTc {
-  placement_member_id?: number;
-  placement_ba_id?: string;
-  side?: number;
+  placement_member_id: number;
+  side: 1 | 2;
 }
 
 export interface UpdateCVAllocationRequest {
@@ -189,6 +193,7 @@ export interface UpdateCVAllocationResponse {
   message?: string;
   data?: {
     allocations?: Array<{
+      ba_id?: string;
       extra_tc?: number;
       target?: string;
       label?: string;
