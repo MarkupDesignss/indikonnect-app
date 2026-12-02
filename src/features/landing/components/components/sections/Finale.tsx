@@ -330,7 +330,7 @@ export function Finale() {
 
           {/* Actions */}
           <Reveal as="div" delay={chapterHeading ? 0.24 : 0.16} className={styles.actions}>
-            <Link href={`${getDistributorDomain()}/auth/distributor/login/`}>
+            <Link href={`${getDistributorDomain()}/distributor/login/`}>
               <Button variant="gold">
                 Join Indie Konnect
                 <ArrowIcon />

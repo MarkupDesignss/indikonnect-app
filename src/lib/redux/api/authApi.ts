@@ -139,7 +139,7 @@ export const authApi = baseApi.injectEndpoints({
             const phone = data.phone || "";
 
             const registerUrl = getCustomerRoute(
-              `/auth/customer/register?phone=${encodeURIComponent(phone)}`,
+              `/register?phone=${encodeURIComponent(phone)}`,
             );
 
             window.location.href = registerUrl;
@@ -196,7 +196,7 @@ export const authApi = baseApi.injectEndpoints({
             const phone = data.phone || "";
 
             const registerUrl = getCustomerRoute(
-              `/auth/customer/register?phone=${encodeURIComponent(phone)}`,
+              `/register?phone=${encodeURIComponent(phone)}`,
             );
 
             window.location.href = registerUrl;

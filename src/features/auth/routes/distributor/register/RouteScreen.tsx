@@ -1,4 +1,3 @@
-// app/(auth)/customer/register/page.tsx
 
 'use client';
 

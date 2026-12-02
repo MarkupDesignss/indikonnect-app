@@ -1,5 +1,5 @@
-import RouteScreen from "@/features/distributor/routes/profile/rank-information/RouteScreen";
+import LegacyRouteRedirect from "@/app/_routing/LegacyRouteRedirect";
 
 export default function Page() {
-  return <RouteScreen />;
+  return <LegacyRouteRedirect from="/distributor/profile/rank-information" to="/distributor/rank-information" />;
 }

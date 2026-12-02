@@ -77,7 +77,7 @@ export default function Profile() {
 
     if (tab === "refund") {
       router.push(
-        "/footer-policy/return-refund-policy/",
+        "/policies/return-refund-policy/",
       );
       return;
     }

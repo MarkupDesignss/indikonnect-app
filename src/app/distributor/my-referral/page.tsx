@@ -1,5 +1,5 @@
-import RouteScreen from "@/features/distributor/routes/my-referral/RouteScreen";
+import LegacyRouteRedirect from "@/app/_routing/LegacyRouteRedirect";
 
 export default function Page() {
-  return <RouteScreen />;
+  return <LegacyRouteRedirect from="/distributor/my-referral" to="/distributor/referrals" />;
 }

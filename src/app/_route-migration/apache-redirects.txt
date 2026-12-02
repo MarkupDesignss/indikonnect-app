@@ -1,0 +1,43 @@
+# Insert into existing document-root .htaccess before catch-all rewrites.
+# Root-domain frontend deployment only. Do not replace existing .htaccess.
+# Test with 302; switch to 301 only after staging checks pass.
+RewriteEngine On
+
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^auth/customer/login/?$ /login/ [R=302,L,NE]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^auth/customer/register/?$ /register/ [R=302,L,NE]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^auth/customer/verify-otp/?$ /verify-otp/ [R=302,L,NE]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^auth/distributor/login/?$ /distributor/login/ [R=302,L,NE]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^auth/distributor/register/?$ /distributor/register/ [R=302,L,NE]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^distributor/TC-Bank/?$ /distributor/tc-bank/ [R=302,L,NE]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^distributor/MyAccounts/?$ /distributor/my-accounts/ [R=302,L,NE]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^distributor/colling-off/?$ /distributor/cooling-off/ [R=302,L,NE]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^distributor/my-referral/?$ /distributor/referrals/ [R=302,L,NE]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^distributor/downline-cv-report/?$ /distributor/downline-cv/ [R=302,L,NE]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^distributor/profile/weekly-commission/?$ /distributor/weekly-commission/ [R=302,L,NE]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^distributor/profile/weekly-cv-date/?$ /distributor/weekly-cv/ [R=302,L,NE]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^distributor/profile/rank-information/?$ /distributor/rank-information/ [R=302,L,NE]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^distributor/profile/sponsor-tree/?$ /distributor/sponsor-tree/ [R=302,L,NE]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^distributor/profile/pending-cv-breakdown/?$ /distributor/pending-cv/ [R=302,L,NE]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^distributor/profile/ba-board/?$ /distributor/ba-board/ [R=302,L,NE]
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^footer-policy/(return-refund-policy|privacy-policy|terms-of-use|cookie-preferences)/?$ /policies/$1/ [R=302,L]
+
+# Case-specific legacy FAQ paths; do not use [NC] on canonical /policies/faqs.
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteRule ^(?:footer-policy/(?:FAQs|faqs)|policies/FAQs)/?$ /policies/faqs/ [R=302,L,NE]

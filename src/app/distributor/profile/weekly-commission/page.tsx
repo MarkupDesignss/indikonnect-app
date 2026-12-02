@@ -1,5 +1,5 @@
-import RouteScreen from "@/features/distributor/routes/profile/weekly-commission/RouteScreen";
+import LegacyRouteRedirect from "@/app/_routing/LegacyRouteRedirect";
 
 export default function Page() {
-  return <RouteScreen />;
+  return <LegacyRouteRedirect from="/distributor/profile/weekly-commission" to="/distributor/weekly-commission" />;
 }

@@ -1,5 +1,5 @@
-import CustomerLogin from "@/features/auth/screens/customer/login/page";
+import LegacyRouteRedirect from "@/app/_routing/LegacyRouteRedirect";
 
 export default function Page() {
-    return <CustomerLogin />;
+  return <LegacyRouteRedirect from="/auth/customer/login" to="/login" />;
 }

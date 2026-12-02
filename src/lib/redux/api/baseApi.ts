@@ -8,7 +8,7 @@ import type {
   FetchBaseQueryError,
 } from "@reduxjs/toolkit/query";
 
-import { getAppType, type AppType } from "@/lib/appConfig";
+import { getAppType, type AppType, getCustomerDomain, getDistributorDomain } from "@/lib/appConfig";
 
 // =========================================================
 // API BASE URL
@@ -28,8 +28,8 @@ export const API_BASE_URL = (
 
 const getRedirectUrl = (): string =>
   getAppType() === "distributor"
-    ? `${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`
-    : `${process.env.NEXT_PUBLIC_CUSTOMER_APP_URL}/auth/customer/login/`;
+    ? `${getDistributorDomain()}/distributor/login/`
+    : `${getCustomerDomain()}/login/`;
 
 // =========================================================
 // STORAGE KEY CONFIG

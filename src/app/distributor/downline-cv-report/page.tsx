@@ -1,5 +1,5 @@
-import RouteScreen from "@/features/distributor/routes/downline-cv-report/RouteScreen";
+import LegacyRouteRedirect from "@/app/_routing/LegacyRouteRedirect";
 
 export default function Page() {
-  return <RouteScreen />;
+  return <LegacyRouteRedirect from="/distributor/downline-cv-report" to="/distributor/downline-cv" />;
 }

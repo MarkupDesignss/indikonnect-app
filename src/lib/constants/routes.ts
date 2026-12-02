@@ -1,4 +1,5 @@
 // src/lib/constants/routes.ts
+import { getCustomerDomain, getDistributorDomain } from "@/lib/appConfig";
 
 export type AppPanel = "customer" | "distributor";
 
@@ -7,15 +8,8 @@ export type AppPanel = "customer" | "distributor";
 // ======================================================
 
 export const APP_URLS = {
-  customer: (process.env.NEXT_PUBLIC_CUSTOMER_APP_URL || "").replace(
-    /\/+$/,
-    "",
-  ),
-
-  distributor: (process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL || "").replace(
-    /\/+$/,
-    "",
-  ),
+  customer: getCustomerDomain(),
+  distributor: getDistributorDomain(),
 } as const;
 
 // All routes are relative to the current domain root.
@@ -29,38 +23,39 @@ export const ROUTES = {
   // Authentication Routes
   auth: {
     customer: {
-      login: withBasePath("/auth/customer/login"),
-      verifyOTP: withBasePath("/auth/customer/verify-otp"),
-      register: withBasePath("/auth/customer/register"),
+      login: withBasePath("/login"),
+      verifyOTP: withBasePath("/verify-otp"),
+      register: withBasePath("/register"),
     },
 
     distributor: {
-      login: withBasePath("/auth/distributor/login"),
-      verifyOTP: withBasePath("/auth/distributor/verify-otp"),
-      register: withBasePath("/auth/distributor/register"),
+      login: withBasePath("/distributor/login"),
+      // Distributor OTP verification is an inline registration step.
+      verifyOTP: withBasePath("/distributor/register"),
+      register: withBasePath("/distributor/register"),
     },
   },
 
   // Customer Routes
   customer: {
-    dashboard: withBasePath("/customer/dashboard"),
-    profile: withBasePath("/customer/profile"),
-    orders: withBasePath("/customer/orders"),
-    wishlist: withBasePath("/customer/wishlist"),
-    cart: withBasePath("/customer/cart"),
-    checkout: withBasePath("/customer/checkout"),
+    dashboard: withBasePath("/home"),
+    profile: withBasePath("/profile"),
+    orders: withBasePath("/orders"),
+    wishlist: withBasePath("/wishlist"),
+    cart: withBasePath("/cart"),
+    checkout: withBasePath("/checkout"),
   },
 
   // Distributor Routes
   distributor: {
     dashboard: withBasePath("/distributor/dashboard"),
     profile: withBasePath("/distributor/profile"),
-    network: withBasePath("/distributor/network"),
-    commission: withBasePath("/distributor/commission"),
-    ledger: withBasePath("/distributor/ledger"),
-    orders: withBasePath("/distributor/orders"),
-    team: withBasePath("/distributor/team"),
-    products: withBasePath("/distributor/products"),
+    network: withBasePath("/distributor/sponsor-tree"),
+    commission: withBasePath("/distributor/commissions"),
+    ledger: withBasePath("/distributor/transactions"),
+    orders: withBasePath("/distributor/order-history"),
+    team: withBasePath("/distributor/binary-tree"),
+    products: withBasePath("/products"),
   },
 
   // Common Routes
@@ -68,14 +63,14 @@ export const ROUTES = {
     home: withBasePath("/"),
     shop: withBasePath("/products"),
     collections: withBasePath("/products"),
-    opportunity: withBasePath("/opportunity"),
+    opportunity: withBasePath("/"),
     journal: withBasePath("/products"),
     contact: withBasePath("/contact"),
-    support: withBasePath("/support"),
-    terms: withBasePath("/terms"),
-    privacy: withBasePath("/privacy"),
-    faq: withBasePath("/faq"),
-    about: withBasePath("/about"),
+    support: withBasePath("/contact"),
+    terms: withBasePath("/policies/terms-of-use"),
+    privacy: withBasePath("/policies/privacy-policy"),
+    faq: withBasePath("/policies/faqs"),
+    about: withBasePath("/"),
   },
 } as const;
 

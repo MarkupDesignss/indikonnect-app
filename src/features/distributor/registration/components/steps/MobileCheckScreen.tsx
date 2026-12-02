@@ -2,6 +2,7 @@
 
 "use client";
 
+import { getDistributorDomain } from "@/lib/appConfig";
 import React, { useEffect, useRef, useState } from "react";
 import { Logo } from "@/components/common/Logo";
 import { MobileCheckScreenProps } from "@/features/distributor/registration/types/index";
@@ -220,7 +221,7 @@ export const EmailCheckScreen: React.FC<MobileCheckScreenProps> = ({
     setShowRegisteredModal(false);
     clearAllLocalStorage();
     dispatch(distributorAuthApi.util.resetApiState());
-    window.location.href = `${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`;
+    window.location.href = `${getDistributorDomain()}/distributor/login/`;
   };
 
   const handleUseDifferentEmail = () => {
@@ -384,7 +385,7 @@ export const EmailCheckScreen: React.FC<MobileCheckScreenProps> = ({
                       console.log("🔗 Explicit click → distributor login");
                       clearAllLocalStorage();
                       dispatch(distributorAuthApi.util.resetApiState());
-                      window.location.href = `${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`;
+                      window.location.href = `${getDistributorDomain()}/distributor/login/`;
                     }}
                     className="text-sm text-gray-500 hover:text-[var(--gold-deep)] underline font-medium transition-colors duration-200 inline-flex items-center justify-center gap-1.5"
                   >

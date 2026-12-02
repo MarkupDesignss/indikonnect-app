@@ -2,6 +2,7 @@
 
 "use client";
 
+import { getCustomerDomain } from "@/lib/appConfig";
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { OTPInput } from "@/components/common/OTPInput";
@@ -214,7 +215,7 @@ export const CustomerOTPVerification: React.FC<
 
           redirectTimerRef.current = setTimeout(() => {
             const phoneToPass = result.phone || phoneNumber;
-            router.push(`/auth/customer/register?phone=${encodeURIComponent(phoneToPass)}`);
+            router.push(`/register?phone=${encodeURIComponent(phoneToPass)}`);
           }, 1500);
         } else {
           // ✅ User is already registered - check token
@@ -233,7 +234,7 @@ export const CustomerOTPVerification: React.FC<
             }
             redirectTimerRef.current = setTimeout(() => {
               console.log("📍 Redirecting to home page...");
-              window.location.href = process.env.NEXT_PUBLIC_CUSTOMER_APP_URL!;
+              window.location.href = getCustomerDomain();
             }, 1500);
           } else {
             // ✅ No token - user is registered but not logged in
@@ -247,7 +248,7 @@ export const CustomerOTPVerification: React.FC<
             }
             redirectTimerRef.current = setTimeout(() => {
               console.log("📍 Redirecting to login page...");
-              router.push("/auth/customer/login");
+              router.push("/login");
             }, 1500);
           }
         }
@@ -622,14 +623,14 @@ export const CustomerOTPVerification: React.FC<
                     <p className="text-[10px] sm:text-xs text-gray-400 font-medium">
                       By continuing, you agree to our{" "}
                       <Link
-                        href="/terms"
+                        href="/policies/terms-of-use"
                         className="text-[var(--gold-deep)] hover:underline font-semibold"
                       >
                         Terms of Service
                       </Link>{" "}
                       and{" "}
                       <Link
-                        href="/privacy"
+                        href="/policies/privacy-policy"
                         className="text-[var(--gold-deep)] hover:underline font-semibold"
                       >
                         Privacy Policy

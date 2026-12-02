@@ -170,7 +170,7 @@ export const DistributorLogin: React.FC = () => {
 
     setFormError(null);
     if (getAppType() !== "distributor") {
-      window.location.replace(`${getDistributorDomain()}/auth/distributor/login/`);
+      window.location.replace(`${getDistributorDomain()}/distributor/login/`);
       return;
     }
 
@@ -274,7 +274,7 @@ export const DistributorLogin: React.FC = () => {
   // =====================================================
 
   const handleCustomerLogin = () => {
-    window.location.assign(`${getCustomerDomain()}/auth/customer/login/`);
+    window.location.assign(`${getCustomerDomain()}/login/`);
   };
 
   // =====================================================

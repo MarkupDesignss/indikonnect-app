@@ -127,7 +127,7 @@ export default function GetStartedDrawer() {
     handleCloseDrawer();
 
     setTimeout(() => {
-      window.location.assign(`${getCustomerDomain()}/auth/customer/login/`);
+      window.location.assign(`${getCustomerDomain()}/login/`);
     }, 50);
   };
 
@@ -135,7 +135,7 @@ export default function GetStartedDrawer() {
     handleCloseDrawer();
 
     setTimeout(() => {
-      window.location.assign(`${getDistributorDomain()}/auth/distributor/login/`);
+      window.location.assign(`${getDistributorDomain()}/distributor/login/`);
     }, 50);
   };
 
@@ -144,7 +144,7 @@ export default function GetStartedDrawer() {
     setDistributorPasswordError("");
 
     if (!isDistributor) {
-      window.location.assign(`${getDistributorDomain()}/auth/distributor/login/`);
+      window.location.assign(`${getDistributorDomain()}/distributor/login/`);
       return;
     }
     if (isDistributorLoggingIn) {

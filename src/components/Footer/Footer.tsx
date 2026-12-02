@@ -30,14 +30,14 @@ const coreLinks = [
 ];
 
 const policyLinks = [
-  { label: "Privacy policy", href: "/footer-policy/privacy-policy" },
-  { label: "Terms of use", href: "/footer-policy/terms-of-use" },
-  { label: "Cookie preferences", href: "/footer-policy/cookie-preferences" },
+  { label: "Privacy policy", href: "/policies/privacy-policy" },
+  { label: "Terms of use", href: "/policies/terms-of-use" },
+  { label: "Cookie preferences", href: "/policies/cookie-preferences" },
   {
     label: "Return & refund policy",
-    href: "/footer-policy/return-refund-policy",
+    href: "/policies/return-refund-policy",
   },
-  { label: "FAQs", href: "/footer-policy/FAQs" },
+  { label: "FAQs", href: "/policies/faqs" },
 ];
 
 /* =========================================================
@@ -230,9 +230,9 @@ export default function Footer() {
 
   const distributorDomain = getDistributorDomain();
 
-  const joinUsUrl = `${distributorDomain}/auth/distributor/register/`;
+  const joinUsUrl = `${distributorDomain}/distributor/register/`;
 
-  const brandPartnerUrl = `${distributorDomain}/auth/distributor/register/`;
+  const brandPartnerUrl = `${distributorDomain}/distributor/register/`;
 
   /* ✅ Catalogue → distributor dashboard (when logged in as distributor),
      otherwise fallback to /products on storefront */

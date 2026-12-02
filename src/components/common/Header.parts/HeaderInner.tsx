@@ -1,5 +1,6 @@
 "use client";
 
+import { getCustomerDomain, getDistributorDomain } from "@/lib/appConfig";
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
@@ -904,8 +905,8 @@ export function HeaderInner({
   /* AUTH / LOGIN */
   const getLoginPath = () =>
     currentAppType === "distributor"
-      ? `${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`
-      : `${process.env.NEXT_PUBLIC_CUSTOMER_APP_URL}/auth/customer/login/`;
+      ? `${getDistributorDomain()}/distributor/login/`
+      : `${getCustomerDomain()}/login/`;
 
   const goToLogin = () => {
     window.location.replace(getLoginPath());

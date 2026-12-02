@@ -192,10 +192,10 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
 
   const handleDistributorLogin = () => {
     if (currentAppType === "distributor") {
-      window.location.replace(`${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`);
+      window.location.replace(`${getDistributorDomain()}/distributor/login/`);
       return;
     }
-    window.location.assign(`${getDistributorDomain()}/auth/distributor/login/`);
+    window.location.assign(`${getDistributorDomain()}/distributor/login/`);
   };
 
   // =========================================================

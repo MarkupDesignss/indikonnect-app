@@ -1,6 +1,7 @@
 
 "use client";
 
+import { getCustomerDomain } from "@/lib/appConfig";
 import {
   AlertCircle,
   CalendarDays,
@@ -95,7 +96,12 @@ const menuGroups: NavGroup[] = [
           {
             label: "Rank information",
             icon: Trophy,
-            href: "/distributor/profile/weekly-commission/",
+            href: "/distributor/rank-information",
+          },
+          {
+            label: "Weekly commission",
+            icon: Trophy,
+            href: "/distributor/weekly-commission",
           },
           {
             label: "Binary tree",
@@ -105,24 +111,24 @@ const menuGroups: NavGroup[] = [
           {
             label: "CV Breakdown",
             icon: ListChecks,
-            href: "/distributor/profile/pending-cv-breakdown",
+            href: "/distributor/pending-cv",
           },
           {
             label: "Sponsored",
             icon: Network,
-            href: "/distributor/profile/sponsor-tree",
+            href: "/distributor/sponsor-tree",
           },
         ],
       },
       {
         label: "My referral",
         icon: UserPlus,
-        href: "/distributor/my-referral",
+        href: "/distributor/referrals",
       },
       {
         label: "Downline",
         icon: Network,
-        href: "/distributor/downline-cv-report",
+        href: "/distributor/downline-cv",
       },
       {
         label: "Sales Calendar",
@@ -147,7 +153,7 @@ const menuGroups: NavGroup[] = [
       {
         label: "TC Bank",
         icon: Landmark,
-        href: "/distributor/TC-Bank",
+        href: "/distributor/tc-bank",
       },
     ],
   },
@@ -395,7 +401,7 @@ export default function Sidebar() {
         callApi: true,
         clearReduxState: true,
         clearPersistedState: true,
-        redirectTo: "/auth/distributor/login/",
+        redirectTo: "/distributor/login/",
 
         onSuccess: () => {
           dispatch(
@@ -646,7 +652,7 @@ export default function Sidebar() {
             <button
               onClick={() => {
                 closeMobile();
-                window.location.href = process.env.NEXT_PUBLIC_CUSTOMER_APP_URL!;
+                window.location.href = getCustomerDomain();
               }}
               type="button"
               className="group flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#23529C]"

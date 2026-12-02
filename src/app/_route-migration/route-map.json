@@ -1,0 +1,20 @@
+{
+  "/auth/customer/login": "/login",
+  "/auth/customer/register": "/register",
+  "/auth/customer/verify-otp": "/verify-otp",
+  "/auth/distributor/login": "/distributor/login",
+  "/auth/distributor/register": "/distributor/register",
+  "/distributor/TC-Bank": "/distributor/tc-bank",
+  "/distributor/MyAccounts": "/distributor/my-accounts",
+  "/distributor/colling-off": "/distributor/cooling-off",
+  "/distributor/my-referral": "/distributor/referrals",
+  "/distributor/downline-cv-report": "/distributor/downline-cv",
+  "/distributor/profile/weekly-commission": "/distributor/weekly-commission",
+  "/distributor/profile/weekly-cv-date": "/distributor/weekly-cv",
+  "/distributor/profile/rank-information": "/distributor/rank-information",
+  "/distributor/profile/sponsor-tree": "/distributor/sponsor-tree",
+  "/distributor/profile/pending-cv-breakdown": "/distributor/pending-cv",
+  "/distributor/profile/ba-board": "/distributor/ba-board",
+  "/footer-policy/[slug]": "/policies/[slug]",
+  "/policies/FAQs": "/policies/faqs"
+}

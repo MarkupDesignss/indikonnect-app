@@ -1,5 +1,5 @@
-import RouteScreen from "@/features/distributor/routes/profile/weekly-cv-date/RouteScreen";
+import LegacyRouteRedirect from "@/app/_routing/LegacyRouteRedirect";
 
 export default function Page() {
-  return <RouteScreen />;
+  return <LegacyRouteRedirect from="/distributor/profile/weekly-cv-date" to="/distributor/weekly-cv" />;
 }

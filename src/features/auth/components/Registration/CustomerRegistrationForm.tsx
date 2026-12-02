@@ -730,7 +730,7 @@ export const CustomerRegistrationForm: React.FC<
         );
 
         setTimeout(() => {
-          router.push(ROUTES.dashboard);
+          router.push(ROUTES.customer.dashboard);
         }, 1500);
       } else {
         const errorMsg =

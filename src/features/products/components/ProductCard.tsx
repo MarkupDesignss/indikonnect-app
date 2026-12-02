@@ -1594,9 +1594,7 @@ function ProductCardInner({
 
   const requireLogin = (): boolean => {
     if (hasToken !== true) {
-      const loginPath = `/auth/${
-        isDistributor ? "distributor" : "customer"
-      }/login`;
+      const loginPath = isDistributor ? "/distributor/login" : "/login";
 
       router.push(loginPath);
 

@@ -1,4 +1,5 @@
 "use client";
+import { getDistributorDomain } from "@/lib/appConfig";
 import { useHydrated } from "@/lib/hooks/useHydrated";
 
 
@@ -64,7 +65,7 @@ export default function DistributorSalesCalendarPage() {
     } else {
       redirectOnce.current = true;
 
-      window.location.replace(`${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`);
+      window.location.replace(`${getDistributorDomain()}/distributor/login/`);
     }
   }, [mounted, router]);
 

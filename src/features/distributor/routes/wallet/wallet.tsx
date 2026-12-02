@@ -1,5 +1,6 @@
 "use client";
 
+import { getDistributorDomain } from "@/lib/appConfig";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ArrowRight, ChevronLeft, ChevronRight, Coins, HandCoins, Loader2, RefreshCw, Search, ReceiptText, History, ShieldCheck } from "lucide-react";
@@ -58,7 +59,7 @@ export default function WalletPage() {
       (userType === "distributor" && loggedIn === "true");
 
     if (!ok) {
-      window.location.replace(`${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`);
+      window.location.replace(`${getDistributorDomain()}/distributor/login/`);
       return;
     }
 

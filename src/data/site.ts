@@ -5,7 +5,7 @@ export const nav = [
   { label: "Shop", href: "/products" },
   { label: "Collections", href: "/wishlist" },
   { label: "Opportunity", href: "/" },
-  { label: "Journal", href: "/Products" }
+  { label: "Journal", href: "/products" }
 ];
 
 export const nationColumns = [

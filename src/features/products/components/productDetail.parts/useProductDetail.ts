@@ -1,4 +1,5 @@
 "use client";
+import { getCustomerDomain, getDistributorDomain } from "@/lib/appConfig";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import {
@@ -138,8 +139,8 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
 
   const getLoginPath = () => {
     return currentAppType === "distributor"
-      ? `${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`
-      : `${process.env.NEXT_PUBLIC_CUSTOMER_APP_URL}/auth/customer/login/`;
+      ? `${getDistributorDomain()}/distributor/login/`
+      : `${getCustomerDomain()}/login/`;
   };
 
   const buildProductPath = (slug: string): string => {

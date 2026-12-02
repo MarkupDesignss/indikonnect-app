@@ -2,6 +2,7 @@
 
 "use client";
 
+import { getCustomerDomain } from "@/lib/appConfig";
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useDispatch } from "react-redux";
@@ -568,7 +569,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
       );
 
       setTimeout(() => {
-        window.location.href = process.env.NEXT_PUBLIC_CUSTOMER_APP_URL!;
+        window.location.href = getCustomerDomain();
       }, 3000);
     } catch (err: unknown) {
       setFormError(readCaughtMessage(err, "message") || "Submission failed. Please try again.");

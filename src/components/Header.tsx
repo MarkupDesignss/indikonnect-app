@@ -76,7 +76,7 @@ export default function Header() {
     { name: "SHOP", href: ROUTES.common.shop },
     { name: "COLLECTIONS", href: ROUTES.common.shop },
     { name: "SUPPORT", href: "/contact/" },
-    { name: "FAQ", href: "/footer-policy/FAQs/" },
+    { name: "FAQ", href: "/policies/faqs/" },
   ];
 
   const joinOptions = [

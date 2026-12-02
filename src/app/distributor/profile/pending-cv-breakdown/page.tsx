@@ -1,5 +1,5 @@
-import RouteScreen from "@/features/distributor/routes/profile/pending-cv-breakdown/RouteScreen";
+import LegacyRouteRedirect from "@/app/_routing/LegacyRouteRedirect";
 
 export default function Page() {
-  return <RouteScreen />;
+  return <LegacyRouteRedirect from="/distributor/profile/pending-cv-breakdown" to="/distributor/pending-cv" />;
 }

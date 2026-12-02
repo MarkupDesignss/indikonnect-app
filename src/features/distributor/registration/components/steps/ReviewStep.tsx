@@ -37,7 +37,7 @@ const theme = {
 };
 
 /** Final redirect target after successful submission. */
-const LOGIN_REDIRECT_URL = `${getDistributorDomain()}/auth/distributor/login/`;
+const LOGIN_REDIRECT_URL = `${getDistributorDomain()}/distributor/login/`;
 
 type LegalType = "terms" | "agreement" | "code-of-conduct";
 type AcceptanceType = LegalType | "refund-policy";

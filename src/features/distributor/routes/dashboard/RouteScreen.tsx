@@ -1,4 +1,5 @@
 "use client";
+import { getDistributorDomain } from "@/lib/appConfig";
 import { useHydrated } from "@/lib/hooks/useHydrated";
 
 
@@ -94,7 +95,7 @@ export default function DistributorDashboardPage() {
     }
 
     setAuthStatus("redirecting");
-    window.location.replace(`${process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL}/auth/distributor/login/`);
+    window.location.replace(`${getDistributorDomain()}/distributor/login/`);
   }, [router, mounted]);
 
   const {

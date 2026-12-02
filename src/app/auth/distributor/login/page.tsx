@@ -1,5 +1,5 @@
-import DistributorLogin from "@/features/distributor/auth/DistributorLogin";
+import LegacyRouteRedirect from "@/app/_routing/LegacyRouteRedirect";
 
 export default function Page() {
-    return <DistributorLogin />;
+  return <LegacyRouteRedirect from="/auth/distributor/login" to="/distributor/login" />;
 }

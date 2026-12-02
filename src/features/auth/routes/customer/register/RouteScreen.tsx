@@ -1,4 +1,3 @@
-// app/(auth)/customer/register/page.tsx
 
 'use client';
 
@@ -49,7 +48,7 @@ function CustomerRegisterContent() {
             localStorage.removeItem('temp_token');
             sessionStorage.removeItem('verified_phone');
             sessionStorage.removeItem('temp_token');
-            router.replace('/auth/customer/login');
+            router.replace('/login');
             return;
         }
 
@@ -69,7 +68,7 @@ function CustomerRegisterContent() {
             sessionStorage.removeItem('verified_phone');
             sessionStorage.removeItem('customer_phone');
         }
-        router.push('/auth/customer/login');
+        router.push('/login');
     };
 
     if (isLoading) {

@@ -45,7 +45,7 @@ export default function SignupBenefitsBanner() {
   }, []);
 
   const handleSignUp = () => {
-    window.location.assign(`${getCustomerDomain()}/auth/customer/login/`);
+    window.location.assign(`${getCustomerDomain()}/login/`);
   };
 
   // =========================================================

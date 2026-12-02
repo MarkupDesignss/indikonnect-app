@@ -2,6 +2,7 @@
 
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { ROUTES as APP_ROUTES } from '@/lib/constants/routes';
 
 export function cn(...inputs: ClassValue[]) {
     return twMerge(clsx(inputs));
@@ -15,17 +16,17 @@ export const APP_THEME = {
 
 export const ROUTES = {
     customer: {
-        login: '/customer/login',
-        register: '/customer/register',
-        verifyOTP: '/customer/verify-otp',
-        dashboard: '/customer/dashboard',
+        login: APP_ROUTES.auth.customer.login,
+        register: APP_ROUTES.auth.customer.register,
+        verifyOTP: APP_ROUTES.auth.customer.verifyOTP,
+        dashboard: APP_ROUTES.customer.dashboard,
     },
     distributor: {
-        login: '/distributor/login',
-        register: '/distributor/register',
-        verifyOTP: '/distributor/verify-otp',
-        onboarding: '/distributor/onboarding',
-        dashboard: '/distributor/dashboard',
+        login: APP_ROUTES.auth.distributor.login,
+        register: APP_ROUTES.auth.distributor.register,
+        verifyOTP: APP_ROUTES.auth.distributor.verifyOTP,
+        onboarding: APP_ROUTES.auth.distributor.register,
+        dashboard: APP_ROUTES.distributor.dashboard,
     },
 };
 

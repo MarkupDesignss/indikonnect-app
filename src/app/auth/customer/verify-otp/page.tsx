@@ -1,11 +1,5 @@
-import { Suspense } from "react";
-import VerifyOTPContent from "./VerifyOTPContent";
+import LegacyRouteRedirect from "@/app/_routing/LegacyRouteRedirect";
 
-export const metadata = {
-  title: "Verify OTP - IndieKonnect",
-  description: "Verify your phone number with OTP",
-};
-
-export default function VerifyOTPPage() {
-  return <Suspense fallback={<p>Loading…</p>}><VerifyOTPContent /></Suspense>;
+export default function Page() {
+  return <LegacyRouteRedirect from="/auth/customer/verify-otp" to="/verify-otp" />;
 }

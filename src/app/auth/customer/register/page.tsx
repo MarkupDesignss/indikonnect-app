@@ -1,5 +1,5 @@
-import RouteScreen from "@/features/auth/routes/customer/register/RouteScreen";
+import LegacyRouteRedirect from "@/app/_routing/LegacyRouteRedirect";
 
 export default function Page() {
-  return <RouteScreen />;
+  return <LegacyRouteRedirect from="/auth/customer/register" to="/register" />;
 }
