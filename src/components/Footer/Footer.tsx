@@ -529,9 +529,9 @@ export default function Footer() {
             />
 
             <span>
-              Marketed by{" "}
+              Build by{" "}
               <span className="font-medium text-[#555550]">
-                {footer?.marketed_by || "Indie Konnect Pvt Ltd"}
+                {footer?.marketed_by || "IndieKonnect Enterprises Pvt Ltd"}
               </span>
             </span>
           </div>
