@@ -65,12 +65,16 @@
   will-change: transform;
 }
 
-/* Card = image area (top) + caption strip (bottom) */
+/* Card = image area (top) + caption strip (bottom)
+   ALL cards share the same width, height and vertical alignment. */
 .card {
   position: relative;
   flex: none;
   display: flex;
   flex-direction: column;
+  width: clamp(240px, 25vw, 360px);
+  height: 100%;
+  align-self: center;
   border-radius: var(--radius);
   overflow: hidden;
   background: var(--navy-soft);
@@ -82,12 +86,7 @@
 /* focus-within so a keyboard user never lands inside a dimmed card */
 .card.active, .card:focus-within { opacity: 1; filter: none; }
 
-/* Size tiers + staggered baseline give the strip an editorial rhythm */
-.tierL { width: clamp(280px, 30vw, 430px); height: 100%; align-self: center; }
-.tierM { width: clamp(226px, 23vw, 330px); height: 86%; align-self: flex-start; }
-.tierS { width: clamp(196px, 19vw, 278px); height: 72%; align-self: flex-end; }
-
-/* Image area: takes remaining height above the caption */
+/* Image area: identical fixed frame on every card */
 .media {
   position: relative;
   flex: 1;
@@ -182,11 +181,11 @@
 .shop:hover { background: var(--gold); border-color: var(--gold); color: var(--navy-deep); }
 
 /* Closing panel: resolves the track into a CTA and gives the last
-   product card room to travel up to the focus line. */
+   card room to travel up to the focus line. Same height as the cards. */
 .end {
   flex: none;
   width: clamp(240px, 26vw, 360px);
-  height: 82%;
+  height: 100%;
   align-self: center;
   border: 1px solid var(--line-dark);
   border-radius: var(--radius);
@@ -229,7 +228,8 @@
 
 @media (max-width: 760px) {
   .track { height: min(58vh, 460px); }
-  .tierM, .tierS { height: 90%; }
+  .card { width: clamp(210px, 62vw, 280px); }
+  .end { width: clamp(210px, 62vw, 280px); }
   .now { display: none; }
 }
 

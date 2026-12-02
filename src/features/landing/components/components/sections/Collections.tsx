@@ -54,17 +54,8 @@ function stripHtml(html?: string | null): string {
 }
 
 /* =========================================================
-   TIER STYLES
-========================================================= */
-
-const TIER_CLASS = {
-  l: styles.tierL,
-  m: styles.tierM,
-  s: styles.tierS,
-};
-
-/* =========================================================
    CATEGORY TYPE
+   (no more size tiers – every card is identical)
 ========================================================= */
 
 type Category = {
@@ -72,7 +63,6 @@ type Category = {
   title: string;
   image: string;
   description?: string;
-  tier: "l" | "m" | "s";
 };
 
 export function Collections() {
@@ -137,7 +127,6 @@ export function Collections() {
         title: stripHtml(category?.title) || "Collection",
         image: category.image,
         description: stripHtml(category?.description) || "",
-        tier: index % 3 === 0 ? "l" : index % 3 === 1 ? "m" : "s",
       }));
   }, [categoriesData]);
 
@@ -345,15 +334,7 @@ export function Collections() {
             {categoriesLoading ? (
               <>
                 {Array.from({ length: 5 }).map((_, index) => (
-                  <article
-                    key={index}
-                    className={cx(
-                      styles.card,
-                      TIER_CLASS[
-                        index % 3 === 0 ? "l" : index % 3 === 1 ? "m" : "s"
-                      ]
-                    )}
-                  >
+                  <article key={index} className={styles.card}>
                     <div
                       className={styles.media}
                       style={{ background: "rgba(255,255,255,0.05)" }}
@@ -425,6 +406,8 @@ export function Collections() {
 
 /* =========================================================
    CATEGORY CARD
+   - Every card has the SAME width, height and alignment
+   - Every image sits in the same fixed frame
    - Full photo is shown (object-fit: contain), never cropped
    - Blurred copy of the same photo fills any empty space
    - Caption sits below the photo, not on top of it
@@ -442,11 +425,7 @@ function Card({
   return (
     <article
       ref={register}
-      className={cx(
-        styles.card,
-        TIER_CLASS[category.tier],
-        active && styles.active
-      )}
+      className={cx(styles.card, active && styles.active)}
     >
       <div className={styles.media}>
         {/* Blurred background (decorative) */}

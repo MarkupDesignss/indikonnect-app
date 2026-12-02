@@ -524,41 +524,7 @@ export default function Newsletter() {
                         </AnimatePresence>
                     </motion.form>
 
-                    {/* Trust Badges */}
-                    <motion.div
-                        className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs text-gray-600"
-                        initial={{ opacity: 0 }}
-                        whileInView={{ opacity: 1 }}
-                        transition={{ delay: 0.8, duration: 0.5 }}
-                        viewport={{ once: true }}
-                        style={{
-                            fontFamily:
-                                "system-ui, -apple-system, sans-serif",
-                            letterSpacing: "0.3px",
-                        }}
-                    >
-                        <span className="flex items-center gap-1.5">
-                            <FiShield
-                                size={13}
-                                style={{ color: "#2E7D32" }}
-                            />
-                            Secure
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                            <FiMail
-                                size={13}
-                                style={{ color: "#1565C0" }}
-                            />
-                            No spam
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                            <FiZap
-                                size={13}
-                                style={{ color: "#7B1FA2" }}
-                            />
-                            Instant
-                        </span>
-                    </motion.div>
+              
                 </motion.div>
             </div>
         </motion.section>

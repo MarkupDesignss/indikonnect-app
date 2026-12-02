@@ -50,16 +50,15 @@ type NationBlock = {
 function stripHtml(html?: string | null): string {
   if (!html) return "";
 
-  // Remove tags, decode a few common entities, collapse whitespace
   const text = html
-    .replace(/<[^>]*>/g, " ")           // drop tags
+    .replace(/<[^>]*>/g, " ")
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
     .replace(/&#39;/gi, "'")
-    .replace(/\s+/g, " ")               // collapse whitespace
+    .replace(/\s+/g, " ")
     .trim();
 
   return text;
@@ -74,10 +73,17 @@ function hasMeaningfulContent(html?: string | null): boolean {
 }
 
 /* =========================================================
-   COLUMN DRIFT
+   COLUMN SETTINGS
 ========================================================= */
 
+// How far (in % of the column height) each column travels while pinned
 const COLUMN_DRIFTS = [18, 26, 16, 24, 19];
+
+// Every column always holds at least this many pictures, so the
+// column is always taller than the screen + its drift and can
+// never run out of images while scrolling. Fewer API images are
+// simply repeated.
+const MIN_PER_COLUMN = 8;
 
 /* =========================================================
    NATION
@@ -105,7 +111,7 @@ export function Nation() {
   }, [landingData]);
 
   /* =========================================================
-     DYNAMIC CONTENT  (FIXED)
+     DYNAMIC CONTENT
   ========================================================= */
 
   // Heading: only use API value if it has real text — NO fallback
@@ -132,37 +138,46 @@ export function Nation() {
   );
 
   /* =========================================================
-     SPLIT API IMAGES INTO 5 COLUMNS
-  ========================================================= */
+     BUILD 5 FULL COLUMNS
+     - images are spread across columns (each column starts at a
+       different picture so neighbours look different)
+     - each column is looped until it has MIN_PER_COLUMN pictures
+========================================================= */
 
   const nationColumns = useMemo(() => {
     const totalColumns = COLUMN_DRIFTS.length;
 
-    if (!chapterImages.length) {
-      return Array.from({ length: totalColumns }, (_, index) => ({
-        images: [] as NationImage[],
-        drift: COLUMN_DRIFTS[index],
-      }));
-    }
+    return Array.from({ length: totalColumns }, (_, columnIndex) => {
+      const images: NationImage[] = [];
 
-    const columns: NationImage[][] = Array.from(
-      { length: totalColumns },
-      () => []
-    );
+      if (chapterImages.length) {
+        const count = Math.max(
+          MIN_PER_COLUMN,
+          Math.ceil(chapterImages.length / totalColumns)
+        );
 
-    chapterImages.forEach((image, index) => {
-      columns[index % totalColumns].push(image);
+        for (let i = 0; i < count; i++) {
+          images.push(
+            chapterImages[(columnIndex + i * totalColumns) % chapterImages.length]
+          );
+        }
+      }
+
+      return {
+        images,
+        drift: COLUMN_DRIFTS[columnIndex],
+        // even columns slide up, odd columns slide down
+        direction: columnIndex % 2 === 0 ? "up" : "down",
+      } as const;
     });
-
-    return columns.map((images, index) => ({
-      images,
-      drift: COLUMN_DRIFTS[index],
-    }));
   }, [chapterImages]);
 
   /* =========================================================
      PIN PROGRESS
-  ========================================================= */
+     One single progress value drives BOTH the counter and the
+     image columns, so scroll and images are always in sync and
+     the movement happens exactly while the section is pinned.
+========================================================= */
 
   const { scrollYProgress } = useScroll({
     target: ref,
@@ -170,17 +185,6 @@ export function Nation() {
   });
 
   const p = useSpring(scrollYProgress, scrub.s08);
-
-  /* =========================================================
-     SECTION DRIFT
-  ========================================================= */
-
-  const { scrollYProgress: pass } = useScroll({
-    target: ref,
-    offset: ["start end", "end start"],
-  });
-
-  const drift = useSpring(pass, scrub.s10);
 
   /* =========================================================
      CORE ANIMATION
@@ -208,8 +212,9 @@ export function Nation() {
           {nationColumns.map((column, columnIndex) => (
             <NationColumn
               key={columnIndex}
-              drift={drift}
+              progress={p}
               amount={column.drift}
+              direction={column.direction}
               images={column.images}
               reduced={Boolean(reduced)}
             />
@@ -244,20 +249,30 @@ export function Nation() {
 
 /* =========================================================
    NATION COLUMN
+   The column only ever moves between 0% and -amount%, so its
+   top edge never slides into view and there is never an empty
+   gap. Because the column is always much taller than the
+   screen, its bottom edge never shows either.
 ========================================================= */
 
 function NationColumn({
-  drift,
+  progress,
   amount,
+  direction,
   images,
   reduced,
 }: {
-  drift: MotionValue<number>;
+  progress: MotionValue<number>;
   amount: number;
+  direction: "up" | "down";
   images: NationImage[];
   reduced: boolean;
 }) {
-  const y = useTransform(drift, [0, 1], [`-${amount}%`, `${amount}%`]);
+  const y = useTransform(
+    progress,
+    [0, 1],
+    direction === "up" ? ["0%", `-${amount}%`] : [`-${amount}%`, "0%"]
+  );
 
   return (
     <motion.div
@@ -271,6 +286,7 @@ function NationColumn({
             alt={image.alt_text || ""}
             fill
             sizes="20vw"
+            loading="eager"
           />
         </figure>
       ))}
