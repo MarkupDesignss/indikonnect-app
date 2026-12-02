@@ -460,8 +460,10 @@ export default function CheckoutPage() {
   );
 
   const { data: checkoutProfile } = useGetUserProfileQuery();
+
   const profileUserRole = useMemo(() => {
     const profile: any = checkoutProfile;
+
     const candidates = [
       profile?.data?.user?.account_type,
       profile?.data?.account_type,
@@ -472,11 +474,12 @@ export default function CheckoutPage() {
       profile?.user_type,
       cartUserType,
     ];
-    return candidates.some(
-      (value) => String(value || "").toLowerCase() === "distributor",
-    )
-      ? "distributor"
-      : "retail";
+
+    const accountType = candidates
+      .map((value) => String(value ?? "").trim().toLowerCase())
+      .find((value) => value === "distributor" || value === "customer");
+
+    return accountType || "customer";
   }, [checkoutProfile, cartUserType]);
 
   useEffect(() => {
@@ -1811,15 +1814,13 @@ export default function CheckoutPage() {
                 Checkout
               </span>
             </nav>
-
             {/* Right: Same Checkout Progress UI as Cart */}
             <CheckoutProgress
               currentStep={2}
+              accountType={profileUserRole}
               className="sm:ml-auto sm:w-[min(100%,420px)] sm:shrink-0"
             />
-
           </div>
-
 
           {checkoutNotice && (
             <div
