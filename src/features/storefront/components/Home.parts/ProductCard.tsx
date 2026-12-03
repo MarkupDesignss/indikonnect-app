@@ -11,6 +11,7 @@ import { showToast } from "@/lib/slices/toastSlice";
 import { useAppDispatch } from "@/lib/redux/hooks";
 import { useAddToCartMutation } from "@/lib/redux/api/cartApi";
 import { useCheckProductStockMutation } from "@/lib/redux/api/productApi";
+
 import {
   getPlaceholderImage,
   getProductImage,
@@ -18,7 +19,55 @@ import {
   getProductPrice,
   isPurchaseAllowedWithoutStock,
 } from "@/features/storefront/components/Home.parts/support";
+
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
+
+/* =========================================================
+   API PRICING FIELDS
+========================================================= */
+
+type ShippingPricingFields = {
+  shipping_charge?: number | string | null;
+  shippingCharge?: number | string | null;
+
+  retail_price?: number | string | null;
+  retail_mrp?: number | string | null;
+
+  distributor_price?: number | string | null;
+  distributor_mrp?: number | string | null;
+
+  effective_price?: number | string | null;
+  effective_mrp?: number | string | null;
+};
+
+/* =========================================================
+   HELPERS
+========================================================= */
+
+const toFiniteNumber = (value: unknown): number | null => {
+  if (
+    value === null ||
+    value === undefined ||
+    value === ""
+  ) {
+    return null;
+  }
+
+  const number = Number(value);
+
+  return Number.isFinite(number) ? number : null;
+};
+
+const isSamePrice = (
+  first: number | null,
+  second: number | null,
+): boolean => {
+  return (
+    first !== null &&
+    second !== null &&
+    Math.abs(first - second) < 0.01
+  );
+};
 
 /* =========================================================
    PRODUCT CARD
@@ -57,8 +106,6 @@ export function ProductCard({
   ) => void;
   label?: string;
   showCartButtons?: boolean;
-
-  // Optional MRP override, used by Trending Products only.
   mrpOverride?: number | string | null;
 }) {
   const routerFromHook = useRouter();
@@ -77,24 +124,113 @@ export function ProductCard({
   const [isBuyingNow, setIsBuyingNow] = useState(false);
 
   /* =========================================================
-     PRICE
+     PRICE + SHIPPING DEDUCTION
   ========================================================= */
 
-  const price = getProductPrice(product, userType);
+  const apiProduct = product as HomeCardProduct &
+    ShippingPricingFields;
+
+  // Original price from existing pricing helper.
+  const priceBeforeShipping = Math.max(
+    0,
+    Number(getProductPrice(product, userType)) || 0,
+  );
 
   const defaultMrp = getProductMrp(product, userType);
 
-  // Use the supplied MRP override only when explicitly provided.
+  // MRP override.
   const overrideValue =
     mrpOverride !== undefined && mrpOverride !== null
-      ? Number(mrpOverride)
+      ? toFiniteNumber(mrpOverride)
       : null;
 
-  const mrp =
-    overrideValue !== null && Number.isFinite(overrideValue)
+  // IMPORTANT: Keep nullish and logical operators separate.
+  const resolvedMrp =
+    overrideValue !== null
       ? overrideValue
-      : defaultMrp;
+      : Number(defaultMrp) || 0;
 
+  const mrpBeforeShipping = Math.max(
+    0,
+    resolvedMrp,
+  );
+
+  // API shipping charge.
+  const apiShippingValue =
+    apiProduct.shipping_charge !== null &&
+    apiProduct.shipping_charge !== undefined
+      ? apiProduct.shipping_charge
+      : apiProduct.shippingCharge;
+
+  const shippingCharge = Math.max(
+    0,
+    toFiniteNumber(apiShippingValue) ?? 0,
+  );
+
+  // Get original price according to account type.
+  const rawApiPrice = toFiniteNumber(
+    userType === "distributor"
+      ? apiProduct.distributor_price
+      : apiProduct.retail_price,
+  );
+
+  const rawApiMrp = toFiniteNumber(
+    userType === "distributor"
+      ? apiProduct.distributor_mrp
+      : apiProduct.retail_mrp,
+  );
+
+  // API effective prices may already include shipping deduction.
+  const effectiveApiPrice = toFiniteNumber(
+    apiProduct.effective_price,
+  );
+
+  const effectiveApiMrp = toFiniteNumber(
+    apiProduct.effective_mrp,
+  );
+
+  // Verify whether effective price is already deducted.
+  const priceAlreadyDeducted =
+    shippingCharge > 0 &&
+    isSamePrice(
+      effectiveApiPrice,
+      rawApiPrice !== null
+        ? rawApiPrice - shippingCharge
+        : null,
+    ) &&
+    isSamePrice(
+      priceBeforeShipping,
+      effectiveApiPrice,
+    );
+
+  // Verify whether effective MRP is already deducted.
+  const mrpAlreadyDeducted =
+    shippingCharge > 0 &&
+    isSamePrice(
+      effectiveApiMrp,
+      rawApiMrp !== null
+        ? rawApiMrp - shippingCharge
+        : null,
+    ) &&
+    isSamePrice(
+      mrpBeforeShipping,
+      effectiveApiMrp,
+    );
+
+  // Deduct shipping only when it has not already been deducted.
+  const price = Math.max(
+    0,
+    priceBeforeShipping -
+      (priceAlreadyDeducted ? 0 : shippingCharge),
+  );
+
+  const mrp = Math.max(
+    0,
+    mrpBeforeShipping -
+      (mrpAlreadyDeducted ? 0 : shippingCharge),
+  );
+
+  // Discount calculated using final displayed prices.
   const discount =
     mrp > price && mrp > 0
       ? Math.round(((mrp - price) / mrp) * 100)
@@ -110,12 +246,14 @@ export function ProductCard({
     product?.rating ??
     4.4;
 
-  // Product listing API exposes brand_name directly.
+  // Preserve exact API brand_name.
   const brandName = String(
     product?.brand_name ?? product?.brand?.name ?? "",
   ).trim();
 
-  const categoryName = product?.category?.name || "All Watches";
+  const categoryName =
+    product?.category?.name || "All Watches";
+
   const fullTitle = product?.name || "Premium watch";
 
   const currentImage =
@@ -196,6 +334,7 @@ export function ProductCard({
 
     if (!stock.available || quantity < 1) {
       setStockUnavailable(true);
+
       throw new Error(
         "This product is currently out of stock.",
       );
@@ -210,6 +349,7 @@ export function ProductCard({
 
   const openProduct = () => {
     if (!product?.slug) return;
+
     router.push(`/product/${product.slug}/`);
   };
 
@@ -318,6 +458,10 @@ export function ProductCard({
     }
   };
 
+  /* =========================================================
+     RENDER
+  ========================================================= */
+
   return (
     <motion.article
       className="group/card flex h-full w-full min-w-0 flex-col"
@@ -330,7 +474,7 @@ export function ProductCard({
         ease: [0.16, 1, 0.3, 1],
       }}
     >
-      {/* =================== IMAGE =================== */}
+      {/* IMAGE */}
 
       <div className="relative aspect-[4/5] w-full shrink-0 overflow-hidden rounded-2xl bg-[#f4f3ef] ring-1 ring-black/5 transition-shadow duration-500 group-hover/card:shadow-[0_18px_36px_-20px_rgba(0,0,0,0.45)]">
         <img
@@ -353,6 +497,7 @@ export function ProductCard({
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/4 bg-gradient-to-t from-black/15 to-transparent" />
 
         {/* LABEL + DISCOUNT */}
+
         <div className="absolute left-2 top-2 z-10 flex flex-col items-start gap-1">
           {label && (
             <span className="rounded-full bg-white/90 px-2 py-[3px] text-[10px] font-medium leading-none text-[#171717] shadow-sm backdrop-blur-sm sm:text-[11px]">
@@ -368,6 +513,7 @@ export function ProductCard({
         </div>
 
         {/* WISHLIST */}
+
         <button
           type="button"
           aria-label={
@@ -401,6 +547,7 @@ export function ProductCard({
         </button>
 
         {/* RATING */}
+
         {Number(rating) > 0 && (
           <div className="absolute bottom-2 left-2 z-10 flex items-center gap-1 rounded-full bg-white/90 px-2 py-1 shadow-sm backdrop-blur-sm">
             <span className="text-[11px] font-semibold leading-none text-[#111111]">
@@ -419,6 +566,7 @@ export function ProductCard({
         )}
 
         {/* IMAGE DOTS */}
+
         {images.length > 1 && (
           <div className="absolute bottom-2 right-2 z-10 flex items-center rounded-full bg-black/25 px-1 backdrop-blur-sm">
             {images.slice(0, 5).map((_, i: number) => (
@@ -444,6 +592,7 @@ export function ProductCard({
         )}
 
         {/* OUT OF STOCK */}
+
         {!inStock && (
           <div className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center bg-white/30">
             <span className="rounded-full bg-[#111111]/85 px-3 py-1.5 text-[11px] font-medium text-white">
@@ -453,16 +602,19 @@ export function ProductCard({
         )}
       </div>
 
-      {/* =================== INFO =================== */}
+      {/* PRODUCT INFORMATION */}
 
       <div className="flex min-h-0 flex-1 flex-col">
         {/* BRAND | CATEGORY */}
+
         <p
           onClick={openProduct}
           className="mt-3 min-h-[18px] cursor-pointer truncate text-[12.5px] leading-tight text-[#151515] sm:text-[13px]"
         >
           {brandName && (
-            <span className="font-semibold">{brandName}</span>
+            <span className="font-semibold">
+              {brandName}
+            </span>
           )}
 
           {brandName && categoryName && (
@@ -477,6 +629,7 @@ export function ProductCard({
         </p>
 
         {/* TITLE */}
+
         <p
           onClick={openProduct}
           title={fullTitle}
@@ -486,6 +639,7 @@ export function ProductCard({
         </p>
 
         {/* PRICE */}
+
         {userType === "distributor" ? (
           <div className="mt-1 flex min-w-0 flex-wrap items-end justify-between gap-x-3 gap-y-1.5 rounded-xl border border-[#e4eee6] bg-[#f7fbf8] px-2.5 py-2 sm:px-3">
             <div className="min-w-0">
@@ -527,11 +681,13 @@ export function ProductCard({
         )}
 
         {/* LOW STOCK */}
+
         <p className="mt-0.5 min-h-[14px] text-[11px] font-medium text-[#c2410c]">
           {lowStock ? `Only ${stockQty} left` : ""}
         </p>
 
         {/* ACTIONS */}
+
         {showCartButtons && (
           <div className="mt-auto flex items-center gap-1.5 pt-2">
             <button

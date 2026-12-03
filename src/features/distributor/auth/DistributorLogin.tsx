@@ -604,20 +604,8 @@ export const DistributorLogin: React.FC = () => {
 
                 {/* REMEMBER / FORGOT */}
 
-                <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-2.5 cursor-pointer group">
-                    <input
-                      type="checkbox"
-                      name="remember_me"
-                      checked={formData.remember_me}
-                      onChange={handleChange}
-                      className="w-4 h-4 rounded border-gray-300 text-[var(--gold)] focus:ring-[var(--gold)]/20"
-                    />
+                <div className="flex items-end justify-end">
 
-                    <span className="text-sm text-gray-600 group-hover:text-gray-900 transition-colors duration-200">
-                      Remember me
-                    </span>
-                  </label>
 
                   <button
                     type="button"

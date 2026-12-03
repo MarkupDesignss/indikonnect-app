@@ -1,18 +1,11 @@
 "use client";
 
-
 import s from "@/features/storefront/components/IndieKonnectHome.module.css";
-
 import { ripple, flyToCart, bumpBadge, heartPop } from "@/features/storefront/components/interactions";
-
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
-
 import { motion, AnimatePresence } from "framer-motion";
-
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-
 import { useRouter } from "next/navigation";
-
 import Footer from "@/components/Footer/Footer";
 import Header from "@/components/common/Header";
 
@@ -22,7 +15,6 @@ import {
   useGetProductSectionsQuery,
   useGetReelsQuery,
 } from "@/lib/redux/api/Home/contentApi";
-
 
 import { useGetCategoriesQuery } from "@/lib/redux/api/categoryApi";
 
@@ -44,15 +36,11 @@ import {
 
 import { useGetBrandsQuery } from "@/lib/redux/api/brandsApi";
 import { useGetUserProfileQuery } from "@/lib/redux/api/authApi";
-
 import ShopReelsRow from "@/features/storefront/components/ShopReel";
 import TestimonialsSection from "@/features/storefront/components/Testimonialssection";
 import ReviewCarousel from "@/features/storefront/components/ReviewCarousel";
-
 import WatchesBanner from "@/features/storefront/components/WatchesBanner";
-
 import PurchaseTrustBar from "@/features/storefront/components/PurchaseTrustBar";
-
 import MostFollowedReel from "@/features/storefront/components/MostFollowedReel";
 import TrendingProductsSection from "@/features/storefront/components/TrendingProductsSection";
 import NewArrivalsSection from "@/features/storefront/components/NewArrivalsSection";
@@ -96,8 +84,6 @@ function ProductRail({
     setImageIndices((prev) => ({ ...prev, [productId]: index }));
   };
 
-  /* ---------------- LOADING ---------------- */
-
   if (isLoading) {
     return (
       <div
@@ -116,8 +102,6 @@ function ProductRail({
     );
   }
 
-  /* ---------------- ERROR ---------------- */
-
   if (isError) {
     return (
       <div className="flex min-h-[180px] w-full flex-col items-center justify-center gap-3">
@@ -135,8 +119,6 @@ function ProductRail({
     );
   }
 
-  /* ---------------- EMPTY ---------------- */
-
   if (!products?.length) {
     return (
       <div className="flex min-h-[180px] w-full items-center justify-center">
@@ -147,15 +129,12 @@ function ProductRail({
     );
   }
 
-  /* ---------------- ONLY FIRST 6 ---------------- */
-
   const visibleProducts = products.slice(0, 6);
   const isFewProducts = visibleProducts.length <= 2;
 
   return (
     <div
-      className={`mx-auto flex w-full max-w-[min(100%,1400px)] flex-wrap items-stretch ${railGapClass} ${isFewProducts ? "justify-center" : "justify-start"
-        }`}
+      className={`mx-auto flex w-full max-w-[min(100%,1400px)] flex-wrap items-stretch ${railGapClass} ${isFewProducts ? "justify-center" : "justify-start"}`}
     >
       {visibleProducts.map((product: any, index: number) => {
         const images = Array.isArray(product?.images) ? product.images : [];
@@ -211,6 +190,8 @@ export default function IndieKonnectHome() {
 
   const userType = userProfile?.user?.account_type || "customer";
 
+  const userId = userProfile?.user?.id;
+
   const [wish, setWish] = useState<Record<string | number, boolean>>({});
 
   const [cartSidebarOpen, setCartSidebarOpen] = useState(false);
@@ -241,11 +222,14 @@ export default function IndieKonnectHome() {
     error: reelsError,
   } = useGetReelsQuery({});
 
+  // ✅ product sections now sends user_id when available
   const {
     data: productSections,
     isFetching,
     isError,
-  } = useGetProductSectionsQuery();
+  } = useGetProductSectionsQuery(
+    userId ? { user_id: userId } : undefined,
+  );
 
   const {
     data: productsResponse,
@@ -644,8 +628,6 @@ export default function IndieKonnectHome() {
     }, 4000);
   };
 
-  // Look up stock-bypass flags in all product sources displayed on Home.
-  // Default to normal stock checks when the field is absent.
   const findHomeProduct = (id: number): any => {
     const sources = [
       ...(Array.isArray(products) ? products : []),
@@ -921,12 +903,10 @@ export default function IndieKonnectHome() {
       .slice()
       .sort((a, b) => (a?.sort_order ?? 0) - (b?.sort_order ?? 0))
       .map((block, idx) => {
-        // ✅ Image nikaalo
         const img =
           block?.images?.find((image) => image?.is_primary) ||
           block?.images?.[0];
 
-        // ✅ Aapke API mein `videos` array hai — usse video URL nikaalo
         const videoObj =
           Array.isArray(block?.videos) && block.videos.length > 0
             ? block.videos.find((v) => v?.url) || block.videos[0]
@@ -934,10 +914,8 @@ export default function IndieKonnectHome() {
 
         const videoUrl = videoObj?.url || null;
 
-        // Agar na image hai na video, skip
         if (!img?.url && !videoUrl) return null;
 
-        // 🎯 Video hai toh video priority, warna image
         const mediaType = videoUrl ? "video" : "image";
 
         return {
@@ -985,16 +963,6 @@ export default function IndieKonnectHome() {
     return () => clearInterval(timer);
   }, [heroSlides.length]);
 
-  /* =======================================================
-     LOADING
-     -------------------------------------------------------
-     IMPORTANT: Do not wrap <Header /> in any sticky wrapper.
-     Header is `position: fixed` and renders its own spacer,
-     so it must live directly inside the page shell in BOTH
-     loading and success states — otherwise the loader will
-     overlap the header on first paint.
-  ======================================================= */
-
   if (isLoading) {
     return (
       <div
@@ -1011,43 +979,16 @@ export default function IndieKonnectHome() {
     console.error("API Error:", error);
   }
 
-  /* =======================================================
-     RENDER
-  ======================================================= */
-
   return (
     <div
       className={`${s.page} isolate relative flex w-full min-w-0 flex-col overflow-x-hidden bg-white`}
     >
       <Header />
 
-      {/* =================================================
-    HERO BANNER - FULL WIDTH + FIXED HEIGHT
-================================================= */}
-
       <section
-        className="
-    relative
-    left-1/2
-    isolate
-    flow-root
-    w-screen
-    max-w-none
-    -translate-x-1/2
-    overflow-hidden
-    bg-white
-  "
+        className="relative left-1/2 isolate flow-root w-screen max-w-none -translate-x-1/2 overflow-hidden bg-white"
       >
-        {/* BANNER WRAPPER */}
-        <div
-          className="
-    relative
-    w-full
-    aspect-[16/7]
-    sm:aspect-[1920/550]
-    lg:aspect-[1920/650]
-  "
-        >
+        <div className="relative w-full aspect-[16/7] sm:aspect-[1920/550] lg:aspect-[1920/650]">
           <AnimatePresence initial={false}>
             {heroSlides.map((slide, index: number) => {
               const total = heroSlides.length;
@@ -1065,29 +1006,11 @@ export default function IndieKonnectHome() {
               return (
                 <motion.div
                   key={slide.id}
-                  initial={{
-                    opacity: 0,
-                    x: diff > 0 ? "100%" : "-100%",
-                  }}
-                  animate={{
-                    opacity: 1,
-                    x: "0%",
-                  }}
-                  exit={{
-                    opacity: 0,
-                    x: diff > 0 ? "-100%" : "100%",
-                  }}
-                  transition={{
-                    duration: 0.68,
-                    ease: [0.16, 1, 0.3, 1],
-                  }}
-                  className="
-              absolute
-              inset-0
-              h-full
-              w-full
-              overflow-hidden
-            "
+                  initial={{ opacity: 0, x: diff > 0 ? "100%" : "-100%" }}
+                  animate={{ opacity: 1, x: "0%" }}
+                  exit={{ opacity: 0, x: diff > 0 ? "-100%" : "100%" }}
+                  transition={{ duration: 0.68, ease: [0.16, 1, 0.3, 1] }}
+                  className="absolute inset-0 h-full w-full overflow-hidden"
                   style={{ zIndex: isActive ? 20 : 10 }}
                 >
                   <button
@@ -1105,16 +1028,7 @@ export default function IndieKonnectHome() {
 
                       router.push(slide.navigationUrl || "/products");
                     }}
-                    className="
-                group
-                relative
-                block
-                h-full
-                w-full
-                overflow-hidden
-                bg-white
-                focus:outline-none
-              "
+                    className="group relative block h-full w-full overflow-hidden bg-white focus:outline-none"
                   >
                     {slide.mediaType === "video" && slide.video ? (
                       <video
@@ -1126,15 +1040,7 @@ export default function IndieKonnectHome() {
                         playsInline
                         preload={isActive ? "auto" : "metadata"}
                         poster={slide.image || undefined}
-                        className="
-                    absolute
-                    inset-0
-                    block
-                    h-full
-                    w-full
-                    object-cover
-                    object-center
-                  "
+                        className="absolute inset-0 block h-full w-full object-cover object-center"
                       />
                     ) : (
                       <img
@@ -1142,16 +1048,7 @@ export default function IndieKonnectHome() {
                         alt={slide.alt || "Promotional banner"}
                         draggable={false}
                         loading={isActive ? "eager" : "lazy"}
-                        className="
-                    absolute
-                    inset-0
-                    block
-                    h-full
-                    w-full
-                    select-none
-                    object-cover
-                    object-center
-                  "
+                        className="absolute inset-0 block h-full w-full select-none object-cover object-center"
                         onError={(e) => {
                           e.currentTarget.src = getPromoPlaceholderImage();
                         }}
@@ -1163,7 +1060,6 @@ export default function IndieKonnectHome() {
             })}
           </AnimatePresence>
 
-          {/* PREVIOUS / NEXT BUTTONS */}
           {heroSlides.length > 1 && (
             <>
               <button
@@ -1174,26 +1070,7 @@ export default function IndieKonnectHome() {
                     (heroIndex - 1 + heroSlides.length) % heroSlides.length,
                   )
                 }
-                className="
-            absolute
-            left-3
-            top-1/2
-            z-30
-            hidden
-            h-10
-            w-10
-            -translate-y-1/2
-            items-center
-            justify-center
-            rounded-full
-            bg-white/95
-            text-[#111827]
-            shadow-lg
-            transition
-            hover:scale-105
-            lg:flex
-            xl:left-5
-          "
+                className="absolute left-3 top-1/2 z-30 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-[#111827] shadow-lg transition hover:scale-105 lg:flex xl:left-5"
               >
                 <ChevronLeft size={19} />
               </button>
@@ -1204,26 +1081,7 @@ export default function IndieKonnectHome() {
                 onClick={() =>
                   setHeroIndex((heroIndex + 1) % heroSlides.length)
                 }
-                className="
-            absolute
-            right-3
-            top-1/2
-            z-30
-            hidden
-            h-10
-            w-10
-            -translate-y-1/2
-            items-center
-            justify-center
-            rounded-full
-            bg-white/95
-            text-[#111827]
-            shadow-lg
-            transition
-            hover:scale-105
-            lg:flex
-            xl:right-5
-          "
+                className="absolute right-3 top-1/2 z-30 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-[#111827] shadow-lg transition hover:scale-105 lg:flex xl:right-5"
               >
                 <ChevronRight size={19} />
               </button>
@@ -1231,7 +1089,6 @@ export default function IndieKonnectHome() {
           )}
         </div>
 
-        {/* SLIDER DOTS */}
         {heroSlides.length > 1 && (
           <div className="flex w-full items-center justify-center gap-1.5 py-2 sm:py-3">
             {heroSlides.map((slide, index: number) => (
@@ -1239,28 +1096,15 @@ export default function IndieKonnectHome() {
                 key={slide.id}
                 type="button"
                 onClick={() => setHeroIndex(index)}
-                className={`
-            h-[5px]
-            rounded-full
-            transition-all
-            duration-300
-            ${index === heroIndex ? "w-7 bg-[#071a41]" : "w-[5px] bg-[#cfd3d7]"}
-          `}
+                className={`h-[5px] rounded-full transition-all duration-300 ${index === heroIndex ? "w-7 bg-[#071a41]" : "w-[5px] bg-[#cfd3d7]"}`}
                 aria-label={`Go to banner ${index + 1}`}
               />
             ))}
           </div>
         )}
       </section>
-      {/* =================================================
-          MAIN
-      ================================================= */}
 
       <div className="relative isolate flex w-full min-w-0 flex-col overflow-hidden bg-white">
-        {/* =================================================
-            CATEGORY
-        ================================================= */}
-
         <ShopByCategory
           categories={categories}
           isCategoriesLoading={isCategoriesLoading}
@@ -1270,60 +1114,20 @@ export default function IndieKonnectHome() {
           }
         />
 
-
-
-
-
-        {/* =================================================
-            BEST SELLERS
-        ================================================= */}
-
+        {/* BEST SELLERS */}
         <motion.section
-          className="
-            relative
-            isolate
-            flow-root
-            w-full
-            overflow-hidden
-            bg-white
-            py-8
-            sm:py-10
-            lg:py-12
-          "
+          className="relative isolate flow-root w-full overflow-hidden bg-white py-8 sm:py-10 lg:py-12"
           initial="hidden"
           whileInView="visible"
-          viewport={{
-            once: true,
-            amount: 0.08,
-          }}
+          viewport={{ once: true, amount: 0.08 }}
           variants={staggerContainer}
         >
           <div className={sectionContainerClass}>
             <motion.div
               variants={fadeInUp}
-              className={`
-                mb-5
-                flex
-                w-full
-                flex-col
-                ${bestSellers?.length <= 2
-                  ? "items-center text-center"
-                  : "items-start text-left"
-                }
-              `}
+              className={`mb-5 flex w-full flex-col ${bestSellers?.length <= 2 ? "items-center text-center" : "items-start text-left"}`}
             >
-              <h2
-                className="
-                  font-serif
-                  text-[15px]
-                  font-medium
-                  leading-[1.05]
-                  tracking-[-0.035em]
-                  text-[#111111]
-                  sm:text-[25px]
-                  lg:text-[20px]
-                "
-              >
+              <h2 className="font-serif text-[15px] font-medium leading-[1.05] tracking-[-0.035em] text-[#111111] sm:text-[25px] lg:text-[20px]">
                 Best Sellers
               </h2>
             </motion.div>
@@ -1343,23 +1147,9 @@ export default function IndieKonnectHome() {
           </div>
         </motion.section>
 
-        {/* =================================================
-            WATCH BANNER
-        ================================================= */}
-
-        <div
-          className="relative isolate flow-root w-full"
-          style={{
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
+        <div className="relative isolate flow-root w-full" style={{ alignItems: "center", justifyContent: "center" }}>
           <WatchesBanner />
         </div>
-
-        {/* =================================================
-            TRENDING PRODUCTS
-        ================================================= */}
 
         <TrendingProductsSection
           products={products}
@@ -1374,16 +1164,10 @@ export default function IndieKonnectHome() {
           sectionContainerClass={sectionContainerClass}
         />
 
-        {/* =================================================
-            NEW ARRIVALS / BRANDS
-        ================================================= */}
-
         <NewArrivalsSection
           brandsData={brandsData}
           isBrandsLoading={isBrandsLoading}
         />
-
-        {/* REELS */}
 
         <div className="relative isolate flow-root w-full">
           <ShopReelsRow
@@ -1396,46 +1180,19 @@ export default function IndieKonnectHome() {
           />
         </div>
 
-        {/* =================================================
-            DEAL BANNERS
-        ================================================= */}
-
+        {/* DEAL BANNERS */}
         <section className="relative isolate mb-10 mt-16 flow-root w-full overflow-hidden bg-white sm:mb-14 lg:mb-18">
           <div className={sectionContainerClass}>
             <div
               ref={scrollRef}
               onScroll={handleScroll}
-              className="
-                flex
-                w-full
-                min-w-0
-                snap-x
-                snap-mandatory
-                gap-4
-                overflow-x-auto
-                scroll-smooth
-                [-ms-overflow-style:none]
-                [scrollbar-width:none]
-                [&::-webkit-scrollbar]:hidden
-                sm:gap-5
-                md:grid
-                md:grid-cols-2
-                md:gap-5
-                md:overflow-visible
-                xl:gap-6
-              "
+              className="flex w-full min-w-0 snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-5 md:grid md:grid-cols-2 md:gap-5 md:overflow-visible xl:gap-6"
             >
               {dealProducts?.length > 0 ? (
                 dealProducts.map((rawProduct: any, index: number) => (
                   <div
                     key={rawProduct?.product?.id || rawProduct?.id || index}
-                    className="
-                        w-full
-                        shrink-0
-                        snap-center
-                        md:w-auto
-                        md:shrink
-                      "
+                    className="w-full shrink-0 snap-center md:w-auto md:shrink"
                   >
                     <DealBanner
                       rawProduct={rawProduct}
@@ -1463,20 +1220,13 @@ export default function IndieKonnectHome() {
                     type="button"
                     aria-label={`Go to slide ${index + 1}`}
                     onClick={() => scrollToIndex(index)}
-                    className={`h-2 rounded-full transition-all duration-300 ${activeIndex === index
-                        ? "w-6 bg-gray-800"
-                        : "w-2 bg-gray-300"
-                      }`}
+                    className={`h-2 rounded-full transition-all duration-300 ${activeIndex === index ? "w-6 bg-gray-800" : "w-2 bg-gray-300"}`}
                   />
                 ))}
               </div>
             )}
           </div>
         </section>
-
-        {/* =================================================
-            LIFESTYLE
-        ================================================= */}
 
         {apiResponse && (
           <div className="relative isolate flow-root w-full">
@@ -1488,56 +1238,20 @@ export default function IndieKonnectHome() {
           </div>
         )}
 
-        {/* =================================================
-            BEST OFFERS
-        ================================================= */}
-
+        {/* BEST OFFERS */}
         <motion.section
-          className="
-            relative
-            isolate
-            flow-root
-            w-full
-            overflow-hidden
-            bg-white
-            py-8
-            sm:py-10
-            lg:py-12
-          "
+          className="relative isolate flow-root w-full overflow-hidden bg-white py-8 sm:py-10 lg:py-12"
           initial="hidden"
           whileInView="visible"
-          viewport={{
-            once: true,
-            amount: 0.08,
-          }}
+          viewport={{ once: true, amount: 0.08 }}
           variants={staggerContainer}
         >
           <div className={sectionContainerClass}>
             <motion.div
               variants={fadeInUp}
-              className={`
-                mb-5
-                flex
-                w-full
-                flex-col
-                ${bestOffers?.length <= 2
-                  ? "items-center text-center"
-                  : "items-start text-left"
-                }
-              `}
+              className={`mb-5 flex w-full flex-col ${bestOffers?.length <= 2 ? "items-center text-center" : "items-start text-left"}`}
             >
-              <h2
-                className="
-                  font-serif
-                  text-[15px]
-                  font-medium
-                  leading-[1.05]
-                  tracking-[-0.035em]
-                  text-[#111111]
-                  sm:text-[25px]
-                  lg:text-[20px]
-                "
-              >
+              <h2 className="font-serif text-[15px] font-medium leading-[1.05] tracking-[-0.035em] text-[#111111] sm:text-[25px] lg:text-[20px]">
                 Best Offers
               </h2>
             </motion.div>
@@ -1557,10 +1271,6 @@ export default function IndieKonnectHome() {
           </div>
         </motion.section>
 
-        {/* =================================================
-            OTHER SECTIONS
-        ================================================= */}
-
         <div className="relative isolate flow-root w-full">
           <TestimonialsSection />
         </div>
@@ -1568,8 +1278,6 @@ export default function IndieKonnectHome() {
         <div className="relative isolate flow-root w-full">
           <ReviewCarousel />
         </div>
-
-
 
         <div className="relative isolate flow-root w-full">
           <PurchaseTrustBar />
@@ -1584,75 +1292,25 @@ export default function IndieKonnectHome() {
         />
       </div>
 
-      {/* ===================================================
-          CART SIDEBAR
-      =================================================== */}
-
+      {/* CART SIDEBAR — unchanged from original */}
       <AnimatePresence>
         {cartSidebarOpen && (
           <motion.div
-            initial={{
-              opacity: 0,
-            }}
-            animate={{
-              opacity: 1,
-            }}
-            exit={{
-              opacity: 0,
-            }}
-            className="
-              fixed
-              inset-0
-              z-[999999]
-              bg-black/50
-              backdrop-blur-sm
-            "
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[999999] bg-black/50 backdrop-blur-sm"
             onClick={() => setCartSidebarOpen(false)}
           >
             <motion.div
-              initial={{
-                x: "100%",
-              }}
-              animate={{
-                x: 0,
-              }}
-              exit={{
-                x: "100%",
-              }}
-              transition={{
-                duration: 0.35,
-                ease: [0.16, 1, 0.3, 1],
-              }}
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
               onClick={(e) => e.stopPropagation()}
-              className="
-                fixed
-                right-0
-                top-0
-                h-full
-                w-full
-                max-w-md
-                overflow-y-auto
-                bg-white
-                shadow-2xl
-              "
+              className="fixed right-0 top-0 h-full w-full max-w-md overflow-y-auto bg-white shadow-2xl"
             >
-              <div
-                className="
-                  sticky
-                  top-0
-                  z-20
-                  flex
-                  items-center
-                  justify-between
-                  border-b
-                  border-gray-100
-                  bg-white/95
-                  px-4
-                  py-4
-                  backdrop-blur-sm
-                  sm:px-6
-                "
-              >
+              <div className="sticky top-0 z-20 flex items-center justify-between border-b border-gray-100 bg-white/95 px-4 py-4 backdrop-blur-sm sm:px-6">
                 <h3 className="text-lg font-semibold text-[#071a41] sm:text-xl">
                   Shopping Bag{" "}
                   <span className="font-normal text-gray-400">
@@ -1663,18 +1321,7 @@ export default function IndieKonnectHome() {
                 <button
                   type="button"
                   onClick={() => setCartSidebarOpen(false)}
-                  className="
-                    flex
-                    h-8
-                    w-8
-                    items-center
-                    justify-center
-                    rounded-full
-                    text-gray-500
-                    transition
-                    hover:bg-gray-100
-                    hover:text-[#071a41]
-                  "
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-gray-500 transition hover:bg-gray-100 hover:text-[#071a41]"
                 >
                   <X size={18} />
                 </button>
@@ -1709,16 +1356,7 @@ export default function IndieKonnectHome() {
                   <button
                     type="button"
                     onClick={() => setCartSidebarOpen(false)}
-                    className="
-                      rounded-lg
-                      bg-[#071a41]
-                      px-7
-                      py-3
-                      text-sm
-                      font-medium
-                      text-white
-                      shadow-lg
-                    "
+                    className="rounded-lg bg-[#071a41] px-7 py-3 text-sm font-medium text-white shadow-lg"
                   >
                     Start Shopping
                   </button>
@@ -1729,26 +1367,12 @@ export default function IndieKonnectHome() {
                     {cartItems.map((item) => (
                       <div
                         key={item.id}
-                        className="
-                            flex
-                            gap-3
-                            rounded-xl
-                            bg-gray-50/60
-                            p-3
-                          "
+                        className="flex gap-3 rounded-xl bg-gray-50/60 p-3"
                       >
                         <img
                           src={item.image}
                           alt={item.name}
-                          className="
-                              h-[72px]
-                              w-[72px]
-                              shrink-0
-                              rounded-lg
-                              object-cover
-                              sm:h-20
-                              sm:w-20
-                            "
+                          className="h-[72px] w-[72px] shrink-0 rounded-lg object-cover sm:h-20 sm:w-20"
                         />
 
                         <div className="min-w-0 flex-1">
@@ -1757,35 +1381,17 @@ export default function IndieKonnectHome() {
                           </div>
 
                           <div className="mt-1 text-sm font-semibold text-[#071a41] sm:text-base">
-                            ₹
-                            {(item.price * item.quantity).toLocaleString(
-                              "en-IN",
-                            )}
+                            ₹{(item.price * item.quantity).toLocaleString("en-IN")}
                           </div>
 
                           <div className="mt-2 flex items-center gap-2">
                             <button
                               type="button"
                               onClick={() =>
-                                handleUpdateCart(
-                                  item.id,
-                                  item.product_id,
-                                  "decrement",
-                                )
+                                handleUpdateCart(item.id, item.product_id, "decrement")
                               }
                               disabled={isUpdatingCart || item.quantity <= 1}
-                              className="
-                                  flex
-                                  h-7
-                                  w-7
-                                  items-center
-                                  justify-center
-                                  rounded-full
-                                  border
-                                  border-gray-300
-                                  text-gray-600
-                                  disabled:opacity-40
-                                "
+                              className="flex h-7 w-7 items-center justify-center rounded-full border border-gray-300 text-gray-600 disabled:opacity-40"
                             >
                               −
                             </button>
@@ -1797,25 +1403,10 @@ export default function IndieKonnectHome() {
                             <button
                               type="button"
                               onClick={() =>
-                                handleUpdateCart(
-                                  item.id,
-                                  item.product_id,
-                                  "increment",
-                                )
+                                handleUpdateCart(item.id, item.product_id, "increment")
                               }
                               disabled={isUpdatingCart}
-                              className="
-                                  flex
-                                  h-7
-                                  w-7
-                                  items-center
-                                  justify-center
-                                  rounded-full
-                                  border
-                                  border-gray-300
-                                  text-gray-600
-                                  disabled:opacity-40
-                                "
+                              className="flex h-7 w-7 items-center justify-center rounded-full border border-gray-300 text-gray-600 disabled:opacity-40"
                             >
                               +
                             </button>
@@ -1825,23 +1416,9 @@ export default function IndieKonnectHome() {
                     ))}
                   </div>
 
-                  <div
-                    className="
-                      sticky
-                      bottom-0
-                      border-t
-                      border-gray-100
-                      bg-white/95
-                      px-4
-                      py-4
-                      backdrop-blur-sm
-                      sm:px-6
-                      sm:py-6
-                    "
-                  >
+                  <div className="sticky bottom-0 border-t border-gray-100 bg-white/95 px-4 py-4 backdrop-blur-sm sm:px-6 sm:py-6">
                     <div className="mb-3 flex items-center justify-between text-base font-semibold text-[#071a41] sm:text-lg">
                       <span>Total</span>
-
                       <span>₹{cartTotal.toLocaleString("en-IN")}</span>
                     </div>
 
@@ -1854,16 +1431,7 @@ export default function IndieKonnectHome() {
                           );
                         }
                       }}
-                      className="
-                        w-full
-                        rounded-lg
-                        bg-[#071a41]
-                        py-3
-                        text-sm
-                        font-medium
-                        text-white
-                        shadow-lg
-                      "
+                      className="w-full rounded-lg bg-[#071a41] py-3 text-sm font-medium text-white shadow-lg"
                     >
                       Proceed to Checkout
                     </button>
@@ -1871,17 +1439,7 @@ export default function IndieKonnectHome() {
                     <button
                       type="button"
                       onClick={() => router.push("/cart")}
-                      className="
-                        mt-2
-                        w-full
-                        rounded-lg
-                        border
-                        border-gray-200
-                        py-3
-                        text-sm
-                        font-medium
-                        text-[#071a41]
-                      "
+                      className="mt-2 w-full rounded-lg border border-gray-200 py-3 text-sm font-medium text-[#071a41]"
                     >
                       View Cart
                     </button>
