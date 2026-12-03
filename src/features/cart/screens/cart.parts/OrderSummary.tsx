@@ -91,27 +91,11 @@ export function OrderSummary(props: OrderSummaryProps) {
   const resolvedCheckoutButtonLabel =
     checkoutButtonLabel || calculatedCheckoutButtonLabel;
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // CLEAR CACHE BEFORE CHECKOUT
-  // ─────────────────────────────────────────────────────────────────────────
-
-  const handleProceedCheckout = async () => {
+  // Let CartPage own the verification lock and refresh the required API data.
+  // Clearing browser caches and refreshing the router can trigger competing
+  // requests and are not required for checkout.
+  const handleProceedCheckout = () => {
     if (isCheckingStock || unavailableCount > 0) return;
-
-    try {
-      // Clear browser Cache Storage when supported.
-      if (typeof window !== "undefined" && "caches" in window) {
-        const cacheKeys = await window.caches.keys();
-        await Promise.all(
-          cacheKeys.map((cacheName) => window.caches.delete(cacheName)),
-        );
-      }
-    } catch (error) {
-      console.error("Cache clearing error:", error);
-    }
-
-    // Refresh Next.js router data, then continue even if cache clearing fails.
-    router.refresh();
     onCheckout();
   };
 
@@ -181,9 +165,7 @@ export function OrderSummary(props: OrderSummaryProps) {
           <div className="flex items-center justify-between gap-4">
             <span className="text-[#777]">
               Discount
-              {summaryData?.coupon?.code
-                ? ` (${summaryData.coupon.code})`
-                : ""}
+              {summaryData?.coupon?.code ? ` (${summaryData.coupon.code})` : ""}
             </span>
             <span className="font-semibold text-[#28815C]">
               −{formatPrice(couponDiscount)}
@@ -277,7 +259,8 @@ export function OrderSummary(props: OrderSummaryProps) {
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B64339]" />
           <div>
             <p className="text-[11px] font-semibold text-[#B64339]">
-              {unavailableCount} {unavailableCount === 1 ? "item is" : "items are"} out of stock
+              {unavailableCount}{" "}
+              {unavailableCount === 1 ? "item is" : "items are"} out of stock
             </p>
             <p className="mt-0.5 text-[10px] leading-4 text-[#8A4A44]">
               Remove unavailable items to continue checkout.
@@ -298,7 +281,7 @@ export function OrderSummary(props: OrderSummaryProps) {
         {isCheckingStock ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />
-            Checking stock...
+            Preparing checkout...
           </>
         ) : (
           <>

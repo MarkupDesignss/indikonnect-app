@@ -194,20 +194,23 @@ function AddressSelectorModal({
                 }}
                 role="button"
                 tabIndex={isDeleting ? -1 : 0}
-                className={`relative rounded-xl border p-4 transition-all duration-200 ${isDeleting
+                className={`relative rounded-xl border p-4 transition-all duration-200 ${
+                  isDeleting
                     ? "pointer-events-none opacity-50"
                     : "cursor-pointer"
-                  } ${isSelected
+                } ${
+                  isSelected
                     ? "border-[#16845B] bg-[#F5FBF6] shadow-sm ring-1 ring-[#16845B]"
                     : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50"
-                  }`}
+                }`}
               >
                 <div className="flex items-start gap-3">
                   <div
-                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${isSelected
+                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                      isSelected
                         ? "border-[#16845B] bg-[#16845B]"
                         : "border-gray-300"
-                      }`}
+                    }`}
                   >
                     {isSelected && <Check className="h-3.5 w-3.5 text-white" />}
                   </div>
@@ -302,13 +305,13 @@ export default function CartPage() {
   const router = useRouter();
 
   const [isUpdating, setIsUpdating] = useState<number | null>(null);
-  const [addingProductId, setAddingProductId] = useState<number | string | null>(
-    null,
-  );
+  const [addingProductId, setAddingProductId] = useState<
+    number | string | null
+  >(null);
   const recommendedScrollRef = useRef<HTMLDivElement>(null);
-  const [unavailableProductIds, setUnavailableProductIds] = useState<Set<number>>(
-    new Set(),
-  );
+  const [unavailableProductIds, setUnavailableProductIds] = useState<
+    Set<number>
+  >(new Set());
   const [isCheckingStock, setIsCheckingStock] = useState(false);
   const [checkoutIssues, setCheckoutIssues] = useState<string[]>([]);
   const checkoutLockRef = useRef(false);
@@ -329,10 +332,14 @@ export default function CartPage() {
   const [editingAddress, setEditingAddress] = useState<Address | null>(null);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [addressToDelete, setAddressToDelete] = useState<Address | null>(null);
-  const [deletingAddressId, setDeletingAddressId] = useState<number | null>(null);
+  const [deletingAddressId, setDeletingAddressId] = useState<number | null>(
+    null,
+  );
 
   // BV allocation is shown only for distributors, after cart/stock checks.
   const [isBVAllocationOpen, setIsBVAllocationOpen] = useState(false);
+  const [allocationPreview, setAllocationPreview] =
+    useState<IgniteCVPreview | null>(null);
 
   const reportCheckoutIssue = (message: string) => {
     setCheckoutIssues([message]);
@@ -342,7 +349,6 @@ export default function CartPage() {
   const {
     data: cartData,
     isLoading: isCartLoading,
-    isFetching: isFetchingCart,
     error: cartLoadError,
     refetch: refetchCart,
   } = useGetCartQuery({}, { refetchOnMountOrArgChange: true });
@@ -378,10 +384,8 @@ export default function CartPage() {
   const { data: couponsData, isLoading: isLoadingCoupons } =
     useGetCouponsQuery();
   const { data: dashboardResponse } = useGetUserDashboardQuery();
-  const {
-    data: profileResponse,
-    isLoading: isLoadingProfile,
-  } = useGetUserProfileQuery(undefined, { refetchOnMountOrArgChange: true });
+  const { data: profileResponse, isLoading: isLoadingProfile } =
+    useGetUserProfileQuery(undefined, { refetchOnMountOrArgChange: true });
 
   const profilePayload = profileResponse as any;
   const profileUser = useMemo(
@@ -429,7 +433,8 @@ export default function CartPage() {
   const selectedDeliveryAddressId = selectedDeliveryAddress?.id;
   const summaryParams = useMemo(() => {
     const params: { address_id?: number; coupon_code?: string } = {};
-    if (selectedDeliveryAddressId) params.address_id = selectedDeliveryAddressId;
+    if (selectedDeliveryAddressId)
+      params.address_id = selectedDeliveryAddressId;
     if (appliedCoupon) params.coupon_code = appliedCoupon.trim();
     return params;
   }, [selectedDeliveryAddressId, appliedCoupon]);
@@ -450,11 +455,9 @@ export default function CartPage() {
   // The preview is returned by GET checkout-summary under data. Keep a nested
   // data fallback as some API envelopes wrap the payload twice.
   const summaryPayload = (checkoutSummaryResponse as any)?.data;
-  const igniteCVPreview = (
-    summaryPayload?.ignite_cv_preview ??
+  const igniteCVPreview = (summaryPayload?.ignite_cv_preview ??
     summaryPayload?.data?.ignite_cv_preview ??
-    null
-  ) as IgniteCVPreview | null;
+    null) as IgniteCVPreview | null;
 
   const dashboardInfo = useMemo(() => {
     const response = dashboardResponse as any;
@@ -469,9 +472,9 @@ export default function CartPage() {
     .toLowerCase();
   const profileUserRole = String(
     profileUser?.account_type ??
-    profilePayload?.user?.account_type ??
-    profilePayload?.data?.user?.account_type ??
-    "",
+      profilePayload?.user?.account_type ??
+      profilePayload?.data?.user?.account_type ??
+      "",
   )
     .trim()
     .toLowerCase();
@@ -479,17 +482,18 @@ export default function CartPage() {
   const isDistributor =
     coinRole === "distributor" ||
     profileUserRole === "distributor" ||
-    String((cartData as any)?.user_type || "").trim().toLowerCase() ===
-    "distributor";
+    String((cartData as any)?.user_type || "")
+      .trim()
+      .toLowerCase() === "distributor";
 
   // A zero-CV order does not need the BV allocation step. Keep the same
   // value for the cart CTA label and the checkout click handler.
   const ignitePreviewTotalCV = Number(
     igniteCVPreview?.total_cv ??
-    igniteCVPreview?.summary?.total_cv ??
-    igniteCVPreview?.base_product_cv ??
-    igniteCVPreview?.summary?.base_product_cv ??
-    0,
+      igniteCVPreview?.summary?.total_cv ??
+      igniteCVPreview?.base_product_cv ??
+      igniteCVPreview?.summary?.base_product_cv ??
+      0,
   );
 
   const checkoutButtonLabel = !isDistributor
@@ -528,8 +532,7 @@ export default function CartPage() {
         variantLabel: getVariantLabel(item.variant, variantAttributes),
         variantAttributes,
         quantity: Math.max(1, Number(item.quantity || 1)),
-        stockQuantity:
-          stockQuantity === null ? null : Number(stockQuantity),
+        stockQuantity: stockQuantity === null ? null : Number(stockQuantity),
         allowedPurchase: isPurchaseWithoutStockAllowed(
           item.product?.allowed_purchsed,
         ),
@@ -562,8 +565,7 @@ export default function CartPage() {
       0,
     );
     const mrpValue = cartItems.reduce(
-      (sum, item) =>
-        sum + (item.originalPrice || item.price) * item.quantity,
+      (sum, item) => sum + (item.originalPrice || item.price) * item.quantity,
       0,
     );
     const count = cartItems.reduce((sum, item) => sum + item.quantity, 0);
@@ -617,9 +619,7 @@ export default function CartPage() {
     }
 
     if (currentResponse?.success === true) {
-      const responseCouponCode = String(
-        responseData?.data?.coupon?.code || "",
-      )
+      const responseCouponCode = String(responseData?.data?.coupon?.code || "")
         .trim()
         .toUpperCase();
       if (responseCouponCode && responseCouponCode !== pendingCoupon) return;
@@ -730,9 +730,7 @@ export default function CartPage() {
         (result as any)?.status === false ||
         (result as any)?.success === false
       ) {
-        throw new Error(
-          (result as any)?.message || "Failed to delete address",
-        );
+        throw new Error((result as any)?.message || "Failed to delete address");
       }
 
       toast.success("Address deleted successfully!", {
@@ -796,7 +794,9 @@ export default function CartPage() {
   ): Promise<boolean> => {
     const cartId = Number(cartData?.data?.id);
     if (!Number.isInteger(cartId) || cartId <= 0) {
-      reportCheckoutIssue("Cart ID is missing. Refresh your cart and try again.");
+      reportCheckoutIssue(
+        "Cart ID is missing. Refresh your cart and try again.",
+      );
       return false;
     }
 
@@ -816,7 +816,7 @@ export default function CartPage() {
       ) {
         throw new Error(
           response?.message ||
-          "Stock API returned an invalid response. Please retry.",
+            "Stock API returned an invalid response. Please retry.",
         );
       }
 
@@ -860,8 +860,7 @@ export default function CartPage() {
           availableFlag === false ||
           availableFlag === 0 ||
           availableFlag === "false";
-        const insufficient =
-          availableQty != null && Number(availableQty) < qty;
+        const insufficient = availableQty != null && Number(availableQty) < qty;
         const unconfirmed = availableFlag == null && availableQty == null;
 
         if (denied || insufficient || unconfirmed) {
@@ -869,10 +868,11 @@ export default function CartPage() {
           reasons.push(
             insufficient
               ? `${line.name}: only ${availableQty} available, but ${qty} requested.`
-              : `${line.name}: ${unconfirmed
-                ? "availability could not be confirmed"
-                : "out of stock"
-              }.`,
+              : `${line.name}: ${
+                  unconfirmed
+                    ? "availability could not be confirmed"
+                    : "out of stock"
+                }.`,
           );
         }
       }
@@ -904,15 +904,13 @@ export default function CartPage() {
     router.push(`/checkout?${params.toString()}`);
   };
 
-  const handleBVAllocationContinue = (
-    allocations: BVAllocationSelection[],
-  ) => {
+  const handleBVAllocationContinue = (allocations: BVAllocationSelection[]) => {
     const totalCV = Number(
-      igniteCVPreview?.total_cv ??
-      igniteCVPreview?.summary?.total_cv ??
-      igniteCVPreview?.base_product_cv ??
-      igniteCVPreview?.summary?.base_product_cv ??
-      0,
+      allocationPreview?.total_cv ??
+        allocationPreview?.summary?.total_cv ??
+        allocationPreview?.base_product_cv ??
+        allocationPreview?.summary?.base_product_cv ??
+        0,
     );
 
     // Skip path: do not call the allocation persistence flow or block checkout.
@@ -938,18 +936,18 @@ export default function CartPage() {
       reportCheckoutIssue(
         "The available BV value is invalid. Refresh the checkout summary and try again.",
       );
-      return;
+      return false;
     }
 
     if (allocatedCV > totalCV + 0.0001) {
       reportCheckoutIssue(
         `BV allocation cannot exceed ${totalCV} CV. Please adjust the TC amounts.`,
       );
-      return;
+      return false;
     }
 
     const allocationForCheckout = {
-      main_ba_id: igniteCVPreview?.main_ba_id ?? null,
+      main_ba_id: allocationPreview?.main_ba_id ?? null,
       total_cv: totalCV,
       allocated_cv: allocatedCV,
       leftover_cv: Math.max(0, totalCV - allocatedCV),
@@ -966,7 +964,7 @@ export default function CartPage() {
       reportCheckoutIssue(
         "Your BV allocation could not be saved in this browser session. Please allow session storage and try again.",
       );
-      return;
+      return false;
     }
 
     setIsBVAllocationOpen(false);
@@ -983,7 +981,7 @@ export default function CartPage() {
 
     setCheckoutIssues([]);
 
-    if (isCartLoading || isFetchingCart) {
+    if (isCartLoading) {
       reportCheckoutIssue(
         "Your cart is loading. Please try again once it finishes.",
       );
@@ -991,7 +989,10 @@ export default function CartPage() {
     }
     if (cartLoadError) {
       reportCheckoutIssue(
-        getErrorMessage(cartLoadError, "Unable to load cart. Refresh and retry."),
+        getErrorMessage(
+          cartLoadError,
+          "Unable to load cart. Refresh and retry.",
+        ),
       );
       return;
     }
@@ -1068,7 +1069,9 @@ export default function CartPage() {
     if (
       missingFields.length > 0 ||
       phone.length < 10 ||
-      (String(address.country || "India").toLowerCase().includes("india") &&
+      (String(address.country || "India")
+        .toLowerCase()
+        .includes("india") &&
         !/^\d{6}$/.test(pin))
     ) {
       const issue = missingFields.length
@@ -1088,22 +1091,8 @@ export default function CartPage() {
       );
       return;
     }
-    if (checkoutSummaryError) {
-      reportCheckoutIssue(
-        getErrorMessage(
-          checkoutSummaryError,
-          "Could not load checkout totals. Please try again.",
-        ),
-      );
-      return;
-    }
-    if (isFetchingCheckoutSummary) {
-      reportCheckoutIssue(
-        "Order totals are recalculating. Please try again shortly.",
-      );
-      return;
-    }
-
+    // A background summary fetch or a previous summary error is not a
+    // checkout blocker. Await a fresh result inside the checkout lock.
     checkoutLockRef.current = true;
     setIsCheckingStock(true);
 
@@ -1113,7 +1102,10 @@ export default function CartPage() {
       const refreshed: any = await refetchCart();
       if (refreshed?.error) {
         reportCheckoutIssue(
-          getErrorMessage(refreshed.error, "Cart refresh failed. Please retry."),
+          getErrorMessage(
+            refreshed.error,
+            "Cart refresh failed. Please retry.",
+          ),
         );
         return;
       }
@@ -1141,8 +1133,69 @@ export default function CartPage() {
         return;
       }
 
+      // RTK Query resolves refetch() with the request result, including an
+      // already-running request for these same arguments. Never use the
+      // potentially stale preview captured when the button was clicked.
+      let freshSummary: any;
+      try {
+        freshSummary = await refetchCheckoutSummary().unwrap();
+      } catch (error: unknown) {
+        const status = (error as { status?: number | string })?.status;
+        const retryable =
+          status === "FETCH_ERROR" ||
+          status === "TIMEOUT_ERROR" ||
+          status === 408 ||
+          status === 429 ||
+          (typeof status === "number" && status >= 500 && status < 600);
+        if (!retryable) throw error;
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 400));
+        freshSummary = await refetchCheckoutSummary().unwrap();
+      }
+
+      const freshPayload = freshSummary?.data;
+      if (
+        freshSummary?.success === false ||
+        freshSummary?.status === false ||
+        !freshPayload
+      ) {
+        reportCheckoutIssue(
+          freshSummary?.message ||
+            "Unable to verify order totals. Please try again.",
+        );
+        return;
+      }
+      const totals = freshPayload?.data ?? freshPayload;
+      const rawGrandTotal = totals?.grand_total;
+      if (
+        rawGrandTotal == null ||
+        String(rawGrandTotal).trim() === "" ||
+        !Number.isFinite(Number(rawGrandTotal)) ||
+        Number(rawGrandTotal) < 0
+      ) {
+        reportCheckoutIssue(
+          "Unable to verify the payable amount. Please try again.",
+        );
+        return;
+      }
+
       if (isDistributor) {
-        const previewTotal = ignitePreviewTotalCV;
+        const freshPreview = (freshPayload?.ignite_cv_preview ??
+          freshPayload?.data?.ignite_cv_preview ??
+          null) as IgniteCVPreview | null;
+        const rawPreviewTotal =
+          freshPreview?.total_cv ??
+          freshPreview?.summary?.total_cv ??
+          freshPreview?.base_product_cv ??
+          freshPreview?.summary?.base_product_cv;
+        // A missing preview is not proof that an order has zero CV. The
+        // supplied cart already computes product commission as a fallback
+        // indicator; never silently skip allocation for positive-CV items.
+        const previewTotal =
+          rawPreviewTotal == null
+            ? totalCommission === 0 && !freshPreview
+              ? 0
+              : Number.NaN
+            : Number(rawPreviewTotal);
 
         if (!Number.isFinite(previewTotal) || previewTotal < 0) {
           reportCheckoutIssue(
@@ -1168,6 +1221,7 @@ export default function CartPage() {
         // Positive CV still opens the allocation popup, even when there are
         // no eligible TCs. The popup displays the Ignite network message and
         // allows the distributor to skip allocation and continue to payment.
+        setAllocationPreview(freshPreview);
         setIsBVAllocationOpen(true);
         return;
       }
@@ -1201,10 +1255,7 @@ export default function CartPage() {
 
     const availableLimit = item.allowedPurchase
       ? MAX_CART_QUANTITY
-      : Math.min(
-        MAX_CART_QUANTITY,
-        item.stockQuantity ?? MAX_CART_QUANTITY,
-      );
+      : Math.min(MAX_CART_QUANTITY, item.stockQuantity ?? MAX_CART_QUANTITY);
 
     if (
       !item.allowedPurchase &&
@@ -1238,7 +1289,7 @@ export default function CartPage() {
     } catch (error: unknown) {
       toast.error(
         readCaughtMessage(error, "data", "message") ||
-        "Unable to update quantity",
+          "Unable to update quantity",
       );
     } finally {
       setIsUpdating(null);
@@ -1284,10 +1335,9 @@ export default function CartPage() {
       toast.success("Moved to wishlist", { position: "bottom-center" });
       setRemoveTarget(null);
     } catch (error: unknown) {
-      toast.error(
-        getErrorMessage(error, "Could not move item to wishlist"),
-        { position: "bottom-center" },
-      );
+      toast.error(getErrorMessage(error, "Could not move item to wishlist"), {
+        position: "bottom-center",
+      });
     } finally {
       setIsRemoveProcessing(false);
     }
@@ -1342,8 +1392,7 @@ export default function CartPage() {
       });
     } catch (error: unknown) {
       toast.error(
-        readCaughtMessage(error, "data", "message") ||
-        "Unable to clear cart",
+        readCaughtMessage(error, "data", "message") || "Unable to clear cart",
       );
     }
   };
@@ -1388,8 +1437,7 @@ export default function CartPage() {
       toast.success("Added to cart", { position: "bottom-center" });
     } catch (error: unknown) {
       toast.error(
-        readCaughtMessage(error, "data", "message") ||
-        "Unable to add product",
+        readCaughtMessage(error, "data", "message") || "Unable to add product",
         { position: "bottom-center" },
       );
     } finally {
@@ -1452,8 +1500,8 @@ export default function CartPage() {
           cartCount={0}
           cartSubtotal={0}
           wishlistCount={0}
-          onRemoveFromCart={() => { }}
-          onClearCart={() => { }}
+          onRemoveFromCart={() => {}}
+          onClearCart={() => {}}
         />
         <main className="mx-auto flex min-h-[65vh] w-full max-w-[1200px] items-center justify-center px-4">
           <div className="text-center">
@@ -1648,9 +1696,7 @@ export default function CartPage() {
                     disabled={isClearing}
                     className="flex h-8 shrink-0 items-center gap-1.5 rounded-[4px] border border-[#E5E5E5] bg-white px-2.5 text-[9px] font-semibold uppercase tracking-wide text-[#666] transition hover:bg-[#F7F7F7] disabled:opacity-40 sm:px-3"
                   >
-                    {isClearing && (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    )}
+                    {isClearing && <Loader2 className="h-3 w-3 animate-spin" />}
                     Clear Cart
                   </button>
                 </div>
@@ -1780,7 +1826,7 @@ export default function CartPage() {
       {/* Distributor-only BV step. The dialog uses a body portal and a top-level z-index. */}
       <BVAllocationModal
         isOpen={isBVAllocationOpen}
-        preview={igniteCVPreview}
+        preview={allocationPreview}
         onClose={() => setIsBVAllocationOpen(false)}
         onContinue={handleBVAllocationContinue}
       />
