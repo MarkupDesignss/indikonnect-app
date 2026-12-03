@@ -1080,11 +1080,11 @@ const TitleSelector: React.FC<TitleSelectorProps> = ({
     { value: "Mr.", label: "Mr." },
     { value: "Mrs.", label: "Mrs." },
     { value: "Ms.", label: "Ms." },
-    // { value: "Dr.", label: "Dr." },
-    // { value: "Smt.", label: "Smt." },
-    // { value: "Sri.", label: "Sri." },
-    // { value: "Kumari", label: "Kumari" },
-    // { value: "M/s", label: "M/s" },
+    { value: "Dr.", label: "Dr." },
+    { value: "Smt.", label: "Smt." },
+    { value: "Sri.", label: "Sri." },
+    { value: "Kumari", label: "Kumari" },
+    { value: "M/s", label: "M/s" },
   ];
 
   return (
