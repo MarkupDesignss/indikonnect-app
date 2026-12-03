@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -7,7 +8,17 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDispatch } from "react-redux";
 
-import { ChevronRight, Coins, Home, Package, ShoppingCart, ShoppingBag, HeartHandshake, ShoppingBasket, Award } from "lucide-react";
+import {
+  ChevronRight,
+  Coins,
+  Home,
+  Package,
+  ShoppingCart,
+  ShoppingBag,
+  HeartHandshake,
+  ShoppingBasket,
+  Award,
+} from "lucide-react";
 
 import Footer from "@/components/Footer/Footer";
 
@@ -26,13 +37,24 @@ import WishlistComponent from "@/features/profile/components/WishlistComponent";
 import AddressComponent from "@/features/profile/components/AddressComponent";
 import AccountSettings from "@/features/profile/components/AccountSettings";
 import DistributorStatsPage from "@/features/profile/components/DistributorStatsPage";
-import { ALLOWED_TABS, CARD, LABEL, SOFT_CARD, TAB_LABELS, TabType, formatCurrency, getFirstName, getInitials } from "@/features/profile/screens/profile.parts/support";
+
+import {
+  ALLOWED_TABS,
+  CARD,
+  LABEL,
+  SOFT_CARD,
+  TAB_LABELS,
+  TabType,
+  formatCurrency,
+  getFirstName,
+  getInitials,
+} from "@/features/profile/screens/profile.parts/support";
+
 import { ProfileShell } from "@/features/profile/screens/profile.parts/ProfileShell";
 import { StatsCard } from "@/features/profile/screens/profile.parts/StatsCard";
 import { LatestOrderCard } from "@/features/profile/screens/profile.parts/LatestOrderCard";
 import { RecentActivity } from "@/features/profile/screens/profile.parts/RecentActivity";
 import { RecommendedProducts } from "@/features/profile/screens/profile.parts/RecommendedProducts";
-
 
 /* ========================================================================= */
 /* MAIN PROFILE COMPONENT                                                    */
@@ -45,10 +67,14 @@ export default function Profile() {
   const { logout } = useLogout();
 
   const searchParams = useSearchParams();
-  const requestedTab = searchParams.get("tab") as TabType | null;
-  const activeTab: TabType = requestedTab && ALLOWED_TABS.includes(requestedTab)
-    ? requestedTab
-    : "overview";
+
+  const requestedTab =
+    searchParams.get("tab") as TabType | null;
+
+  const activeTab: TabType =
+    requestedTab && ALLOWED_TABS.includes(requestedTab)
+      ? requestedTab
+      : "overview";
 
   const [activityFilter, setActivityFilter] =
     useState("all");
@@ -59,15 +85,9 @@ export default function Profile() {
   const [isSidebarOpen, setIsSidebarOpen] =
     useState(false);
 
-  /* ========================================================================= */
-  /* INITIAL TAB                                                               */
-  /* ========================================================================= */
-
-
-
-  /* ========================================================================= */
-  /* TAB ROUTING                                                               */
-  /* ========================================================================= */
+  /* =========================================================================
+     TAB ROUTING
+  ========================================================================= */
 
   const handleTabChange = (tab: TabType) => {
     if (tab === "help") {
@@ -76,9 +96,7 @@ export default function Profile() {
     }
 
     if (tab === "refund") {
-      router.push(
-        "/policies/return-refund-policy/",
-      );
+      router.push("/policies/return-refund-policy/");
       return;
     }
 
@@ -100,9 +118,9 @@ export default function Profile() {
     );
   };
 
-  /* ========================================================================= */
-  /* API                                                                       */
-  /* ========================================================================= */
+  /* =========================================================================
+     API
+  ========================================================================= */
 
   const {
     data: dashboardData,
@@ -137,9 +155,9 @@ export default function Profile() {
     refetchOnMountOrArgChange: true,
   });
 
-  /* ========================================================================= */
-  /* USER DATA                                                                 */
-  /* ========================================================================= */
+  /* =========================================================================
+     USER DATA
+  ========================================================================= */
 
   const apiData = dashboardData?.data;
 
@@ -184,14 +202,11 @@ export default function Profile() {
     dashboardUser?.account_type ||
     "customer";
 
-  const memberSince =
-    profileUser?.created_at
-      ? new Date(
-        profileUser.created_at,
-      )
+  const memberSince = profileUser?.created_at
+    ? new Date(profileUser.created_at)
         .getFullYear()
         .toString()
-      : dashboardUser?.member_since || "2026";
+    : dashboardUser?.member_since || "2026";
 
   const userData = {
     ...dashboardUser,
@@ -218,17 +233,24 @@ export default function Profile() {
     userData?.account_type || "customer";
 
   const isDistributor =
-    accountType === "distributor";
+    String(accountType).toLowerCase() === "distributor";
 
-  const products =
-    productsData?.data?.data ||
-    productsData?.data ||
-    productsData ||
-    [];
+  /* =========================================================================
+     PRODUCTS
+  ========================================================================= */
 
-  /* ========================================================================= */
-  /* LOGOUT                                                                    */
-  /* ========================================================================= */
+  const productResponse =
+    productsData?.data?.data ??
+    productsData?.data ??
+    productsData;
+
+  const products = Array.isArray(productResponse)
+    ? productResponse
+    : [];
+
+  /* =========================================================================
+     LOGOUT
+  ========================================================================= */
 
   const handleLogout = async () => {
     if (isLoggingOut) {
@@ -259,8 +281,7 @@ export default function Profile() {
         onError: () => {
           dispatch(
             showToast({
-              message:
-                "Logout failed. Please try again.",
+              message: "Logout failed. Please try again.",
               type: "error",
             }),
           );
@@ -281,9 +302,9 @@ export default function Profile() {
     }
   };
 
-  /* ========================================================================= */
-  /* PRODUCT NAVIGATION                                                        */
-  /* ========================================================================= */
+  /* =========================================================================
+     PRODUCT NAVIGATION
+  ========================================================================= */
 
   const handleProductClick = (slug: string) => {
     if (!slug) {
@@ -294,21 +315,26 @@ export default function Profile() {
     router.push(`/product/${slug}`);
   };
 
-  /* ========================================================================= */
-  /* SHELL                                                                     */
-  /* ========================================================================= */
+  /* =========================================================================
+     SHELL
+  ========================================================================= */
 
   const shellProps = {
-    userData, stats, accountType, activeTab,
+    userData,
+    stats,
+    accountType,
+    activeTab,
     onTabChange: handleTabChange,
     onLogout: handleLogout,
-    isLoggingOut, isSidebarOpen,
-    onMobileToggle: () => setIsSidebarOpen((prev) => !prev),
+    isLoggingOut,
+    isSidebarOpen,
+    onMobileToggle: () =>
+      setIsSidebarOpen((prev) => !prev),
   };
 
-  /* ========================================================================= */
-  /* LOADING                                                                   */
-  /* ========================================================================= */
+  /* =========================================================================
+     LOADING
+  ========================================================================= */
 
   if (
     isDashboardLoading ||
@@ -356,9 +382,9 @@ export default function Profile() {
     );
   }
 
-  /* ========================================================================= */
-  /* ERROR                                                                     */
-  /* ========================================================================= */
+  /* =========================================================================
+     ERROR
+  ========================================================================= */
 
   if (isDashboardError) {
     return (
@@ -397,9 +423,9 @@ export default function Profile() {
     );
   }
 
-  /* ========================================================================= */
-  /* OVERVIEW                                                                  */
-  /* ========================================================================= */
+  /* =========================================================================
+     OVERVIEW
+  ========================================================================= */
 
   const renderOverview = () => (
     <motion.div
@@ -416,6 +442,7 @@ export default function Profile() {
       className="space-y-7"
     >
       {/* HERO */}
+
       <motion.section
         initial={{
           opacity: 0,
@@ -480,6 +507,7 @@ export default function Profile() {
       </motion.section>
 
       {/* STATS + ORDER */}
+
       <section className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_1fr_1.45fr]">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:col-span-2">
           <StatsCard
@@ -519,11 +547,11 @@ export default function Profile() {
             value={
               isDistributor
                 ? commissionData?.total_points ||
-                stats?.points_earned ||
-                0
+                  stats?.points_earned ||
+                  0
                 : Number(
-                  stats?.average_rating || 0,
-                ).toFixed(1)
+                    stats?.average_rating || 0,
+                  ).toFixed(1)
             }
             label={
               isDistributor
@@ -533,11 +561,11 @@ export default function Profile() {
             icon={Award}
             subtitle={
               isDistributor
-                ? `${commissionData?.rank?.current_rank ||
-                "Bronze"
-                } rank`
-                : `${stats?.total_reviews || 0
-                } reviews`
+                ? `${
+                    commissionData?.rank?.current_rank ||
+                    "Bronze"
+                  } rank`
+                : `${stats?.total_reviews || 0} reviews`
             }
           />
         </div>
@@ -551,6 +579,7 @@ export default function Profile() {
       </section>
 
       {/* CART */}
+
       {Number(stats?.cart_items || 0) > 0 && (
         <motion.div
           initial={{
@@ -569,8 +598,10 @@ export default function Profile() {
             </div>
 
             <p className="text-[10px] text-[#6B5A38]">
-              You have <strong>{stats?.cart_items}</strong> item
-              {Number(stats?.cart_items) > 1 ? "s" : ""} in your cart.
+              You have <strong>{stats?.cart_items}</strong>{" "}
+              item
+              {Number(stats?.cart_items) > 1 ? "s" : ""} in
+              your cart.
             </p>
 
             <Link
@@ -584,6 +615,7 @@ export default function Profile() {
       )}
 
       {/* COMMISSION */}
+
       {isDistributor && commissionData && (
         <motion.div
           initial={{
@@ -643,49 +675,46 @@ export default function Profile() {
 
             {commissionData?.rank?.progress_percentage !==
               undefined && (
-                <div className="mt-5">
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="text-[9px] text-[#8B8C86]">
-                      Progress to{" "}
-                      {commissionData?.rank?.next_rank ||
-                        "Next Rank"}
-                    </span>
+              <div className="mt-5">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[9px] text-[#8B8C86]">
+                    Progress to{" "}
+                    {commissionData?.rank?.next_rank ||
+                      "Next Rank"}
+                  </span>
 
-                    <span className="text-[9px] font-bold text-[#252625]">
-                      {
-                        commissionData?.rank
-                          ?.progress_percentage
-                      }
-                      %
-                    </span>
-                  </div>
-
-                  <div className="h-2 overflow-hidden rounded-full bg-[#E9ECE6]">
-                    <div
-                      className="h-full rounded-full transition-all duration-500"
-                      style={{
-                        background:
-                          "linear-gradient(90deg, #3B5B43, #16281C)",
-                        width: `${Math.min(
-                          100,
-                          Math.max(
-                            0,
-                            Number(
-                              commissionData?.rank
-                                ?.progress_percentage || 0,
-                            ),
-                          ),
-                        )}%`,
-                      }}
-                    />
-                  </div>
+                  <span className="text-[9px] font-bold text-[#252625]">
+                    {commissionData?.rank?.progress_percentage}%
+                  </span>
                 </div>
-              )}
+
+                <div className="h-2 overflow-hidden rounded-full bg-[#E9ECE6]">
+                  <div
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{
+                      background:
+                        "linear-gradient(90deg, #3B5B43, #16281C)",
+                      width: `${Math.min(
+                        100,
+                        Math.max(
+                          0,
+                          Number(
+                            commissionData?.rank
+                              ?.progress_percentage || 0,
+                          ),
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </motion.div>
       )}
 
       {/* ACTIVITY */}
+
       <RecentActivity
         activities={recentActivity}
         activityFilter={activityFilter}
@@ -693,22 +722,20 @@ export default function Profile() {
         isDistributor={isDistributor}
       />
 
-      {/* PRODUCTS */}
+      {/* RECOMMENDED PRODUCTS */}
+
       <RecommendedProducts
-        products={
-          Array.isArray(products)
-            ? products
-            : []
-        }
+        products={products}
         isLoading={isProductsLoading}
         onProductClick={handleProductClick}
+        isDistributor={isDistributor}
       />
     </motion.div>
   );
 
-  /* ========================================================================= */
-  /* CONTENT                                                                   */
-  /* ========================================================================= */
+  /* =========================================================================
+     CONTENT
+  ========================================================================= */
 
   const renderContent = () => {
     switch (activeTab) {
@@ -743,13 +770,10 @@ export default function Profile() {
             }}
           >
             <RecommendedProducts
-              products={
-                Array.isArray(products)
-                  ? products
-                  : []
-              }
+              products={products}
               isLoading={isProductsLoading}
               onProductClick={handleProductClick}
+              isDistributor={isDistributor}
             />
           </motion.div>
         );
@@ -765,14 +789,16 @@ export default function Profile() {
     }
   };
 
-  /* ========================================================================= */
-  /* FINAL RETURN                                                              */
-  /* ========================================================================= */
+  /* =========================================================================
+     FINAL RETURN
+  ========================================================================= */
 
   return (
     <ProfileShell {...shellProps}>
       <div className="mx-auto w-full max-w-[1320px] px-5 py-7 md:px-8 xl:px-10">
+
         {/* BREADCRUMB */}
+
         <div className="mb-6 hidden items-center gap-2 lg:flex">
           <Link
             href="/"
@@ -799,6 +825,7 @@ export default function Profile() {
         </div>
 
         {/* MOBILE PROFILE HEADER */}
+
         <div className="mb-5 flex items-center justify-between rounded-[18px] border border-[#E6E7E1] bg-white p-4 shadow-[0_8px_24px_-20px_rgba(0,0,0,0.25)] lg:hidden">
           <div className="flex items-center gap-3">
             <div
@@ -811,9 +838,7 @@ export default function Profile() {
               {userData?.profile_image ? (
                 <img
                   src={userData.profile_image}
-                  alt={
-                    userData?.name || "User"
-                  }
+                  alt={userData?.name || "User"}
                   className="h-full w-full object-cover"
                 />
               ) : (
@@ -823,13 +848,11 @@ export default function Profile() {
 
             <div>
               <p className="text-[13px] font-semibold text-[#171717]">
-                {userData?.name ||
-                  "Guest User"}
+                {userData?.name || "Guest User"}
               </p>
 
               <p className="mt-0.5 max-w-[180px] truncate text-[9px] text-[#888981]">
-                {userData?.email ||
-                  "guest@email.com"}
+                {userData?.email || "guest@email.com"}
               </p>
             </div>
           </div>
@@ -842,15 +865,14 @@ export default function Profile() {
               font-bold uppercase
               tracking-[0.1em]
 
-              ${isDistributor
-                ? "border-[#EBD9B4] bg-[#FBF3E4] text-[#A9711F]"
-                : "border-[#DFE5DF] bg-[#F4F7F3] text-[#47604E]"
+              ${
+                isDistributor
+                  ? "border-[#EBD9B4] bg-[#FBF3E4] text-[#A9711F]"
+                  : "border-[#DFE5DF] bg-[#F4F7F3] text-[#47604E]"
               }
             `}
           >
-            {isDistributor
-              ? "Distributor"
-              : "Customer"}
+            {isDistributor ? "Distributor" : "Customer"}
           </span>
         </div>
 
