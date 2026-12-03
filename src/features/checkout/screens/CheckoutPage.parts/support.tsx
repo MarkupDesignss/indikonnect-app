@@ -113,11 +113,12 @@ export const INK = "#111827";
 
 
 // The backend returns the signed Axis PG fields in `axispg_checkout`.
-// Keep sandbox as the safe default. Set NEXT_PUBLIC_AXISPG_ENV=production
-// in the production deployment only after production merchant credentials are enabled.
+// Freecharge uses separate checkout hosts for sandbox and production.
+// Set NEXT_PUBLIC_AXISPG_ENV=production in the production build after the
+// production merchant credentials have been enabled.
 export const AXISPG_ENDPOINTS = {
   sandbox: "https://sandbox-axispg.freecharge.in/payment/v1/checkout",
-  production: "https://axispg.freecharge.in/payment/v1/checkout",
+  production: "https://secure-axispg.freecharge.in/payment/v1/checkout",
 } as const;
 
 
@@ -216,47 +217,69 @@ export function closeAxisPgPaymentTab(target: AxisPgPaymentTarget | null): void 
 export function getAxisPgFields(
   checkoutPayload: unknown,
 ): Array<{ name: string; value: string }> {
-  let checkout: unknown = checkoutPayload;
+  const parseObject = (value: unknown): Record<string, any> | null => {
+    let parsed = value;
 
-  if (typeof checkout === "string") {
-    try {
-      checkout = JSON.parse(checkout);
-    } catch {
-      throw new Error("Invalid Freecharge checkout response.");
+    if (typeof parsed === "string") {
+      const trimmed = parsed.trim();
+      if (!trimmed) return null;
+
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch {
+        return null;
+      }
+    }
+
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return null;
+    }
+
+    return parsed as Record<string, any>;
+  };
+
+  const root = parseObject(checkoutPayload);
+
+  if (!root) {
+    throw new Error("Invalid Freecharge checkout response.");
+  }
+
+  // APIs may return the signed fields directly or wrap them in `payload`,
+  // `data`, or `axispg_checkout`. Inspect known wrappers without changing
+  // either signed value.
+  const candidates: unknown[] = [
+    root,
+    root.payload,
+    root.data,
+    root.data?.payload,
+    root.axispg_checkout,
+    root.data?.axispg_checkout,
+  ];
+
+  for (const candidate of candidates) {
+    const source = parseObject(candidate);
+    if (!source) continue;
+
+    const clientId = String(
+      source.clientId ?? source.client_id ?? root.clientId ?? root.client_id ?? "",
+    ).trim();
+
+    const encData = String(
+      source.encData ?? source.enc_data ?? root.encData ?? root.enc_data ?? "",
+    ).trim();
+
+    if (clientId && encData) {
+      return [
+        { name: "clientId", value: clientId },
+        { name: "encData", value: encData },
+      ];
     }
   }
 
-  if (!checkout || typeof checkout !== "object" || Array.isArray(checkout)) {
-    throw new Error("Freecharge checkout details are missing.");
-  }
-
-  const checkoutObject = checkout as Record<string, any>;
-
-  const source =
-    checkoutObject.payload &&
-    typeof checkoutObject.payload === "object" &&
-    !Array.isArray(checkoutObject.payload)
-      ? checkoutObject.payload
-      : checkoutObject;
-
-  const clientId = String(
-    source.clientId ?? checkoutObject.clientId ?? "",
-  ).trim();
-
-  const encData = String(
-    source.encData ?? checkoutObject.encData ?? "",
-  ).trim();
-
-  if (!clientId || !encData) {
-    throw new Error("Freecharge clientId or encData is missing.");
-  }
-
-  return [
-    { name: "clientId", value: clientId },
-    { name: "encData", value: encData },
-  ];
+  throw new Error(
+    "Freecharge checkout details are incomplete. The API must return both clientId and encData.",
+  );
 }
-
 
 
 export const formatPrice = (value: any): string => {

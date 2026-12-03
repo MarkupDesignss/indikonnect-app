@@ -2440,14 +2440,13 @@ function ProductCardInner({
             {/* SIMILAR CARD PRICE — ALREADY EXCLUDES SHIPPING */}
 
             {isDistributor ? (
-              <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1 text-[11px]">
-                <span>
-                  BA Price{" "}
-                  <strong>
-                    ₹{money(item.price)}
-                  </strong>
-                </span>
-
+  <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1 text-[11px]">
+    <span className="!text-[#141414]">
+      BA Price{" "}
+      <strong className="!font-bold !text-[#141414]">
+        ₹{money(item.price)}
+      </strong>
+    </span>
                 {item.originalPrice > 0 && (
                   <span className="text-[#767D85]">
                     Retail Price{" "}

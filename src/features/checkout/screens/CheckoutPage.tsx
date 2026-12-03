@@ -33,7 +33,27 @@ import AddressFormModal from "@/features/checkout/screens/AddressFormModal";
 
 import { useRetryOrderMutation } from "@/lib/redux/api/order/orderApi";
 import { useGetUserProfileQuery } from "@/lib/redux/api/authApi";
-import { AXISPG_ENDPOINTS, AxisPgPaymentTarget, CheckoutSkeleton, CheckoutSummaryData, GatewayBrandIcon, INK, PAYMENT_GATEWAY_OPTIONS, PaymentGatewayId, RazorpayOrderData, closeAxisPgPaymentTab, formatPrice, getErrorMessage, getInitialGatewayId, getSafeHdfcUrl, isStockBypassEnabled, normalizeSummaryItems, openAxisPgPaymentTab, unwrapHdfc } from "@/features/checkout/screens/CheckoutPage.parts/support";
+import {
+  AXISPG_ENDPOINTS,
+  AxisPgPaymentTarget,
+  CheckoutSkeleton,
+  CheckoutSummaryData,
+  GatewayBrandIcon,
+  INK,
+  PAYMENT_GATEWAY_OPTIONS,
+  PaymentGatewayId,
+  RazorpayOrderData,
+  closeAxisPgPaymentTab,
+  formatPrice,
+  getAxisPgFields,
+  getErrorMessage,
+  getInitialGatewayId,
+  getSafeHdfcUrl,
+  isStockBypassEnabled,
+  normalizeSummaryItems,
+  openAxisPgPaymentTab,
+  unwrapHdfc,
+} from "@/features/checkout/screens/CheckoutPage.parts/support";
 import { CartSummary } from "@/features/checkout/screens/CheckoutPage.parts/CartSummary";
 import { PlaceOrderButton } from "@/features/checkout/screens/CheckoutPage.parts/PlaceOrderButton";
 import { DeleteConfirmModal } from "@/features/checkout/screens/CheckoutPage.parts/DeleteConfirmModal";
@@ -95,8 +115,8 @@ const poppins = Poppins({
 });
 
 /**
- * Send the new Freecharge checkout payload to the gateway.
- * The gateway request must contain ONLY `clientId` and `encData`.
+ * Send the signed Freecharge checkout fields returned by the backend to Axis PG.
+ * The backend generates the encrypted `encData`; the frontend only forwards it.
  */
 function submitFreechargeForm(
   checkoutPayload: unknown,
@@ -108,19 +128,9 @@ function submitFreechargeForm(
     );
   }
 
-  const payload = checkoutPayload as {
-    clientId?: unknown;
-    encData?: unknown;
-  } | null;
-
-  const clientId = String(payload?.clientId ?? "").trim();
-  const encData = String(payload?.encData ?? "").trim();
-
-  if (!clientId || !encData) {
-    throw new Error(
-      "Freecharge checkout details are incomplete. The API must return both clientId and encData.",
-    );
-  }
+  // Shared helper safely handles direct and supported nested API response shapes.
+  // It does not generate, decode, or modify the signed/encrypted encData value.
+  const fields = getAxisPgFields(checkoutPayload);
 
   const paymentDocument = target.window.document;
   const form = paymentDocument.createElement("form");
@@ -128,14 +138,9 @@ function submitFreechargeForm(
   form.method = "POST";
   form.action = AXISPG_CHECKOUT_ENDPOINT;
   form.target = "_self";
-  form.style.display = "none";
+  form.enctype = "application/x-www-form-urlencoded";
   form.acceptCharset = "UTF-8";
-
-  // Do not add legacy Axis PG fields here. Freecharge expects these two fields.
-  const fields = [
-    { name: "clientId", value: clientId },
-    { name: "encData", value: encData },
-  ];
+  form.style.display = "none";
 
   fields.forEach(({ name, value }) => {
     const input = paymentDocument.createElement("input");
@@ -146,11 +151,7 @@ function submitFreechargeForm(
   });
 
   paymentDocument.body.appendChild(form);
-  try {
-    form.submit();
-  } finally {
-    form.remove();
-  }
+  form.submit();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -254,7 +255,6 @@ function AddressSelectorModal({
                       , {address.city}, {address.state} - {address.postcode}
                     </p>
 
-                    {/* ✅ new — post office details */}
                     {(address.post_office || address.billing_post_office) && (
                       <p className="mt-1 text-[11px] text-gray-500">
                         {address.post_office && (
@@ -400,7 +400,6 @@ export default function CheckoutPage() {
     null,
   );
 
-  // New state for delete confirmation popup
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [addressToDelete, setAddressToDelete] = useState<Address | null>(null);
 
@@ -432,15 +431,11 @@ export default function CheckoutPage() {
   } = useGetAddressesQuery();
 
   const [createAddress, { isLoading: isCreating }] = useCreateAddressMutation();
-
   const [updateAddress, { isLoading: isUpdating }] = useUpdateAddressMutation();
-
   const [deleteAddress, { isLoading: isDeleting }] = useDeleteAddressMutation();
-
   const [setDefaultAddress] = useSetDefaultAddressMutation();
 
   const [placeOrder] = usePlaceOrderMutation();
-
   const [initiateHdfcPayment] = useInitiateHdfcPaymentMutation();
   const [retryOrder] = useRetryOrderMutation();
 
@@ -495,7 +490,6 @@ export default function CheckoutPage() {
     }
 
     const configuredGateway = (paymentGatewaySettings as any)?.active_gateway;
-
     const configuredGatewayId = getInitialGatewayId(configuredGateway);
 
     if (isRetryPaymentFlow && retryGatewayParam) {
@@ -505,7 +499,6 @@ export default function CheckoutPage() {
             ? configuredGatewayId
             : getInitialGatewayId(retryGatewayParam),
         );
-
         return;
       }
 
@@ -514,7 +507,6 @@ export default function CheckoutPage() {
         retryGatewayParam.includes("axis")
       ) {
         setSelectedGatewayId(getInitialGatewayId(retryGatewayParam));
-
         return;
       }
     }
@@ -554,20 +546,17 @@ export default function CheckoutPage() {
         const stillExists = availableDeliveryAddresses.find(
           (address) => address?.id === current.id,
         );
-
         if (stillExists) return stillExists;
       }
 
       const defaultAddress = availableDeliveryAddresses.find(
         (address) => address?.is_default === true,
       );
-
       if (defaultAddress) return defaultAddress;
 
       const deliveryAddress = availableDeliveryAddresses.find(
         (address) => address?.is_delivery === true,
       );
-
       if (deliveryAddress) return deliveryAddress;
 
       return availableDeliveryAddresses[0] || null;
@@ -584,7 +573,6 @@ export default function CheckoutPage() {
       ...(selectedDeliveryAddressId
         ? { address_id: selectedDeliveryAddressId }
         : {}),
-
       ...(isDirectCheckout
         ? {
           product_id: productId,
@@ -621,7 +609,6 @@ export default function CheckoutPage() {
 
   const getCheckoutTypeFromSummary = (response: any): "cart" | "buy_now" => {
     const apiType = response?.data?.checkout_type ?? response?.checkout_type;
-
     return apiType === "buy_now" || apiType === "cart" ? apiType : checkoutType;
   };
 
@@ -643,6 +630,7 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     let cancelled = false;
+
     const fetchAndCheckCartStock = async () => {
       if (checkoutType !== "cart") {
         setCartLines([]);
@@ -665,6 +653,7 @@ export default function CheckoutPage() {
         const normalItems = items.filter((item) =>
           !isStockBypassEnabled(summaryData, Number(item.product_id), items, item.variant_id),
         );
+
         if (normalItems.length === 0) {
           setUnavailableProductIds(new Set());
           return;
@@ -672,12 +661,15 @@ export default function CheckoutPage() {
 
         const cartId = Number((cartResp as any)?.data?.id);
         if (!Number.isInteger(cartId) || cartId <= 0) return;
+
         const stockRes = await checkCartStock({ cartId }).unwrap();
         if (cancelled) return;
+
         const stockItems: any[] = Array.isArray(stockRes?.data?.items)
           ? stockRes.data.items
           : [];
         const unavailable = new Set<number>();
+
         for (const item of normalItems) {
           const match = stockItems.find((stock: any) =>
             Number(stock.product_id) === Number(item.product_id) &&
@@ -685,10 +677,12 @@ export default function CheckoutPage() {
           ) ?? stockItems.find((stock: any) =>
             Number(stock.product_id) === Number(item.product_id),
           );
+
           if (!match || match.available !== true) {
             unavailable.add(Number(item.product_id));
           }
         }
+
         setUnavailableProductIds(unavailable);
       } catch (error) {
         console.error("Failed to check cart stock", error);
@@ -707,7 +701,6 @@ export default function CheckoutPage() {
         type: data.type || "Home",
         is_delivery: 1,
         is_billing: 1,
-        // ✅ explicit — guaranteed to be sent
         post_office: data.post_office,
         billing_post_office: data.billing_post_office,
       };
@@ -723,10 +716,8 @@ export default function CheckoutPage() {
         );
 
         await refetchAddresses();
-
         setIsAddressModalOpen(false);
         setEditingAddress(null);
-
         setTimeout(() => void refetchCheckoutSummary(), 100);
       }
     } catch (error: any) {
@@ -762,10 +753,8 @@ export default function CheckoutPage() {
         );
 
         await refetchAddresses();
-
         setIsAddressModalOpen(false);
         setEditingAddress(null);
-
         setTimeout(() => void refetchCheckoutSummary(), 100);
       }
     } catch (error: any) {
@@ -777,6 +766,7 @@ export default function CheckoutPage() {
       );
     }
   };
+
   const openDeleteConfirm = (address: Address) => {
     setAddressToDelete(address);
     setIsDeleteConfirmOpen(true);
@@ -809,10 +799,8 @@ export default function CheckoutPage() {
       }
 
       await refetchAddresses();
-
       setIsDeleteConfirmOpen(false);
       setAddressToDelete(null);
-
       setTimeout(() => void refetchCheckoutSummary(), 100);
     } catch (error: any) {
       dispatch(
@@ -841,7 +829,6 @@ export default function CheckoutPage() {
         );
 
         await refetchAddresses();
-
         setTimeout(() => void refetchCheckoutSummary(), 100);
       }
     } catch (error: any) {
@@ -862,13 +849,8 @@ export default function CheckoutPage() {
   const goToOrderConfirmation = (orderId: number, orderReference: string) => {
     const params = new URLSearchParams();
 
-    if (orderReference) {
-      params.set("order_reference", orderReference);
-    }
-
-    if (orderId) {
-      params.set("order_id", String(orderId));
-    }
+    if (orderReference) params.set("order_reference", orderReference);
+    if (orderId) params.set("order_id", String(orderId));
 
     router.replace(`/order-confirmation?${params.toString()}`);
   };
@@ -887,7 +869,6 @@ export default function CheckoutPage() {
           type: "error",
         }),
       );
-
       return;
     }
 
@@ -895,7 +876,6 @@ export default function CheckoutPage() {
     setOrderCreatedForCheckout(true);
 
     const params = new URLSearchParams(searchParams.toString());
-
     params.set("order_reference", normalizedReference);
     params.set("gateway", selectedGatewayId);
     params.set("payment_status", paymentStatus);
@@ -922,12 +902,10 @@ export default function CheckoutPage() {
       }
 
       const script = document.createElement("script");
-
       script.src = "https://checkout.razorpay.com/v1/checkout.js";
       script.async = true;
       script.onload = launch;
       script.onerror = () => reject(new Error("Failed to load Razorpay SDK"));
-
       document.body.appendChild(script);
     });
 
@@ -948,21 +926,17 @@ export default function CheckoutPage() {
       name: process.env.NEXT_PUBLIC_STORE_NAME || "Indiekonnect",
       description: `Order #${nextOrderData.orderReference}`,
       order_id: nextOrderData.razorpayOrderId,
-
       prefill: {
         name: selectedDeliveryAddress?.recipient_name || "",
         contact: selectedDeliveryAddress?.contact_number || "",
       },
-
       notes: {
         order_id: String(nextOrderData.orderId),
         order_reference: nextOrderData.orderReference,
       },
-
       theme: {
         color: INK,
       },
-
       handler: function (response: any) {
         console.log("Razorpay success:", response);
 
@@ -980,11 +954,9 @@ export default function CheckoutPage() {
 
         resolve(response);
       },
-
       modal: {
         ondismiss: function () {
           setIsSubmitting(false);
-
           enablePaymentRetry(nextOrderData.orderReference, "pending");
 
           dispatch(
@@ -1008,7 +980,6 @@ export default function CheckoutPage() {
 
       razorpay.on("payment.failed", function (response: any) {
         console.error("Razorpay payment failed:", response);
-
         setIsSubmitting(false);
 
         const errorMessage =
@@ -1061,6 +1032,7 @@ export default function CheckoutPage() {
         setUnavailableProductIds(new Set([productId]));
         throw new Error("Product is out of stock or insufficient quantity.");
       }
+
       setUnavailableProductIds(new Set());
       return;
     }
@@ -1098,12 +1070,14 @@ export default function CheckoutPage() {
       ) ?? stockResponse.data.items.find((item: any) =>
         Number(item.product_id) === Number(cartItem.product_id),
       );
+
       if (!responseItem || responseItem.available !== true) {
         unavailable.add(Number(cartItem.product_id));
       }
     }
 
     setUnavailableProductIds(unavailable);
+
     // `all_available` can be false because an allowed_purchsed=1 product is
     // out of stock. Only non-exempt cart items may block checkout.
     if (unavailable.size > 0) {
@@ -1121,7 +1095,6 @@ export default function CheckoutPage() {
     }
 
     const latest = latestResponse.data.data as CheckoutSummaryData;
-
     const latestTotal = Number(latest.grand_total);
 
     if (!Number.isFinite(latestTotal) || latestTotal <= 0) {
@@ -1148,7 +1121,6 @@ export default function CheckoutPage() {
           type: "error",
         }),
       );
-
       return;
     }
 
@@ -1159,10 +1131,7 @@ export default function CheckoutPage() {
           type: "info",
         }),
       );
-      setCheckoutNotice(
-        "Payment settings are still loading. Please try again.",
-      );
-
+      setCheckoutNotice("Payment settings are still loading. Please try again.");
       return;
     }
 
@@ -1173,7 +1142,6 @@ export default function CheckoutPage() {
           type: "error",
         }),
       );
-
       return;
     }
 
@@ -1207,7 +1175,6 @@ export default function CheckoutPage() {
       }
 
       const data = response.data;
-
       const returnedGateway = data.gateway || selectedGateway.paymentGateway;
 
       if (returnedGateway !== selectedGateway.paymentGateway) {
@@ -1221,12 +1188,15 @@ export default function CheckoutPage() {
       ).trim();
 
       const databaseOrderId = Number(data.order_id || 0);
-
       const amount = Number(data.total_amount || 0);
 
       if (selectedGateway.paymentGateway === "axispg") {
         const axisPgCheckout =
-          data.axispg_checkout ?? (response as any)?.axispg_checkout;
+          data.axispg_checkout ??
+          data.data?.axispg_checkout ??
+          data.payload?.axispg_checkout ??
+          (response as any)?.axispg_checkout ??
+          (response as any)?.data?.axispg_checkout;
 
         if (!axisPgCheckout) {
           throw new Error(
@@ -1256,7 +1226,6 @@ export default function CheckoutPage() {
         }
 
         const razorpayOrderId = String(data.razorpay_order_id || "").trim();
-
         const razorpayKey = String(data.razorpay_key || "").trim();
 
         if (!razorpayOrderId || !razorpayKey) {
@@ -1283,7 +1252,6 @@ export default function CheckoutPage() {
           razorpayOrderId,
           razorpayKey,
         });
-
         return;
       }
 
@@ -1302,7 +1270,6 @@ export default function CheckoutPage() {
           );
 
           window.location.assign(getSafeHdfcUrl(paymentLink));
-
           return;
         }
 
@@ -1342,9 +1309,7 @@ export default function CheckoutPage() {
 
   const handlePlaceOrder = async () => {
     setCheckoutNotice("");
-    if (paymentActionInProgress.current) {
-      return;
-    }
+    if (paymentActionInProgress.current) return;
 
     if (orderCreatedRef.current || orderCreatedForCheckout) {
       dispatch(
@@ -1354,7 +1319,6 @@ export default function CheckoutPage() {
           type: "info",
         }),
       );
-
       return;
     }
 
@@ -1394,7 +1358,6 @@ export default function CheckoutPage() {
           type: "error",
         }),
       );
-
       return;
     }
 
@@ -1405,10 +1368,7 @@ export default function CheckoutPage() {
           type: "info",
         }),
       );
-      setCheckoutNotice(
-        "Payment settings are still loading. Please try again.",
-      );
-
+      setCheckoutNotice("Payment settings are still loading. Please try again.");
       return;
     }
 
@@ -1420,13 +1380,13 @@ export default function CheckoutPage() {
         }),
       );
       setCheckoutNotice("Please choose a payment gateway.");
-
       return;
     }
 
     const blockingUnavailable = [...unavailableProductIds].filter((id) =>
       !isStockBypassEnabled(summaryData, id, cartLines),
     );
+
     if (blockingUnavailable.length > 0) {
       const message =
         "One or more products are out of stock. Please return to your cart and update them.";
@@ -1451,7 +1411,6 @@ export default function CheckoutPage() {
     }
 
     paymentActionInProgress.current = true;
-
     setIsSubmitting(true);
 
     let orderWasCreated = false;
@@ -1491,18 +1450,14 @@ export default function CheckoutPage() {
         address_id: selectedDeliveryAddress.id,
         grand_total: grandTotal,
         payment_gateway: selectedGateway.paymentGateway,
-
         summary_data: {
           subtotal: latestSummary.subtotal,
           coupon_discount: latestSummary.coupon_discount || 0,
-
           shipping_charge: latestSummary.shipping_cost || 0,
-          service_charge: latestSummary.service_charge || 0,  // ✅ NEW
+          service_charge: latestSummary.service_charge || 0,
           total_tax: latestSummary.total_tax,
           net_subtotal: latestSummary.subtotal_after_discount,
-
           tax_breakdown: latestSummary.tax_breakdown || [],
-
           ...(verifiedType === "buy_now" ? { items: buyNowItems } : {}),
         },
       };
@@ -1510,16 +1465,12 @@ export default function CheckoutPage() {
       if (verifiedType === "buy_now") {
         orderPayload.product_id = productId;
         orderPayload.quantity = quantity;
-
-        if (variantId > 0) {
-          orderPayload.variant_id = variantId;
-        }
+        if (variantId > 0) orderPayload.variant_id = variantId;
       }
 
       console.log("FINAL PLACE ORDER PAYLOAD:", orderPayload);
 
       const response = await placeOrder(orderPayload).unwrap();
-
       const rawResponse = response as any;
 
       const responseData =
@@ -1535,27 +1486,20 @@ export default function CheckoutPage() {
       }
 
       orderWasCreated = true;
-
       orderCreatedRef.current = true;
-
       setOrderCreatedForCheckout(true);
 
       void triggerGetCart();
-
       window.dispatchEvent(new CustomEvent("cart:refresh"));
 
       const anyData = responseData as any;
-
       const orderReferences = Array.isArray(anyData?.order_references)
         ? anyData.order_references
         : [];
-
       const orderIds = Array.isArray(anyData?.order_ids)
         ? anyData.order_ids
         : [];
-
       const orders = Array.isArray(anyData?.orders) ? anyData.orders : [];
-
       const firstOrder = orders[0];
 
       const orderId = Number(
@@ -1570,9 +1514,7 @@ export default function CheckoutPage() {
       ).trim();
 
       const razorpayOrderId = String(anyData?.razorpay_order_id || "").trim();
-
       const razorpayKey = String(anyData?.razorpay_key || "").trim();
-
       const amount = Number(
         anyData?.total_amount ?? firstOrder?.total_payable ?? grandTotal,
       );
@@ -1585,7 +1527,6 @@ export default function CheckoutPage() {
           ...new Set(
             [
               ...orderIds.map(Number),
-
               ...orders.map((order: any) => Number(order.order_id)),
             ].filter((id) => Number.isSafeInteger(id) && id > 0),
           ),
@@ -1603,7 +1544,6 @@ export default function CheckoutPage() {
           if (orderId > 0) {
             goToOrderConfirmation(orderId, orderReference);
           }
-
           return;
         }
 
@@ -1622,15 +1562,17 @@ export default function CheckoutPage() {
         }
 
         window.location.assign(getSafeHdfcUrl(initiation.payment_url));
-
         return;
       }
 
       if (selectedGateway.paymentGateway === "axispg") {
         const axisPgCheckout =
           anyData?.axispg_checkout ??
+          anyData?.data?.axispg_checkout ??
+          anyData?.payload?.axispg_checkout ??
           firstOrder?.axispg_checkout ??
-          rawResponse?.axispg_checkout;
+          rawResponse?.axispg_checkout ??
+          rawResponse?.data?.axispg_checkout;
 
         if (!axisPgCheckout) {
           throw new Error(
@@ -1716,7 +1658,6 @@ export default function CheckoutPage() {
             }),
           );
         }
-
         return;
       }
 
@@ -1725,7 +1666,6 @@ export default function CheckoutPage() {
       dispatch(showToast({ message, type: "error" }));
     } finally {
       paymentActionInProgress.current = false;
-
       setIsSubmitting(false);
     }
   };
@@ -1735,7 +1675,6 @@ export default function CheckoutPage() {
   // ───────────────────────────────────────────────────────────────────────────
 
   const hasUnavailable = unavailableProductIds.size > 0;
-
   const placeOrderDisabled = isSubmitting;
 
   const handleExitPayment = () => {
@@ -1752,7 +1691,6 @@ export default function CheckoutPage() {
     params.delete("show_repay");
 
     const query = params.toString();
-
     router.replace(query ? `/checkout?${query}` : "/checkout", {
       scroll: false,
     });
@@ -1777,11 +1715,8 @@ export default function CheckoutPage() {
         className={`${poppins.className} min-h-screen bg-[#F7FAF8] px-4 pb-4 pt-2 text-[#17231A] sm:px-6 sm:pt-3 lg:pb-12`}
       >
         <div className="mx-auto w-full max-w-[1160px]">
-
           {/* Breadcrumb + Checkout Progress */}
           <div className="mb-4 flex w-full flex-col gap-3 sm:mb-5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
-
-            {/* Left: Breadcrumb */}
             <nav
               aria-label="Breadcrumb"
               className="flex min-w-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap py-1 text-[11px] font-medium"
@@ -1814,7 +1749,7 @@ export default function CheckoutPage() {
                 Checkout
               </span>
             </nav>
-            {/* Right: Same Checkout Progress UI as Cart */}
+
             <CheckoutProgress
               currentStep={2}
               accountType={profileUserRole}
@@ -1838,6 +1773,7 @@ export default function CheckoutPage() {
               </button>
             </div>
           )}
+
           <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-6">
             <div className="space-y-4">
               {!isRetryPaymentFlow &&
@@ -1866,32 +1802,31 @@ export default function CheckoutPage() {
                           {selectedDeliveryAddress?.state}
                         </p>
 
-                        {/* ✅ new — post office details */}
                         {(selectedDeliveryAddress?.post_office ||
                           selectedDeliveryAddress?.billing_post_office) && (
-                            <p className="mt-0.5 text-[11px] text-[#87918A]">
-                              {selectedDeliveryAddress?.post_office && (
-                                <>
-                                  Post Office:{" "}
-                                  <span className="font-medium text-[#526258]">
-                                    {selectedDeliveryAddress.post_office}
-                                  </span>
-                                </>
+                          <p className="mt-0.5 text-[11px] text-[#87918A]">
+                            {selectedDeliveryAddress?.post_office && (
+                              <>
+                                Post Office:{" "}
+                                <span className="font-medium text-[#526258]">
+                                  {selectedDeliveryAddress.post_office}
+                                </span>
+                              </>
+                            )}
+                            {selectedDeliveryAddress?.post_office &&
+                              selectedDeliveryAddress?.billing_post_office && (
+                                <span className="mx-1">·</span>
                               )}
-                              {selectedDeliveryAddress?.post_office &&
-                                selectedDeliveryAddress?.billing_post_office && (
-                                  <span className="mx-1">·</span>
-                                )}
-                              {selectedDeliveryAddress?.billing_post_office && (
-                                <>
-                                  Billing Post Office:{" "}
-                                  <span className="font-medium text-[#526258]">
-                                    {selectedDeliveryAddress.billing_post_office}
-                                  </span>
-                                </>
-                              )}
-                            </p>
-                          )}
+                            {selectedDeliveryAddress?.billing_post_office && (
+                              <>
+                                Billing Post Office:{" "}
+                                <span className="font-medium text-[#526258]">
+                                  {selectedDeliveryAddress.billing_post_office}
+                                </span>
+                              </>
+                            )}
+                          </p>
+                        )}
                       </div>
 
                       <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
@@ -1920,9 +1855,7 @@ export default function CheckoutPage() {
                           <button
                             type="button"
                             onClick={() =>
-                              handleSetDefaultAddress(
-                                selectedDeliveryAddress.id,
-                              )
+                              handleSetDefaultAddress(selectedDeliveryAddress.id)
                             }
                             className="text-[12px] font-medium text-[#718077] underline underline-offset-4 transition hover:text-[#173E2B]"
                           >

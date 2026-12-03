@@ -257,7 +257,7 @@ export default function WalletPage() {
                 <h1 className="mt-2 text-[27px] font-extrabold tracking-[-.04em] text-white sm:text-[34px]">
                   My Wallet
                 </h1>
-
+   
                 <p className="mt-2 max-w-lg text-[12px] leading-5 text-blue-100/85 sm:text-[13px]">
                   Track balances, coin activity and withdrawal records.
                 </p>
