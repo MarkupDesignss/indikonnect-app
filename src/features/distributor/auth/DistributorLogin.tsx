@@ -218,7 +218,8 @@ export const DistributorLogin: React.FC = () => {
         (response as any)?.access_token || (response as any)?.token;
 
       if (!accessToken) {
-        setFormError("Login failed: No access token received");
+        setFormError("Unable to complete sign-in. Please try again later.");
+        setOfferRecovery(true);
         return;
       }
 
@@ -251,16 +252,40 @@ export const DistributorLogin: React.FC = () => {
       // =================================================
 
       window.location.replace(DISTRIBUTOR_HOME_URL);
-    } catch (err: any) {
-      const status = err?.status;
-      const code = err?.data?.code;
+    } catch (err: unknown) {
+      const apiError = err as {
+        status?: number | string;
+        originalStatus?: number;
+        data?: { code?: string };
+      } | null;
+
+      // RTK Query may return PARSING_ERROR with the original HTTP status.
+      const status =
+        apiError?.status === "PARSING_ERROR"
+          ? apiError.originalStatus
+          : apiError?.status;
+      const code = apiError?.data?.code;
+
+      // Offer recovery without revealing whether the account exists
+      // or its password hash is missing. Never send OTP automatically.
+      setOfferRecovery(true);
+
       if (status === 429) {
-        setFormError("Too many attempts. Please try again later.");
+        setFormError("Too many sign-in attempts. Please try again later.");
       } else if (status === 401 || code === "INVALID_CREDENTIALS") {
         setFormError(INVALID_LOGIN_MESSAGE);
-        setOfferRecovery(true);
+      } else if (status === 400 || status === 422) {
+        setFormError(
+          "Unable to sign in. Check your login details or reset your password.",
+        );
+      } else if (status === 403) {
+        setFormError(
+          "Unable to sign in. If the problem continues, contact support.",
+        );
       } else {
-        setFormError("Unable to sign in right now. Please try again.");
+        setFormError(
+          "Unable to sign in right now. Try again later or reset your password if you cannot access your account.",
+        );
       }
     }
   };
@@ -270,6 +295,7 @@ export const DistributorLogin: React.FC = () => {
   // =====================================================
 
   const openForgotPassword = () => {
+    if (isLoading) return;
     setFormSuccess(null);
     setShowForgotPassword(true);
   };
