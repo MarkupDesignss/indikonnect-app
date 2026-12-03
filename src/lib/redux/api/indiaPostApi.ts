@@ -1,8 +1,9 @@
-
 import { baseApi } from "@/lib/redux/api/baseApi";
 
 /**
- * India Post Office Details
+ * Browser only talks to Laravel /api/shipping/indiapost/*.
+ * Laravel adds the server-only x-internal-api-key when calling Node.js.
+ * NEVER place the internal key in this file or NEXT_PUBLIC_* variables.
  */
 export interface IndiaPostOffice {
   office_name?: string;
@@ -18,14 +19,11 @@ export interface IndiaPostOffice {
 }
 
 export interface IndiaPostPincodeResponse {
-  Message?: string;
-  Status?: string;
-  PostOffice?: IndiaPostOffice[] | null;
+  success: boolean;
+  data?: unknown;
+  message?: string;
 }
 
-/**
- * Business Parcel Tariff
- */
 export interface IndiaPostTariffParams {
   destinationPincode: string;
   weightGrams: number;
@@ -56,22 +54,13 @@ export interface IndiaPostTariffResponse {
 
 export const indiaPostApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    // Direct Postal Pincode API (No baseApi URL)
-    getIndiaPostPincode: builder.query<
-      IndiaPostPincodeResponse[],
-      string
-    >({
+    getIndiaPostPincode: builder.query<IndiaPostPincodeResponse, string>({
       query: (pincode) => ({
-        url: `https://api.postalpincode.in/pincode/${encodeURIComponent(
-          pincode
-        )}`,
+        url: `/pincode/${encodeURIComponent(pincode)}`,
         method: "GET",
-        responseHandler: "json",
       }),
       keepUnusedDataFor: 60,
     }),
-
-    // Business Parcel Tariff API (Laravel baseApi)
     getIndiaPostBusinessParcelTariff: builder.query<
       IndiaPostTariffResponse,
       IndiaPostTariffParams

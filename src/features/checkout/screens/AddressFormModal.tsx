@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -25,9 +26,348 @@ import {
   BillingAddressData,
   OTHER_OPTION,
   emptyBillingAddress,
-  parseIndiaPostData,
 } from "@/features/checkout/screens/AddressFormModal.parts/support";
 import { CustomDropdown } from "@/features/checkout/screens/AddressFormModal.parts/CustomDropdown";
+
+/* ============================================================
+   INDIA POST RESPONSE PARSER
+   Supports original India Post API + Laravel/Node wrappers.
+============================================================ */
+
+type IndiaPostRawOffice = Record<string, unknown>;
+
+type IndiaPostArea = {
+  value: string;
+  label: string;
+  office: string;
+  taluk: string;
+  village: string;
+  state: string;
+  city: string;
+};
+
+type ParsedIndiaPostData = {
+  states: string[];
+  cities: string[];
+  areas: IndiaPostArea[];
+};
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function indiaPostText(value: unknown): string {
+  return typeof value === "string" || typeof value === "number"
+    ? String(value).trim()
+    : "";
+}
+
+function normalizeIndiaPostKey(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/**
+ * Case-insensitive field matching.
+ *
+ * Supports:
+ * Name
+ * name
+ * office_name
+ * OfficeName
+ * State
+ * state_name
+ */
+function getIndiaPostField(
+  source: unknown,
+  aliases: string[]
+): unknown {
+  const obj = asRecord(source);
+
+  if (!obj) return undefined;
+
+  const normalizedAliases = new Set(
+    aliases.map(normalizeIndiaPostKey)
+  );
+
+  for (const [key, value] of Object.entries(obj)) {
+    if (
+      normalizedAliases.has(normalizeIndiaPostKey(key)) &&
+      value !== undefined &&
+      value !== null
+    ) {
+      return value;
+    }
+  }
+
+  return undefined;
+}
+
+const INDIA_POST_OFFICE_KEYS = [
+  "PostOffice",
+  "post_offices",
+  "postOffices",
+  "offices",
+  "postal_offices",
+];
+
+const INDIA_POST_WRAPPER_KEYS = [
+  "data",
+  "result",
+  "response",
+  "body",
+  "payload",
+  "results",
+  "records",
+  "items",
+];
+
+/**
+ * Checks whether an object is an individual post office.
+ *
+ * Original API:
+ * {
+ *   Name: "Modi Nagar",
+ *   BranchType: "Sub Post Office",
+ *   District: "Ghaziabad",
+ *   State: "Uttar Pradesh",
+ *   Block: "Hapur"
+ * }
+ */
+function isIndiaPostOffice(
+  office: Record<string, unknown>
+): boolean {
+  const name = indiaPostText(
+    getIndiaPostField(office, [
+      "Name",
+      "office_name",
+      "officeName",
+    ])
+  );
+
+  const state = indiaPostText(
+    getIndiaPostField(office, [
+      "State",
+      "state_name",
+      "state",
+    ])
+  );
+
+  return Boolean(name && state);
+}
+
+/**
+ * Supports:
+ *
+ * 1. Root API array:
+ *    [{ Message, Status, PostOffice: [...] }]
+ *
+ * 2. Laravel response:
+ *    { success: true, data: [...] }
+ *
+ * 3. Nested Node response:
+ *    { success: true, data: { data: [...] } }
+ *
+ * 4. Normalized response:
+ *    { post_offices: [...] }
+ *
+ * 5. Direct office list:
+ *    [{ Name, District, State }]
+ */
+function readIndiaPostOffices(
+  payload: unknown,
+  depth = 0
+): IndiaPostRawOffice[] {
+  if (depth > 8) return [];
+
+  if (Array.isArray(payload)) {
+    return payload.flatMap((item) =>
+      readIndiaPostOffices(item, depth + 1)
+    );
+  }
+
+  const obj = asRecord(payload);
+
+  if (!obj) return [];
+
+  // First check the original India Post PostOffice field.
+  const postOffice = getIndiaPostField(
+    obj,
+    INDIA_POST_OFFICE_KEYS
+  );
+
+  if (postOffice !== undefined && postOffice !== null) {
+    return readIndiaPostOffices(
+      postOffice,
+      depth + 1
+    );
+  }
+
+  // Handle a direct office record.
+  if (isIndiaPostOffice(obj)) {
+    return [obj];
+  }
+
+  // Handle Laravel / Node response wrappers.
+  for (const key of INDIA_POST_WRAPPER_KEYS) {
+    const nested = getIndiaPostField(obj, [key]);
+
+    if (nested === undefined || nested === null) {
+      continue;
+    }
+
+    const offices = readIndiaPostOffices(
+      nested,
+      depth + 1
+    );
+
+    if (offices.length > 0) {
+      return offices;
+    }
+  }
+
+  return [];
+}
+
+/**
+ * Converts the original India Post response into the format
+ * consumed by the existing address dropdowns.
+ */
+function parseIndiaPostData(
+  payload: unknown
+): ParsedIndiaPostData {
+  const offices = readIndiaPostOffices(payload);
+
+  if (!offices.length) {
+    return {
+      states: [],
+      cities: [],
+      areas: [],
+    };
+  }
+
+  const states: string[] = [];
+  const cities: string[] = [];
+  const areas: IndiaPostArea[] = [];
+
+  const usedAreaValues = new Set<string>();
+  const usedStates = new Set<string>();
+  const usedCities = new Set<string>();
+
+  offices.forEach((officeData, index) => {
+    const office = indiaPostText(
+      getIndiaPostField(officeData, [
+        "Name",
+        "office_name",
+        "officeName",
+        "name",
+      ])
+    ).replace(/\s+(BO|SO|HO)$/i, "");
+
+    const state = indiaPostText(
+      getIndiaPostField(officeData, [
+        "State",
+        "state_name",
+        "state",
+      ])
+    );
+
+    const city = indiaPostText(
+      getIndiaPostField(officeData, [
+        "District",
+        "district_name",
+        "district",
+        "city_name",
+        "city",
+      ])
+    );
+
+    const taluk = indiaPostText(
+      getIndiaPostField(officeData, [
+        "Block",
+        "BlockName",
+        "Taluk",
+        "taluk_name",
+        "sub_district_name",
+        "SubDistrict",
+      ])
+    );
+
+    const village = indiaPostText(
+      getIndiaPostField(officeData, [
+        "Village",
+        "VillageName",
+        "village_name",
+        "village",
+      ])
+    );
+
+    // Collect unique states.
+    if (state) {
+      const stateKey = state.toLowerCase();
+
+      if (!usedStates.has(stateKey)) {
+        usedStates.add(stateKey);
+        states.push(state);
+      }
+    }
+
+    // Collect unique districts / cities.
+    if (city) {
+      const cityKey = city.toLowerCase();
+
+      if (!usedCities.has(cityKey)) {
+        usedCities.add(cityKey);
+        cities.push(city);
+      }
+    }
+
+    if (!office) return;
+
+    // Keep the area values unique even if office names repeat.
+    const baseValue = office;
+    const valueKey = baseValue.toLowerCase();
+
+    const value = usedAreaValues.has(valueKey)
+      ? `${baseValue}__${index}`
+      : baseValue;
+
+    usedAreaValues.add(valueKey);
+
+    // Make labels useful when a PIN has multiple post offices.
+    const labelParts = [
+      office,
+      taluk,
+      village,
+    ].filter(
+      (item, itemIndex, items) =>
+        Boolean(item) &&
+        items.findIndex(
+          (entry) =>
+            entry.toLowerCase() === item.toLowerCase()
+        ) === itemIndex
+    );
+
+    areas.push({
+      value,
+      label: labelParts.join(" — ") || office,
+      office,
+      taluk,
+      village,
+      state,
+      city,
+    });
+  });
+
+  return {
+    states,
+    cities,
+    areas,
+  };
+}
 
 /* ============================================================
    REUSABLE COMPONENTS
@@ -281,6 +621,11 @@ export default function AddressFormModal({
     skip: !billingPostcodeForLookup || (!inline && !isOpen),
     refetchOnMountOrArgChange: true,
   });
+
+  /* ============================================================
+     PARSE INDIA POST RESPONSE
+     Root array and nested data are both supported.
+  ============================================================ */
 
   const {
     states: mainStates,
