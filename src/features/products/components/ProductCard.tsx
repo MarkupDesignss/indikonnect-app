@@ -34,7 +34,6 @@ import {
 import Fallback from "../../../../public/indiekonnect-web/images/test.jpg";
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
 
-
 /* -------------------------------------------------------------------------- */
 /* DISTRIBUTOR OFFER PRICE                                                    */
 /* -------------------------------------------------------------------------- */
@@ -51,7 +50,7 @@ const distributorOfferPrice = (item: any, base: number): number => {
       value !== null &&
       value !== undefined &&
       value !== "" &&
-      Number(value) > 0,
+      Number(value) > 0
   );
 
   if (finalPrice !== undefined) return Number(finalPrice);
@@ -67,7 +66,7 @@ const distributorOfferPrice = (item: any, base: number): number => {
       value !== null &&
       value !== undefined &&
       value !== "" &&
-      Number.isFinite(Number(value)),
+      Number.isFinite(Number(value))
   );
 
   const percent = Number(rawPercent ?? 0);
@@ -101,7 +100,6 @@ type ProductCategory =
 
 export interface Product {
   id: number | string;
-
   is_primary?: number | boolean | string;
   name?: string;
   slug?: string | null;
@@ -121,12 +119,17 @@ export interface Product {
 
   retail_mrp?: string | number | null;
   retail_price?: string | number | null;
+
   distributor_mrp?: string | number | null;
   distributor_price?: string | number | null;
 
   effective_price?: string | number | null;
   effective_mrp?: string | number | null;
+
   retail_discount_percentage?: string | number | null;
+
+  /* Shipping charge from product API */
+  shipping_charge?: string | number | null;
 
   stock_quantity?: string | number | null;
   stockQuantity?: string | number | null;
@@ -145,6 +148,7 @@ export interface Product {
   is_trending?: boolean;
   is_deal_of_the_day?: boolean;
   is_active_deal?: boolean;
+
   sale_type?: string;
 
   description?: string | null;
@@ -169,11 +173,13 @@ export interface Product {
   discount?: string | number | null;
 
   image?: string;
+
   rating?: string | number | null;
   reviews?: string | number | null;
-  inStock?: boolean;
 
+  inStock?: boolean;
   badge?: string;
+
   peopleBoughtThisWeek?: number;
   people_bought_this_week?: number;
 
@@ -232,19 +238,21 @@ const num = (value: unknown): number => {
 
 const isPurchaseAllowedWithoutStock = (item: any): boolean => {
   const value =
-    item?.allowed_purchsed ?? item?.product?.allowed_purchsed;
+    item?.allowed_purchsed ??
+    item?.product?.allowed_purchsed;
 
   return (
     value === true ||
     value === 1 ||
-    (typeof value === "string" &&
-      ["1", "true"].includes(value.trim().toLowerCase()))
+    (
+      typeof value === "string" &&
+      ["1", "true"].includes(value.trim().toLowerCase())
+    )
   );
 };
 
-const money = (value: unknown): string => {
-  return num(value).toLocaleString("en-IN");
-};
+const money = (value: unknown): string =>
+  num(value).toLocaleString("en-IN");
 
 const normalizeImageUrl = (value?: string | null): string => {
   if (!value) return "";
@@ -254,6 +262,66 @@ const normalizeImageUrl = (value?: string | null): string => {
     .replace(/\\\//g, "/")
     .replace(/\\/g, "");
 };
+
+/* -------------------------------------------------------------------------- */
+/* SHIPPING CHARGE DEDUCTION FORMULA                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Get shipping charge from product API.
+ *
+ * API example:
+ * shipping_charge: "1500.00"
+ *
+ * Supports both shipping_charge and shippingCharge.
+ */
+const getShippingCharge = (item: any): number => {
+  const shipping = num(
+    item?.shipping_charge ??
+    item?.shippingCharge ??
+    item?.product?.shipping_charge
+  );
+
+  return Math.max(0, shipping);
+};
+
+/**
+ * IMPORTANT SHIPPING PRICE FORMULA
+ *
+ * Final Display Price = Original Price - Shipping Charge
+ *
+ * Customer Example:
+ * Retail Price       = 61,175
+ * Shipping Charge    =  1,500
+ * Final Retail Price = 59,675
+ *
+ * Distributor Example:
+ * BA Price           = 57,875
+ * Shipping Charge    =  1,500
+ * Final BA Price     = 56,375
+ *
+ * MRP is also calculated after deducting shipping.
+ *
+ * Math.max(0) prevents negative prices.
+ *
+ * NOTE:
+ * This formula is ONLY for displaying product card prices.
+ * Original API product data, cart payload and checkout payload
+ * are not modified by this calculation.
+ */
+const priceAfterShipping = (
+  amount: unknown,
+  item: any
+): number => {
+  const originalPrice = num(amount);
+  const shippingCharge = getShippingCharge(item);
+
+  return Math.max(0, originalPrice - shippingCharge);
+};
+
+/* -------------------------------------------------------------------------- */
+/* PRODUCT SLUG                                                               */
+/* -------------------------------------------------------------------------- */
 
 const getProductSlug = (product: Product): string => {
   const validSlug = (value: unknown): string => {
@@ -290,8 +358,14 @@ const getProductSlug = (product: Product): string => {
     if (slug) return slug;
   }
 
-  return product?.id != null ? String(product.id).trim() : "";
+  return product?.id != null
+    ? String(product.id).trim()
+    : "";
 };
+
+/* -------------------------------------------------------------------------- */
+/* COLOR HELPERS                                                              */
+/* -------------------------------------------------------------------------- */
 
 const COLOR_HEX: Record<string, string> = {
   black: "#181818",
@@ -330,48 +404,36 @@ const detectColor = (value: unknown): string => {
 const variantLabel = (v: any): string =>
   String(
     v?.color?.name ??
-      v?.variant_attributes?.color ??
-      v?.attributes?.color ??
-      v?.color_name ??
-      v?.colour ??
-      v?.color ??
-      v?.attribute_value ??
-      v?.value ??
-      v?.name ??
-      v?.title ??
-      "",
+    v?.variant_attributes?.color ??
+    v?.attributes?.color ??
+    v?.color_name ??
+    v?.colour ??
+    v?.color ??
+    v?.attribute_value ??
+    v?.value ??
+    v?.name ??
+    v?.title ??
+    ""
   ).trim();
 
 const getVariantImage = (v: any): string =>
   normalizeImageUrl(
     v?.image_url ??
-      v?.variant_image_url ??
-      v?.primary_image_url ??
-      v?.image ??
-      v?.images?.[0]?.image_url ??
-      v?.images?.[0]?.url ??
-      "",
+    v?.variant_image_url ??
+    v?.primary_image_url ??
+    v?.image ??
+    v?.images?.[0]?.image_url ??
+    v?.images?.[0]?.url ??
+    ""
   );
 
 /* -------------------------------------------------------------------------- */
 /* RETAIL MRP HELPER                                                          */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Distributor cards must always show the actual retail price as the
- * crossed-out reference price.
- *
- * Priority:
- * 1. retail_mrp
- * 2. retail_price
- * 3. originalPrice
- *
- * effective_mrp is intentionally not used here because it can contain
- * a distributor-specific effective price.
- */
 const getRetailMrp = (
   item: any,
-  fallback: number = 0,
+  fallback: number = 0
 ): number => {
   const candidates = [
     item?.retail_mrp,
@@ -401,7 +463,7 @@ const getBrandName = (product: Product): string => {
   return String(
     typeof rawBrand === "string"
       ? rawBrand
-      : rawBrand?.name ?? "",
+      : rawBrand?.name ?? ""
   ).trim();
 };
 
@@ -411,15 +473,13 @@ const getCategoryName = (product: Product): string => {
   const categoryValue =
     typeof rawCategory === "string"
       ? rawCategory
-      : rawCategory?.name ??
-        rawCategory?.title ??
-        "";
+      : rawCategory?.name ?? rawCategory?.title ?? "";
 
   return String(
     categoryValue ||
-      product?.category_name ||
-      product?.category_title ||
-      "",
+    product?.category_name ||
+    product?.category_title ||
+    ""
   ).trim();
 };
 
@@ -435,42 +495,53 @@ function ProductCardInner({
   const router = useRouter();
   const dispatch = useDispatch();
 
-  const { hasToken: hasTokenHook, appType } = useTokenCheck();
+  const {
+    hasToken: hasTokenHook,
+    appType,
+  } = useTokenCheck();
 
   const hasToken = hasTokenProp ?? hasTokenHook;
 
-  /* -------------------------------- APP TYPE ----------------------------- */
-
   const currentAppType = appType;
-
   const isDistributor = currentAppType === "distributor";
+
   const placeholder = Fallback;
 
-  /* -------------------------------- STATE -------------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* STATE                                                                   */
+  /* ---------------------------------------------------------------------- */
 
   const [imageIndex, setImageIndex] = useState(0);
   const [imageLoaded, setImageLoaded] = useState(false);
+
   const [hovered, setHovered] = useState(false);
+
   const [adding, setAdding] = useState(false);
   const [buying, setBuying] = useState(false);
+
   const [wishlistLoading, setWishlistLoading] = useState(false);
 
   const [wishlisted, setWishlisted] = useState(
-    Boolean(product?.is_wishlisted ?? product?.isWishlisted),
+    Boolean(product?.is_wishlisted ?? product?.isWishlisted)
   );
 
   const [showSimilarDrawer, setShowSimilarDrawer] = useState(false);
 
-  /* -------------------------------- DRAG --------------------------------- */
-
   const [dragX, setDragX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
 
+  /* ---------------------------------------------------------------------- */
+  /* REFS                                                                    */
+  /* ---------------------------------------------------------------------- */
+
   const hasMoved = useRef(false);
+
   const dragStartX = useRef(0);
   const dragStartY = useRef(0);
   const dragLatestX = useRef(0);
+
   const dragActiveRef = useRef(false);
+
   const suppressClickUntil = useRef(0);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -478,12 +549,16 @@ function ProductCardInner({
   const hoverIntervalRef =
     useRef<ReturnType<typeof setInterval> | null>(null);
 
-  /* -------------------------------- API ---------------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* API                                                                     */
+  /* ---------------------------------------------------------------------- */
 
   const [addToCart] = useAddToCartMutation();
+
   const [checkProductStock] = useCheckProductStockMutation();
 
   const [addToWishlist] = useAddToWishlistMutation();
+
   const [removeFromWishlist] = useRemoveFromWishlistMutation();
 
   const {
@@ -493,15 +568,19 @@ function ProductCardInner({
     skip: hasToken !== true,
   });
 
-  /* ------------------------------ CATEGORY ID ---------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* CATEGORY ID                                                             */
+  /* ---------------------------------------------------------------------- */
 
   const categoryId = useMemo(() => {
     const value =
       product?.category_id ??
       product?.categoryId ??
-      (typeof product?.category === "object"
-        ? product?.category?.id
-        : null);
+      (
+        typeof product?.category === "object"
+          ? product?.category?.id
+          : null
+      );
 
     const parsed = Number(value);
 
@@ -514,22 +593,33 @@ function ProductCardInner({
     product?.category,
   ]);
 
-  /* -------------------------- SIMILAR CATEGORY API ----------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* SIMILAR CATEGORY API                                                    */
+  /* ---------------------------------------------------------------------- */
 
   const {
     data: categoryProductsData,
     isLoading: isSimilarLoading,
     isFetching: isSimilarFetching,
-  } = useGetProductsByCategoryQuery(categoryId as number, {
-    skip:
-      !categoryId ||
-      (!showSimilarDrawer &&
-        Number(categoryId) !== 6 &&
-        !(Array.isArray(product?.variants) &&
-          product.variants.length > 0) &&
-        !(Array.isArray(product?.variant_products) &&
-          product.variant_products.length > 0)),
-  });
+  } = useGetProductsByCategoryQuery(
+    categoryId as number,
+    {
+      skip:
+        !categoryId ||
+        (
+          !showSimilarDrawer &&
+          Number(categoryId) !== 6 &&
+          !(
+            Array.isArray(product?.variants) &&
+            product.variants.length > 0
+          ) &&
+          !(
+            Array.isArray(product?.variant_products) &&
+            product.variant_products.length > 0
+          )
+        ),
+    }
+  );
 
   const similarApiList = useMemo(() => {
     const raw = categoryProductsData as any;
@@ -544,12 +634,14 @@ function ProductCardInner({
     return [];
   }, [categoryProductsData]);
 
-  /* ------------------------------ WISHLIST SYNC -------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* WISHLIST SYNC                                                           */
+  /* ---------------------------------------------------------------------- */
 
   useEffect(() => {
     if (hasToken !== true) {
       setWishlisted(
-        Boolean(product?.is_wishlisted ?? product?.isWishlisted),
+        Boolean(product?.is_wishlisted ?? product?.isWishlisted)
       );
 
       return;
@@ -558,7 +650,7 @@ function ProductCardInner({
     if (wishlistData?.data) {
       const exists = wishlistData.data.some(
         (item: any) =>
-          Number(item?.product_id) === Number(product?.id),
+          Number(item?.product_id) === Number(product?.id)
       );
 
       setWishlisted(exists);
@@ -571,21 +663,28 @@ function ProductCardInner({
     hasToken,
   ]);
 
-  /* ---------------------------- RESET PRODUCT IMAGE ---------------------- */
-
   useEffect(() => {
     setImageIndex(0);
     setImageLoaded(false);
     setDragX(0);
   }, [product?.id]);
 
-  /* ------------------------------ DRAWER SCROLL -------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* DRAWER SCROLL LOCK                                                      */
+  /* ---------------------------------------------------------------------- */
 
   useEffect(() => {
-    if (!showSimilarDrawer || typeof document === "undefined") return;
+    if (
+      !showSimilarDrawer ||
+      typeof document === "undefined"
+    ) {
+      return;
+    }
 
     const previousOverflow = document.body.style.overflow;
-    const previousPaddingRight = document.body.style.paddingRight;
+
+    const previousPaddingRight =
+      document.body.style.paddingRight;
 
     const scrollbarWidth =
       window.innerWidth - document.documentElement.clientWidth;
@@ -598,11 +697,15 @@ function ProductCardInner({
 
     return () => {
       document.body.style.overflow = previousOverflow;
-      document.body.style.paddingRight = previousPaddingRight;
+
+      document.body.style.paddingRight =
+        previousPaddingRight;
     };
   }, [showSimilarDrawer]);
 
-  /* -------------------------------- ESC KEY ------------------------------ */
+  /* ---------------------------------------------------------------------- */
+  /* ESC KEY                                                                 */
+  /* ---------------------------------------------------------------------- */
 
   useEffect(() => {
     if (!showSimilarDrawer) return;
@@ -620,16 +723,18 @@ function ProductCardInner({
     };
   }, [showSimilarDrawer]);
 
-  /* ------------------------------- BASIC DATA ---------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* BASIC DATA                                                              */
+  /* ---------------------------------------------------------------------- */
 
   const brandName = useMemo(
     () => getBrandName(product),
-    [product],
+    [product]
   );
 
   const categoryName = useMemo(
     () => getCategoryName(product),
-    [product],
+    [product]
   );
 
   const productName =
@@ -637,54 +742,89 @@ function ProductCardInner({
 
   const productSlug = useMemo(
     () => getProductSlug(product),
-    [product],
+    [product]
   );
 
-  const productUrl = useMemo(() => {
-    if (!productSlug) return "/products";
-
-    return `/product/${encodeURIComponent(productSlug)}`;
-  }, [productSlug]);
+  const productUrl = useMemo(
+    () =>
+      productSlug
+        ? `/product/${encodeURIComponent(productSlug)}`
+        : "/products",
+    [productSlug]
+  );
 
   /* ---------------------------------------------------------------------- */
-  /* MAIN PRODUCT PRICE                                                      */
+  /* MAIN PRODUCT PRICE — SHIPPING DEDUCTION                                 */
   /* ---------------------------------------------------------------------- */
 
-  const retailPrice = num(
+  // Original retail price from API.
+  const retailPriceBeforeShipping = num(
     product?.retail_price ??
-      product?.effective_price ??
-      product?.price,
+    product?.effective_price ??
+    product?.price
   );
 
-  const distributorPrice = num(product?.distributor_price);
+  // Original distributor / BA price from API.
+  const distributorPriceBeforeShipping = num(
+    product?.distributor_price
+  );
 
-  // Selling price: distributor uses distributor_price.
-  const price =
-    isDistributor && distributorPrice > 0
-      ? distributorOfferPrice(product, distributorPrice)
-      : retailPrice;
+  // Apply distributor offer first, then deduct shipping.
+  const rawSellingPrice =
+    isDistributor && distributorPriceBeforeShipping > 0
+      ? distributorOfferPrice(
+          product,
+          distributorPriceBeforeShipping
+        )
+      : retailPriceBeforeShipping;
 
   /**
-   * IMPORTANT:
-   * For distributors, crossed-out MRP must come from RETAIL price fields.
-   * Never use distributor_mrp for this display.
+   * FINAL PRODUCT CARD PRICE
+   *
+   * Customer:
+   * retail_price - shipping_charge
+   *
+   * Distributor:
+   * distributor_price / offer price - shipping_charge
+   *
+   * Example:
+   * Retail: 61,175 - 1,500 = 59,675
+   * BA:     57,875 - 1,500 = 56,375
    */
-  const retailMrp = getRetailMrp(product, retailPrice);
+  const price = priceAfterShipping(
+    rawSellingPrice,
+    product
+  );
 
-  const mrp = retailMrp > 0 ? retailMrp : retailPrice;
+  // Retail MRP is also reduced by shipping for consistent display.
+  const retailMrpBeforeShipping = getRetailMrp(
+    product,
+    retailPriceBeforeShipping
+  );
 
-  /* -------------------------------- STOCK -------------------------------- */
+  const mrp = priceAfterShipping(
+    retailMrpBeforeShipping,
+    product
+  );
+
+  /* ---------------------------------------------------------------------- */
+  /* STOCK                                                                   */
+  /* ---------------------------------------------------------------------- */
 
   const stockQuantity = num(
-    product?.stock_quantity ?? product?.stockQuantity,
+    product?.stock_quantity ??
+    product?.stockQuantity
   );
 
   const lowStockThreshold = num(
-    product?.low_stock_threshold ?? product?.lowStockThreshold,
+    product?.low_stock_threshold ??
+    product?.lowStockThreshold
   );
 
   const rawStatus = String(
-    product?.stock_status ?? product?.stockStatus ?? "",
+    product?.stock_status ??
+    product?.stockStatus ??
+    ""
   ).toLowerCase();
 
   const hasStockQuantity =
@@ -707,20 +847,26 @@ function ProductCardInner({
     !isPurchaseAllowedWithoutStock(product) &&
     inStock &&
     stockQuantity > 0 &&
-    (rawStatus === "low_stock" ||
-      (lowStockThreshold > 0 &&
-        stockQuantity <= lowStockThreshold));
+    (
+      rawStatus === "low_stock" ||
+      (
+        lowStockThreshold > 0 &&
+        stockQuantity <= lowStockThreshold
+      )
+    );
 
-  /* -------------------------------- RATING ------------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* RATING                                                                  */
+  /* ---------------------------------------------------------------------- */
 
   const rating = num(
     product?.reviews_summary?.average_rating ??
-      product?.rating,
+    product?.rating
   );
 
   const reviewCount = num(
     product?.reviews_summary?.total_reviews ??
-      product?.reviews,
+    product?.reviews
   );
 
   const hasRating =
@@ -728,7 +874,9 @@ function ProductCardInner({
     rating <= 5 &&
     reviewCount > 0;
 
-  /* -------------------------------- IMAGES ------------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* IMAGES                                                                  */
+  /* ---------------------------------------------------------------------- */
 
   const images = useMemo(() => {
     if (
@@ -736,7 +884,9 @@ function ProductCardInner({
       product.images.length > 0 &&
       typeof product.images[0] === "string"
     ) {
-      const cleaned = (product.images as string[])
+      const cleaned = (
+        product.images as string[]
+      )
         .map((url) => normalizeImageUrl(url))
         .filter(Boolean);
 
@@ -761,7 +911,7 @@ function ProductCardInner({
 
         return {
           url: normalizeImageUrl(
-            item?.image_url || item?.url,
+            item?.image_url || item?.url
           ),
           primary: Boolean(item?.is_primary),
           sortOrder: num(item?.sort_order),
@@ -781,7 +931,7 @@ function ProductCardInner({
     }
 
     const primary = normalizeImageUrl(
-      product?.primary_image_url,
+      product?.primary_image_url
     );
 
     if (primary) return [primary];
@@ -798,14 +948,15 @@ function ProductCardInner({
     placeholder.src,
   ]);
 
-  /* --------------------------- REGISTER PRODUCTS ------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* REGISTER PRODUCTS                                                       */
+  /* ---------------------------------------------------------------------- */
 
   const [listingVersion, setListingVersion] = useState(0);
 
   useEffect(() => {
-    const notify = () => {
+    const notify = () =>
       setListingVersion((version) => version + 1);
-    };
 
     listingListeners.add(notify);
 
@@ -819,7 +970,9 @@ function ProductCardInner({
     };
   }, [product, allProducts]);
 
-  /* ------------------------------ VARIANT OPTIONS ------------------------ */
+  /* ---------------------------------------------------------------------- */
+  /* VARIANT OPTIONS                                                         */
+  /* ---------------------------------------------------------------------- */
 
   const variantOptions = useMemo(() => {
     const pool = new Map<string, Product>();
@@ -843,20 +996,25 @@ function ProductCardInner({
     pool.set(String(product.id), product);
 
     const currentId = String(product.id);
+
     const candidates = [...pool.values()];
 
     const familyIds = new Set<string>([currentId]);
+
     const linkRows: any[] = [];
+
     const seenRows = new Set<string>();
 
     const getLinks = (owner: Product): any[] => {
       const rows: any[] = [];
 
-      for (const field of [
-        "variants",
-        "variant_products",
-        "color_variants",
-      ] as const) {
+      for (
+        const field of [
+          "variants",
+          "variant_products",
+          "color_variants",
+        ] as const
+      ) {
         if (Array.isArray(owner?.[field])) {
           rows.push(...owner[field]);
         }
@@ -872,12 +1030,14 @@ function ProductCardInner({
         if (!owner?.id) continue;
 
         const ownerId = String(owner.id);
+
         const rows = getLinks(owner);
 
-        const explicitlyRelated = rows.some((row) =>
-          familyIds.has(
-            String(row?.product_id ?? row?.id ?? ""),
-          ),
+        const explicitlyRelated = rows.some(
+          (row) =>
+            familyIds.has(
+              String(row?.product_id ?? row?.id ?? "")
+            )
         );
 
         const parentRelated =
@@ -947,8 +1107,11 @@ function ProductCardInner({
         byId.set(id, {
           ...byId.get(id),
           ...full,
+
           hax_color:
-            byId.get(id)?.hax_color ?? full.hax_color,
+            byId.get(id)?.hax_color ??
+            full.hax_color,
+
           product_variant_id:
             byId.get(id)?.product_variant_id ??
             full.product_variant_id,
@@ -968,18 +1131,17 @@ function ProductCardInner({
 
       const apiHex = String(
         value?.hax_color ??
-          value?.hex_color ??
-          value?.hex_code ??
-          value?.color_hex ??
-          value?.hex ??
-          "",
+        value?.hex_color ??
+        value?.hex_code ??
+        value?.color_hex ??
+        value?.hex ??
+        ""
       ).trim();
 
-      const hex = /^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/.test(
-        apiHex,
-      )
-        ? apiHex
-        : (color && COLOR_HEX[color]) || "";
+      const hex =
+        /^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/.test(apiHex)
+          ? apiHex
+          : (color && COLOR_HEX[color]) || "";
 
       const image =
         getVariantImage(value) ||
@@ -987,39 +1149,58 @@ function ProductCardInner({
 
       return {
         key,
+
         name: String(
           value?.name ??
-            value?.product?.name ??
-            label,
+          value?.product?.name ??
+          label
         ),
+
         label: color || label,
         color,
         hex,
+
         image,
+
         images: Array.isArray(value?.images)
           ? value.images
           : [],
+
         slug: value?.slug,
+
         productId: Number(key),
+
         variantId:
-          value?.product_variant_id ?? value?.variant_id,
+          value?.product_variant_id ??
+          value?.variant_id,
+
         isCurrent: key === currentId,
+
         stock: value?.stock_quantity,
+
         price:
           value?.retail_price ??
           value?.effective_price ??
           value?.price,
 
-        // Retail MRP for the variant.
-        // distributor_mrp intentionally excluded.
         mrp: getRetailMrp(value, 0),
 
         distributorPrice: value?.distributor_price,
+
         distributorMrp: value?.distributor_mrp,
+
+        // SHIPPING CHARGE:
+        // Keep each variant's shipping charge so its own
+        // selling price and MRP can be calculated correctly.
+        shippingCharge: getShippingCharge(value),
+
         offerSource: value,
+
         allowed_purchsed: value?.allowed_purchsed,
+
         stockStatus:
-          value?.stock_status ?? value?.stockStatus,
+          value?.stock_status ??
+          value?.stockStatus,
       };
     });
   }, [
@@ -1030,10 +1211,14 @@ function ProductCardInner({
     listingVersion,
   ]);
 
-  /* ---------------------------- SELECTED VARIANT ------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* SELECTED VARIANT                                                        */
+  /* ---------------------------------------------------------------------- */
 
-  const [selectedVariantKey, setSelectedVariantKey] =
-    useState<string | null>(null);
+  const [
+    selectedVariantKey,
+    setSelectedVariantKey,
+  ] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedVariantKey(null);
@@ -1046,19 +1231,23 @@ function ProductCardInner({
 
   const selectedVariant =
     variantOptions.find(
-      (variant) => variant.key === selectedVariantKey,
+      (variant) => variant.key === selectedVariantKey
     ) ??
     variantOptions.find((variant) => variant.isCurrent) ??
     variantOptions[0];
 
-  /* ---------------------------- SELECTED IMAGES -------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* SELECTED IMAGES                                                         */
+  /* ---------------------------------------------------------------------- */
 
   const selectedImages = useMemo(() => {
     if (!selectedVariant || selectedVariant.isCurrent) {
       return images;
     }
 
-    const selectedId = String(selectedVariant.productId);
+    const selectedId = String(
+      selectedVariant.productId
+    );
 
     const fullSibling = [
       ...(Array.isArray(allProducts) ? allProducts : []),
@@ -1068,7 +1257,7 @@ function ProductCardInner({
       (item: any) =>
         String(item?.id) === selectedId &&
         Array.isArray(item?.images) &&
-        item.images.length > 0,
+        item.images.length > 0
     );
 
     const fullGallery =
@@ -1077,18 +1266,22 @@ function ProductCardInner({
       [];
 
     const gallery = (
-      Array.isArray(fullGallery) ? fullGallery : []
+      Array.isArray(fullGallery)
+        ? fullGallery
+        : []
     )
       .map((item: any) => ({
         url: normalizeImageUrl(
           typeof item === "string"
             ? item
-            : item?.image_url ?? item?.url,
+            : item?.image_url ?? item?.url
         ),
+
         order:
           typeof item === "string"
             ? 0
             : num(item?.sort_order),
+
         primary:
           typeof item === "string"
             ? false
@@ -1098,19 +1291,24 @@ function ProductCardInner({
       .sort(
         (a, b) =>
           Number(b.primary) - Number(a.primary) ||
-          a.order - b.order,
+          a.order - b.order
       )
       .map((item) => item.url);
 
     const thumbnail = normalizeImageUrl(
-      selectedVariant.image,
+      selectedVariant.image
     );
 
     const result = [
-      ...new Set([...gallery, thumbnail].filter(Boolean)),
+      ...new Set([
+        ...gallery,
+        thumbnail,
+      ].filter(Boolean)),
     ];
 
-    return result.length > 0 ? result : images;
+    return result.length > 0
+      ? result
+      : images;
   }, [
     selectedVariant,
     images,
@@ -1127,55 +1325,88 @@ function ProductCardInner({
   const displayedProductName =
     selectedVariant?.name || productName;
 
-  const displayedProductUrl = selectedVariant?.slug
-    ? `/product/${encodeURIComponent(selectedVariant.slug)}`
-    : productUrl;
+  const displayedProductUrl =
+    selectedVariant?.slug
+      ? `/product/${encodeURIComponent(selectedVariant.slug)}`
+      : productUrl;
 
   /* ---------------------------------------------------------------------- */
-  /* SELECTED VARIANT PRICE                                                  */
+  /* SELECTED VARIANT PRICE — SHIPPING DEDUCTION                             */
   /* ---------------------------------------------------------------------- */
 
-  const selectedRetailPrice = num(selectedVariant?.price);
-
-  const selectedDistributorPrice = num(
-    selectedVariant?.distributorPrice,
+  const selectedRetailPrice = num(
+    selectedVariant?.price
   );
 
-  const selectedRetailMrp = num(selectedVariant?.mrp);
+  const selectedDistributorPrice = num(
+    selectedVariant?.distributorPrice
+  );
 
-  const displayedPrice =
-    selectedVariant && !selectedVariant.isCurrent
-      ? isDistributor && selectedDistributorPrice > 0
-        ? distributorOfferPrice(
-            selectedVariant?.offerSource,
-            selectedDistributorPrice,
-          )
-        : selectedRetailPrice
-      : price;
+  const selectedRetailMrp = num(
+    selectedVariant?.mrp
+  );
+
+  // Get shipping charge belonging to the selected variant.
+  const selectedVariantShipping =
+    Math.max(
+      0,
+      num(selectedVariant?.shippingCharge)
+    );
+
+  // First calculate offer price, then deduct shipping.
+  const selectedRawSellingPrice =
+    isDistributor && selectedDistributorPrice > 0
+      ? distributorOfferPrice(
+          selectedVariant?.offerSource,
+          selectedDistributorPrice
+        )
+      : selectedRetailPrice;
 
   /**
-   * Always show the retail MRP as the crossed price.
-   * Never show distributor_mrp here.
+   * SELECTED VARIANT FORMULA:
+   *
+   * Variant selling price - Variant shipping charge.
+   *
+   * The original selected product remains untouched.
    */
+  const displayedPrice =
+    selectedVariant && !selectedVariant.isCurrent
+      ? Math.max(
+          0,
+          selectedRawSellingPrice -
+            selectedVariantShipping
+        )
+      : price;
+
+  // Deduct selected variant shipping from MRP as well.
   const displayedMrp =
     selectedVariant && !selectedVariant.isCurrent
-      ? getRetailMrp(
-          selectedVariant?.offerSource,
-          selectedRetailMrp > 0
-            ? selectedRetailMrp
-            : selectedRetailPrice,
+      ? Math.max(
+          0,
+          getRetailMrp(
+            selectedVariant?.offerSource,
+            selectedRetailMrp > 0
+              ? selectedRetailMrp
+              : selectedRetailPrice
+          ) - selectedVariantShipping
         )
       : mrp;
 
+  // Discount is calculated from the final displayed prices.
   const displayedDiscount =
-    displayedPrice > 0 && displayedMrp > displayedPrice
+    displayedPrice > 0 &&
+    displayedMrp > displayedPrice
       ? Math.round(
-          ((displayedMrp - displayedPrice) / displayedMrp) *
-            100,
+          (
+            (displayedMrp - displayedPrice) /
+            displayedMrp
+          ) * 100
         )
       : 0;
 
-  /* ---------------------------- SELECTED PRODUCT STOCK ------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* SELECTED PRODUCT STOCK                                                  */
+  /* ---------------------------------------------------------------------- */
 
   const selectedPurchaseSource =
     selectedVariant && !selectedVariant.isCurrent
@@ -1186,15 +1417,17 @@ function ProductCardInner({
         ].find(
           (entry: any) =>
             String(entry?.id) ===
-            String(selectedVariant.productId),
+            String(selectedVariant.productId)
         ) ?? selectedVariant.offerSource
       : product;
 
   const purchaseWithoutStock =
-    isPurchaseAllowedWithoutStock(selectedPurchaseSource);
+    isPurchaseAllowedWithoutStock(
+      selectedPurchaseSource
+    );
 
   const selectedStockStatus = String(
-    selectedVariant?.stockStatus ?? "",
+    selectedVariant?.stockStatus ?? ""
   ).toLowerCase();
 
   const displayedStock = purchaseWithoutStock
@@ -1218,11 +1451,13 @@ function ProductCardInner({
 
   const totalImages = selectedImages.length;
 
-  /* ------------------------------ SIMILAR PRODUCTS ----------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* SIMILAR VARIANT PRODUCTS                                                */
+  /* ---------------------------------------------------------------------- */
 
   const similarProducts = useMemo(() => {
     const activeId = String(
-      selectedVariant?.productId ?? product.id,
+      selectedVariant?.productId ?? product.id
     );
 
     const pool = new Map<string, any>();
@@ -1243,29 +1478,53 @@ function ProductCardInner({
       .filter(
         (variant, index, all) =>
           all.findIndex(
-            (entry) => entry.key === variant.key,
-          ) === index,
+            (entry) => entry.key === variant.key
+          ) === index
       )
       .map((variant) => {
-        const full = pool.get(String(variant.productId));
-
-        const retail = num(
-          full?.retail_price ?? variant.price ?? 0,
+        const full = pool.get(
+          String(variant.productId)
         );
 
-        const distributor = num(full?.distributor_price);
+        const retail = num(
+          full?.retail_price ??
+          variant.price ??
+          0
+        );
 
-        const sellingPrice =
+        const distributor = num(
+          full?.distributor_price
+        );
+
+        // Calculate selling price before shipping deduction.
+        const rawSellingPrice =
           isDistributor && distributor > 0
-            ? distributorOfferPrice(full ?? variant, distributor)
+            ? distributorOfferPrice(
+                full ?? variant.offerSource,
+                distributor
+              )
             : retail;
 
-        // FIX: Crossed-out price is always retail MRP.
-        const originalPrice = getRetailMrp(
-          full ?? variant,
-          num(variant.mrp) > 0
-            ? num(variant.mrp)
-            : retail,
+        // Use sibling shipping charge; fall back to variant API data.
+        const shippingCharge =
+          getShippingCharge(full) ||
+          getShippingCharge(variant.offerSource);
+
+        // Final BA / Retail selling price after shipping deduction.
+        const sellingPrice = Math.max(
+          0,
+          rawSellingPrice - shippingCharge
+        );
+
+        // Retail reference MRP after shipping deduction.
+        const originalPrice = Math.max(
+          0,
+          getRetailMrp(
+            full ?? variant,
+            num(variant.mrp) > 0
+              ? num(variant.mrp)
+              : retail
+          ) - shippingCharge
         );
 
         const galleryImage = Array.isArray(full?.images)
@@ -1274,8 +1533,8 @@ function ProductCardInner({
                 normalizeImageUrl(
                   typeof entry === "string"
                     ? entry
-                    : entry?.image_url ?? entry?.url,
-                ),
+                    : entry?.image_url ?? entry?.url
+                )
               )
               .find(Boolean)
           : "";
@@ -1287,17 +1546,18 @@ function ProductCardInner({
           PLACEHOLDER;
 
         const status = String(
-          full?.stock_status ?? "",
+          full?.stock_status ?? ""
         ).toLowerCase();
 
-        const stock = isPurchaseAllowedWithoutStock(
-          full ?? variant.offerSource,
-        )
-          ? true
-          : full?.stock_quantity != null
-            ? num(full.stock_quantity) > 0 &&
-              status !== "out_of_stock"
-            : true;
+        const stock =
+          isPurchaseAllowedWithoutStock(
+            full ?? variant.offerSource
+          )
+            ? true
+            : full?.stock_quantity != null
+              ? num(full.stock_quantity) > 0 &&
+                status !== "out_of_stock"
+              : true;
 
         const rawBrand =
           full?.brand_name ??
@@ -1308,45 +1568,64 @@ function ProductCardInner({
 
         return {
           id: variant.productId,
+
           name: String(
-            full?.name ?? variant.name ?? "Variant",
+            full?.name ??
+            variant.name ??
+            "Variant"
           ),
+
           slug: String(
-            full?.slug ?? variant.slug ?? variant.productId,
+            full?.slug ??
+            variant.slug ??
+            variant.productId
           ),
+
           brand:
-            typeof rawBrand === "string" ? rawBrand : "",
+            typeof rawBrand === "string"
+              ? rawBrand
+              : "",
+
           category: String(
             typeof full?.category === "string"
               ? full.category
               : full?.category?.name ??
-                  full?.category_name ??
-                  categoryName ??
-                  "",
+                full?.category_name ??
+                categoryName ??
+                ""
           ),
+
           label: variant.label,
           hex: variant.hex,
+
           image,
+
           price: sellingPrice,
           originalPrice,
+
           discount:
-            originalPrice > sellingPrice && sellingPrice > 0
+            originalPrice > sellingPrice &&
+            sellingPrice > 0
               ? Math.round(
-                  ((originalPrice - sellingPrice) /
-                    originalPrice) *
-                    100,
+                  (
+                    (originalPrice - sellingPrice) /
+                    originalPrice
+                  ) * 100
                 )
               : 0,
+
           rating: num(
             full?.reviews_summary?.average_rating ??
-              full?.reviews?.summary?.average_rating ??
-              full?.rating,
+            full?.reviews?.summary?.average_rating ??
+            full?.rating
           ),
+
           reviews: num(
             full?.reviews_summary?.total_reviews ??
-              full?.reviews?.summary?.total_reviews ??
-              full?.reviews,
+            full?.reviews?.summary?.total_reviews ??
+            full?.reviews
           ),
+
           inStock: stock,
         };
       });
@@ -1361,7 +1640,9 @@ function ProductCardInner({
     listingVersion,
   ]);
 
-  /* ---------------------------- CATEGORY SIMILAR ------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* CATEGORY SIMILAR PRODUCTS — SHIPPING DEDUCTION                          */
+  /* ---------------------------------------------------------------------- */
 
   const categorySimilarProducts = useMemo(() => {
     if (!categoryId) return [];
@@ -1369,7 +1650,7 @@ function ProductCardInner({
     const excludedIds = new Set([
       String(product.id),
       ...variantOptions.map((variant) =>
-        String(variant.productId),
+        String(variant.productId)
       ),
     ]);
 
@@ -1381,9 +1662,11 @@ function ProductCardInner({
       const candidateCategory =
         candidate.category_id ??
         candidate.categoryId ??
-        (typeof candidate.category === "object"
-          ? candidate.category?.id
-          : null);
+        (
+          typeof candidate.category === "object"
+            ? candidate.category?.id
+            : null
+        );
 
       if (
         candidateCategory != null &&
@@ -1401,11 +1684,15 @@ function ProductCardInner({
       const candidateCategory =
         candidate.category_id ??
         candidate.categoryId ??
-        (typeof candidate.category === "object"
-          ? candidate.category?.id
-          : null);
+        (
+          typeof candidate.category === "object"
+            ? candidate.category?.id
+            : null
+        );
 
-      if (Number(candidateCategory) !== categoryId) continue;
+      if (Number(candidateCategory) !== categoryId) {
+        continue;
+      }
 
       if (!byId.has(String(candidate.id))) {
         byId.set(String(candidate.id), candidate);
@@ -1415,29 +1702,40 @@ function ProductCardInner({
     return [...byId.values()]
       .filter(
         (candidate) =>
-          !excludedIds.has(String(candidate.id)),
+          !excludedIds.has(String(candidate.id))
       )
       .slice(0, 18)
       .map((candidate) => {
         const retail = num(
           candidate.retail_price ??
-            candidate.effective_price ??
-            candidate.price,
+          candidate.effective_price ??
+          candidate.price
         );
 
         const distributor = num(
-          candidate.distributor_price,
+          candidate.distributor_price
         );
 
-        const sellingPrice =
+        // Calculate offer price before deducting shipping.
+        const rawSellingPrice =
           isDistributor && distributor > 0
-            ? distributorOfferPrice(candidate, distributor)
+            ? distributorOfferPrice(
+                candidate,
+                distributor
+              )
             : retail;
 
-        // FIX: Retail MRP, not distributor_mrp/effective_mrp.
-        const originalPrice = getRetailMrp(
-          candidate,
-          retail,
+        // FINAL SIMILAR PRODUCT PRICE:
+        // Original price - candidate shipping charge.
+        const sellingPrice = priceAfterShipping(
+          rawSellingPrice,
+          candidate
+        );
+
+        // Retail MRP also deducts the same shipping charge.
+        const originalPrice = priceAfterShipping(
+          getRetailMrp(candidate, retail),
+          candidate
         );
 
         const rawBrand =
@@ -1445,39 +1743,43 @@ function ProductCardInner({
           candidate.brandName ??
           candidate.brand;
 
-        const galleryImage = Array.isArray(candidate.images)
+        const galleryImage = Array.isArray(
+          candidate.images
+        )
           ? candidate.images
               .map((image: any) =>
                 normalizeImageUrl(
                   typeof image === "string"
                     ? image
-                    : image?.image_url ?? image?.url,
-                ),
+                    : image?.image_url ?? image?.url
+                )
               )
               .find(Boolean)
           : "";
 
         const stockStatus = String(
           candidate.stock_status ??
-            candidate.stockStatus ??
-            "",
+          candidate.stockStatus ??
+          ""
         ).toLowerCase();
 
         const quantity =
           candidate.stock_quantity ??
           candidate.stockQuantity;
 
-        const candidateInStock = isPurchaseAllowedWithoutStock(
-          candidate,
-        )
-          ? true
-          : typeof candidate.inStock === "boolean"
-            ? candidate.inStock
-            : ["out_of_stock", "sold_out", "inactive"].includes(
-                  stockStatus,
-                )
-              ? false
-              : quantity == null || num(quantity) > 0;
+        const candidateInStock =
+          isPurchaseAllowedWithoutStock(candidate)
+            ? true
+            : typeof candidate.inStock === "boolean"
+              ? candidate.inStock
+              : [
+                  "out_of_stock",
+                  "sold_out",
+                  "inactive",
+                ].includes(stockStatus)
+                ? false
+                : quantity == null ||
+                  num(quantity) > 0;
 
         const candidateCategoryName =
           typeof candidate.category === "string"
@@ -1489,41 +1791,59 @@ function ProductCardInner({
 
         return {
           id: candidate.id,
-          name: String(candidate.name ?? "Product"),
-          slug: String(
-            candidate.slug || candidate.id,
+
+          name: String(
+            candidate.name ?? "Product"
           ),
+
+          slug: String(
+            candidate.slug || candidate.id
+          ),
+
           brand:
             typeof rawBrand === "string"
               ? rawBrand
               : rawBrand?.name ?? "",
-          category: String(candidateCategoryName ?? ""),
+
+          category: String(
+            candidateCategoryName ?? ""
+          ),
+
           label: "",
           hex: "",
+
           image:
             galleryImage ||
-            normalizeImageUrl(candidate.primary_image_url) ||
+            normalizeImageUrl(
+              candidate.primary_image_url
+            ) ||
             normalizeImageUrl(candidate.image) ||
             PLACEHOLDER,
+
           price: sellingPrice,
           originalPrice,
+
           discount:
             sellingPrice > 0 &&
             originalPrice > sellingPrice
               ? Math.round(
-                  ((originalPrice - sellingPrice) /
-                    originalPrice) *
-                    100,
+                  (
+                    (originalPrice - sellingPrice) /
+                    originalPrice
+                  ) * 100
                 )
               : 0,
+
           rating: num(
             candidate.reviews_summary?.average_rating ??
-              candidate.rating,
+            candidate.rating
           ),
+
           reviews: num(
             candidate.reviews_summary?.total_reviews ??
-              candidate.reviews,
+            candidate.reviews
           ),
+
           inStock: candidateInStock,
         };
       });
@@ -1537,7 +1857,8 @@ function ProductCardInner({
     categoryName,
   ]);
 
-  const isShowingVariants = similarProducts.length > 0;
+  const isShowingVariants =
+    similarProducts.length > 0;
 
   const drawerProducts = isShowingVariants
     ? similarProducts
@@ -1545,11 +1866,13 @@ function ProductCardInner({
 
   const canShowSimilar = Boolean(
     categoryId ||
-      isShowingVariants ||
-      categorySimilarProducts.length,
+    isShowingVariants ||
+    categorySimilarProducts.length
   );
 
-  /* --------------------------- AUTO IMAGE CHANGE ------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* AUTO IMAGE CHANGE                                                       */
+  /* ---------------------------------------------------------------------- */
 
   useEffect(() => {
     if (hoverIntervalRef.current) {
@@ -1557,12 +1880,17 @@ function ProductCardInner({
       hoverIntervalRef.current = null;
     }
 
-    if (hovered && totalImages > 1 && !isDragging) {
+    if (
+      hovered &&
+      totalImages > 1 &&
+      !isDragging
+    ) {
       hoverIntervalRef.current = setInterval(() => {
         setImageLoaded(false);
 
         setImageIndex(
-          (previous) => (previous + 1) % totalImages,
+          (previous) =>
+            (previous + 1) % totalImages
         );
       }, 2700);
     }
@@ -1575,26 +1903,34 @@ function ProductCardInner({
     };
   }, [hovered, totalImages, isDragging]);
 
-  /* --------------------------- BADGE / PEOPLE BOUGHT --------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* BADGE / PEOPLE BOUGHT                                                   */
+  /* ---------------------------------------------------------------------- */
 
   const badge =
     product?.badge?.trim() ||
-    (product?.is_deal_of_the_day
-      ? "Deal of the Day"
-      : product?.sale_type === "today_best"
-        ? "Best Seller"
-        : "");
+    (
+      product?.is_deal_of_the_day
+        ? "Deal of the Day"
+        : product?.sale_type === "today_best"
+          ? "Best Seller"
+          : ""
+    );
 
   const peopleBought = num(
     product?.peopleBoughtThisWeek ??
-      product?.people_bought_this_week,
+    product?.people_bought_this_week
   );
 
-  /* -------------------------------- LOGIN -------------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* LOGIN                                                                   */
+  /* ---------------------------------------------------------------------- */
 
   const requireLogin = (): boolean => {
     if (hasToken !== true) {
-      const loginPath = isDistributor ? "/distributor/login" : "/login";
+      const loginPath = isDistributor
+        ? "/distributor/login"
+        : "/login";
 
       router.push(loginPath);
 
@@ -1604,7 +1940,9 @@ function ProductCardInner({
     return true;
   };
 
-  /* ------------------------------ CARD CLICK ----------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* CARD CLICK                                                              */
+  /* ---------------------------------------------------------------------- */
 
   const handleCardClick = () => {
     if (
@@ -1623,12 +1961,14 @@ function ProductCardInner({
     router.push(displayedProductUrl);
   };
 
-  /* ------------------------------ DRAG HANDLERS -------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* DRAG HANDLERS                                                           */
+  /* ---------------------------------------------------------------------- */
 
   const getClientXY = (
     event:
       | React.MouseEvent<HTMLDivElement>
-      | React.TouchEvent<HTMLDivElement>,
+      | React.TouchEvent<HTMLDivElement>
   ): { x: number; y: number } => {
     if ("touches" in event) {
       return {
@@ -1646,7 +1986,7 @@ function ProductCardInner({
   const handleDragStart = (
     event:
       | React.MouseEvent<HTMLDivElement>
-      | React.TouchEvent<HTMLDivElement>,
+      | React.TouchEvent<HTMLDivElement>
   ) => {
     if (totalImages <= 1) return;
 
@@ -1659,16 +1999,21 @@ function ProductCardInner({
     dragActiveRef.current = true;
 
     setIsDragging(true);
+
     hasMoved.current = false;
+
     setDragX(0);
   };
 
   const handleDragMove = (
     event:
       | React.MouseEvent<HTMLDivElement>
-      | React.TouchEvent<HTMLDivElement>,
+      | React.TouchEvent<HTMLDivElement>
   ) => {
-    if (!dragActiveRef.current || totalImages <= 1) {
+    if (
+      !dragActiveRef.current ||
+      totalImages <= 1
+    ) {
       return;
     }
 
@@ -1703,7 +2048,7 @@ function ProductCardInner({
   const handleDragEnd = (
     event?:
       | React.MouseEvent<HTMLDivElement>
-      | React.TouchEvent<HTMLDivElement>,
+      | React.TouchEvent<HTMLDivElement>
   ) => {
     if (!dragActiveRef.current) return;
 
@@ -1721,19 +2066,24 @@ function ProductCardInner({
 
     const threshold = Math.min(
       60,
-      (containerRef.current?.offsetWidth || 300) * 0.18,
+      (containerRef.current?.offsetWidth || 300) * 0.18
     );
 
-    if (Math.abs(dx) >= threshold && totalImages > 1) {
+    if (
+      Math.abs(dx) >= threshold &&
+      totalImages > 1
+    ) {
       hasMoved.current = true;
-      suppressClickUntil.current = Date.now() + 450;
+
+      suppressClickUntil.current =
+        Date.now() + 450;
 
       setImageLoaded(false);
 
       setImageIndex((previous) =>
         dx < 0
           ? (previous + 1) % totalImages
-          : (previous - 1 + totalImages) % totalImages,
+          : (previous - 1 + totalImages) % totalImages
       );
     }
 
@@ -1741,12 +2091,15 @@ function ProductCardInner({
     setIsDragging(false);
   };
 
-  /* --------------------------- FRESH STOCK VALIDATION -------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* FRESH STOCK VALIDATION                                                  */
+  /* ---------------------------------------------------------------------- */
 
   const actionLockRef = useRef(false);
 
   const checkFreshStock = async (): Promise<boolean> => {
     const id = Number(selectedProductId);
+
     const quantity = Number(cartPayload.quantity);
 
     if (
@@ -1756,7 +2109,7 @@ function ProductCardInner({
       quantity <= 0
     ) {
       throw new Error(
-        "Invalid product or quantity. Please refresh and try again.",
+        "Invalid product or quantity. Please refresh and try again."
       );
     }
 
@@ -1772,7 +2125,7 @@ function ProductCardInner({
     } catch (error: unknown) {
       throw new Error(
         readCaughtMessage(error, "data", "message") ||
-          "Unable to verify live stock. Please retry.",
+          "Unable to verify live stock. Please retry."
       );
     }
 
@@ -1786,7 +2139,7 @@ function ProductCardInner({
       stock.stock_quantity < 0
     ) {
       throw new Error(
-        "Invalid stock API response. Please retry.",
+        "Invalid stock API response. Please retry."
       );
     }
 
@@ -1795,7 +2148,7 @@ function ProductCardInner({
       stock.stock_quantity < quantity
     ) {
       throw new Error(
-        "This product is currently out of stock or the requested quantity is unavailable.",
+        "This product is currently out of stock or the requested quantity is unavailable."
       );
     }
 
@@ -1812,34 +2165,39 @@ function ProductCardInner({
           value?.data?.message ||
           "Unable to check stock right now.",
         type: "error",
-      }),
+      })
     );
   };
 
-  /* -------------------------------- ADD TO CART -------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* ADD TO CART                                                             */
+  /* ---------------------------------------------------------------------- */
 
   const handleAddToCart = async (
-    event: React.MouseEvent<HTMLButtonElement>,
+    event: React.MouseEvent<HTMLButtonElement>
   ) => {
     event.stopPropagation();
 
-    if (!requireLogin() || actionLockRef.current) return;
+    if (!requireLogin() || actionLockRef.current) {
+      return;
+    }
 
     actionLockRef.current = true;
+
     setAdding(true);
 
     try {
       await checkFreshStock();
 
       await addToCart(
-        cartPayload as Parameters<typeof addToCart>[0],
+        cartPayload as Parameters<typeof addToCart>[0]
       ).unwrap();
 
       dispatch(
         showToast({
           message: `${displayedProductName} added to cart successfully! 🛒`,
           type: "success",
-        }),
+        })
       );
     } catch (error) {
       alertStockError(error);
@@ -1849,16 +2207,21 @@ function ProductCardInner({
     }
   };
 
-  /* -------------------------------- BUY NOW ------------------------------ */
+  /* ---------------------------------------------------------------------- */
+  /* BUY NOW                                                                 */
+  /* ---------------------------------------------------------------------- */
 
   const handleBuyNow = async (
-    event: React.MouseEvent<HTMLButtonElement>,
+    event: React.MouseEvent<HTMLButtonElement>
   ) => {
     event.stopPropagation();
 
-    if (!requireLogin() || actionLockRef.current) return;
+    if (!requireLogin() || actionLockRef.current) {
+      return;
+    }
 
     actionLockRef.current = true;
+
     setBuying(true);
 
     try {
@@ -1875,18 +2238,22 @@ function ProductCardInner({
       alertStockError(error);
 
       actionLockRef.current = false;
+
       setBuying(false);
     }
   };
 
-  /* -------------------------------- WISHLIST ----------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* WISHLIST                                                                */
+  /* ---------------------------------------------------------------------- */
 
   const handleWishlist = async (
-    event: React.MouseEvent<HTMLButtonElement>,
+    event: React.MouseEvent<HTMLButtonElement>
   ) => {
     event.stopPropagation();
 
     if (!requireLogin()) return;
+
     if (wishlistLoading) return;
 
     setWishlistLoading(true);
@@ -1911,22 +2278,28 @@ function ProductCardInner({
       dispatch(
         showToast({
           message:
-            readCaughtMessage(error, "data", "message") ||
-            "Failed to update wishlist",
+            readCaughtMessage(
+              error,
+              "data",
+              "message"
+            ) || "Failed to update wishlist",
           type: "error",
-        }),
+        })
       );
     } finally {
       setWishlistLoading(false);
     }
   };
 
-  /* ------------------------------ SIMILAR DRAWER ------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* SIMILAR DRAWER                                                          */
+  /* ---------------------------------------------------------------------- */
 
   const handleViewSimilar = (
-    event: React.MouseEvent<HTMLButtonElement>,
+    event: React.MouseEvent<HTMLButtonElement>
   ) => {
     event.stopPropagation();
+
     setShowSimilarDrawer(true);
   };
 
@@ -1934,22 +2307,33 @@ function ProductCardInner({
     setShowSimilarDrawer(false);
   };
 
-  /* ------------------------------ SIMILAR CARD --------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* SIMILAR PRODUCT CARD                                                    */
+  /* ---------------------------------------------------------------------- */
 
-  const renderSimilarCard = (item: any, index: number) => {
+  const renderSimilarCard = (
+    item: any,
+    index: number
+  ) => {
     const hasReviews =
       item.rating > 0 &&
       item.rating <= 5 &&
       item.reviews > 0;
 
-    const hasMeta = Boolean(item.brand || item.category);
+    const hasMeta = Boolean(
+      item.brand || item.category
+    );
 
     const hasColor = Boolean(
       item.hex ||
-        (item.label && !/^Option \d+$/i.test(item.label)),
+      (
+        item.label &&
+        !/^Option \d+$/i.test(item.label)
+      )
     );
 
-    const url = `/product/${encodeURIComponent(item.slug)}`;
+    const url =
+      `/product/${encodeURIComponent(item.slug)}`;
 
     return (
       <motion.article
@@ -2026,7 +2410,9 @@ function ProductCardInner({
                 {item.hex && (
                   <span
                     className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/15"
-                    style={{ backgroundColor: item.hex }}
+                    style={{
+                      backgroundColor: item.hex,
+                    }}
                   />
                 )}
 
@@ -2051,13 +2437,15 @@ function ProductCardInner({
               </div>
             )}
 
-            {/* SIMILAR PRODUCT PRICE */}
+            {/* SIMILAR CARD PRICE — ALREADY EXCLUDES SHIPPING */}
 
             {isDistributor ? (
               <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1 text-[11px]">
                 <span>
                   BA Price{" "}
-                  <strong>₹{money(item.price)}</strong>
+                  <strong>
+                    ₹{money(item.price)}
+                  </strong>
                 </span>
 
                 {item.originalPrice > 0 && (
@@ -2093,7 +2481,9 @@ function ProductCardInner({
           onClick={handleCloseSimilar}
           className="mx-3 mb-3 mt-1 flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#1e1d1b] text-[11px] font-semibold text-white transition-colors hover:bg-[#4a3b2c]"
         >
-          {isShowingVariants ? "View Variant" : "View Product"}
+          {isShowingVariants
+            ? "View Variant"
+            : "View Product"}
 
           <ArrowUpRight className="h-3.5 w-3.5" />
         </Link>
@@ -2101,7 +2491,9 @@ function ProductCardInner({
     );
   };
 
-  /* -------------------------------- UI ----------------------------------- */
+  /* ---------------------------------------------------------------------- */
+  /* PRODUCT CARD UI                                                         */
+  /* ---------------------------------------------------------------------- */
 
   return (
     <>
@@ -2131,8 +2523,11 @@ function ProductCardInner({
                   ? "grabbing"
                   : "grab"
                 : "pointer",
+
             touchAction:
-              totalImages > 1 ? "pan-y" : "auto",
+              totalImages > 1
+                ? "pan-y"
+                : "auto",
           }}
         >
           {!imageLoaded && (
@@ -2150,7 +2545,10 @@ function ProductCardInner({
             style={{ x: dragX }}
             animate={{
               x: dragX,
-              scale: hovered && !isDragging ? 1.035 : 1,
+              scale:
+                hovered && !isDragging
+                  ? 1.035
+                  : 1,
             }}
             transition={
               isDragging
@@ -2224,7 +2622,9 @@ function ProductCardInner({
               aria-label={`Product image ${imageIndex + 1} of ${totalImages}`}
             >
               {Array.from(
-                { length: Math.min(totalImages, 5) },
+                {
+                  length: Math.min(totalImages, 5),
+                },
                 (_, position) => {
                   const count = Math.min(totalImages, 5);
 
@@ -2232,12 +2632,15 @@ function ProductCardInner({
                     0,
                     Math.min(
                       imageIndex - Math.floor(count / 2),
-                      totalImages - count,
-                    ),
+                      totalImages - count
+                    )
                   );
 
-                  const actualIndex = first + position;
-                  const active = actualIndex === imageIndex;
+                  const actualIndex =
+                    first + position;
+
+                  const active =
+                    actualIndex === imageIndex;
 
                   return (
                     <button
@@ -2266,7 +2669,7 @@ function ProductCardInner({
                       }`}
                     />
                   );
-                },
+                }
               )}
             </div>
           )}
@@ -2304,7 +2707,6 @@ function ProductCardInner({
         {/* PRODUCT DETAILS */}
 
         <div className="flex min-w-0 flex-col px-[9px] pb-[10px] pt-[7px]">
-
           {/* RATING */}
 
           {hasRating && (
@@ -2321,14 +2723,12 @@ function ProductCardInner({
             </span>
           )}
 
-          {/* BRAND | CATEGORY */}
+          {/* BRAND / CATEGORY */}
 
           {(brandName || categoryName) && (
             <div
               className="flex w-full min-w-0 items-baseline gap-[5px] text-[12px] leading-[17px]"
-              title={[brandName, categoryName]
-                .filter(Boolean)
-                .join(" | ")}
+              title={[brandName, categoryName].filter(Boolean).join(" | ")}
             >
               {brandName && (
                 <span className="max-w-[55%] shrink-0 truncate font-semibold text-[#050505]">
@@ -2368,7 +2768,7 @@ function ProductCardInner({
             >
               <span className="shrink-0 text-[9px] font-medium uppercase tracking-[0.08em] text-[#757575]">
                 {variantOptions.some(
-                  (option) => option.color,
+                  (option) => option.color
                 )
                   ? "Color"
                   : "Option"}
@@ -2414,9 +2814,7 @@ function ProductCardInner({
                         />
                       ) : (
                         <span className="text-[7px] font-semibold text-[#444]">
-                          {option.label
-                            .slice(0, 2)
-                            .toUpperCase()}
+                          {option.label.slice(0, 2).toUpperCase()}
                         </span>
                       )}
                     </button>
@@ -2426,7 +2824,9 @@ function ProductCardInner({
             </div>
           )}
 
-          {/* PRICE */}
+          {/* ---------------------------------------------------------------- */}
+          {/* MAIN CARD PRICE — SHIPPING ALREADY DEDUCTED                      */}
+          {/* ---------------------------------------------------------------- */}
 
           {isDistributor ? (
             <div className="mt-[7px] flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -2506,7 +2906,9 @@ function ProductCardInner({
             </span>
           )}
 
-          {/* ACTION BUTTONS */}
+          {/* ---------------------------------------------------------------- */}
+          {/* ACTION BUTTONS                                                   */}
+          {/* ---------------------------------------------------------------- */}
 
           {!displayedStock ? (
             <button
@@ -2571,16 +2973,33 @@ function ProductCardInner({
         </div>
       </motion.article>
 
-      {/* SIMILAR PRODUCTS DRAWER */}
+      {/* ------------------------------------------------------------------ */}
+      {/* SIMILAR PRODUCTS DRAWER — TOPMOST BODY PORTAL                      */}
+      {/* ------------------------------------------------------------------ */}
 
       {typeof document !== "undefined" &&
         createPortal(
           <AnimatePresence mode="wait">
             {showSimilarDrawer && (
-              <>
+              /*
+               * The outer fixed layer is portalled directly to document.body.
+               * Its inline z-index is the maximum practical CSS stacking value,
+               * so the drawer and backdrop sit above sticky headers and app bars.
+               */
+              <motion.div
+                key="similar-products-top-layer"
+                className="pointer-events-none fixed inset-0"
+                style={{ zIndex: 2147483647 }}
+                initial={{ opacity: 1 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+              >
+                {/* BACKDROP */}
+
                 <motion.div
                   key="similar-backdrop"
-                  className="fixed inset-0 z-[9998] bg-black/45 backdrop-blur-[1.5px]"
+                  className="pointer-events-auto absolute inset-0 bg-black/45 backdrop-blur-[1.5px]"
+                  style={{ zIndex: 0 }}
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
@@ -2592,12 +3011,15 @@ function ProductCardInner({
                   aria-hidden="true"
                 />
 
+                {/* DRAWER */}
+
                 <motion.aside
                   key="similar-drawer"
                   role="dialog"
                   aria-modal="true"
                   aria-labelledby="similar-products-title"
-                  className="fixed right-0 top-0 z-[9999] flex h-[100dvh] w-[min(520px,92vw)] flex-col overflow-hidden bg-white shadow-[-18px_0_50px_rgba(0,0,0,0.14)]"
+                  className="pointer-events-auto absolute right-0 top-0 flex h-[100dvh] w-[min(520px,92vw)] flex-col overflow-hidden bg-white shadow-[-18px_0_50px_rgba(0,0,0,0.14)]"
+                  style={{ zIndex: 1 }}
                   initial={{ x: "100%" }}
                   animate={{ x: 0 }}
                   exit={{ x: "100%" }}
@@ -2605,7 +3027,9 @@ function ProductCardInner({
                     duration: 0.24,
                     ease: [0.22, 1, 0.36, 1],
                   }}
-                  onClick={(event) => event.stopPropagation()}
+                  onClick={(event) =>
+                    event.stopPropagation()
+                  }
                 >
                   {/* DRAWER HEADER */}
 
@@ -2645,7 +3069,10 @@ function ProductCardInner({
                   <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-7 pt-4 sm:px-5 sm:pt-5 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#D5D5D5] [&::-webkit-scrollbar-track]:bg-transparent">
                     {!isShowingVariants &&
                       drawerProducts.length === 0 &&
-                      (isSimilarFetching || isSimilarLoading) && (
+                      (
+                        isSimilarFetching ||
+                        isSimilarLoading
+                      ) && (
                         <div
                           className="grid grid-cols-2 gap-3"
                           aria-label="Loading similar products"
@@ -2690,17 +3117,18 @@ function ProductCardInner({
 
                     {drawerProducts.length > 0 && (
                       <div className="grid grid-cols-2 items-start gap-x-3 gap-y-4 sm:gap-x-4 sm:gap-y-5">
-                        {drawerProducts.map((item, index) =>
-                          renderSimilarCard(item, index),
+                        {drawerProducts.map(
+                          (item, index) =>
+                            renderSimilarCard(item, index)
                         )}
                       </div>
                     )}
                   </div>
                 </motion.aside>
-              </>
+              </motion.div>
             )}
           </AnimatePresence>,
-          document.body,
+          document.body
         )}
     </>
   );
@@ -2710,7 +3138,9 @@ function ProductCardInner({
 /* PRODUCT CARD EXPORT                                                        */
 /* -------------------------------------------------------------------------- */
 
-export default function ProductCard(props: ProductCardProps) {
+export default function ProductCard(
+  props: ProductCardProps
+) {
   const item = props?.product;
 
   if (
@@ -2722,5 +3152,10 @@ export default function ProductCard(props: ProductCardProps) {
     return null;
   }
 
-  return <ProductCardInner {...props} product={item} />;
+  return (
+    <ProductCardInner
+      {...props}
+      product={item}
+    />
+  );
 }

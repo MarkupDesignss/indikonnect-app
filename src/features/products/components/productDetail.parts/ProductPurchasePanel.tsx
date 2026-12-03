@@ -1,11 +1,106 @@
+
 "use client";
+
 import { motion } from "framer-motion";
 import Image from "next/image";
-import { Star, Heart, Package, CreditCard, CheckCircle, ShoppingBag, ArrowRight, Loader2, Bell, Info, BadgeCheck, Gift } from "lucide-react";
-import IndiaPostDeliveryChecker from "@/features/products/components/IndiaPostDeliveryChecker";
-import { PLACEHOLDER, formatINR, getVariantImageUrl } from "@/features/products/components/productDetail.parts/support";
-import type { ProductDetailViewModel } from './useProductDetail';
+import {
+  Star,
+  Heart,
+  Package,
+  CreditCard,
+  CheckCircle,
+  ShoppingBag,
+  ArrowRight,
+  Loader2,
+  Bell,
+  Info,
+  BadgeCheck,
+  Gift,
+} from "lucide-react";
 
+import IndiaPostDeliveryChecker from "@/features/products/components/IndiaPostDeliveryChecker";
+import {
+  PLACEHOLDER,
+  formatINR,
+  getVariantImageUrl,
+} from "@/features/products/components/productDetail.parts/support";
+
+import type { ProductDetailViewModel } from "./useProductDetail";
+
+/* -------------------------------------------------------------------------- */
+/* SHIPPING PRICE HELPERS                                                     */
+/* -------------------------------------------------------------------------- */
+
+const getShippingValue = (item: any): unknown => {
+  const candidates = [
+    item?.shipping_charge,
+    item?.shippingCharge,
+    item?.product?.shipping_charge,
+    item?.product?.shippingCharge,
+    item?.apiProduct?.shipping_charge,
+  ];
+
+  return candidates.find(
+    (value) =>
+      value !== undefined &&
+      value !== null &&
+      value !== ""
+  );
+};
+
+/**
+ * FINAL DISPLAY PRICE FORMULA
+ *
+ * Final Price = Original Price - Shipping Charge
+ *
+ * Example:
+ *
+ * Retail Price     = ₹61,175
+ * Shipping Charge  = ₹1,500
+ * Final Retail     = ₹59,675
+ *
+ * BA Price         = ₹57,875
+ * Shipping Charge  = ₹1,500
+ * Final BA Price   = ₹56,375
+ *
+ * This is a display-only calculation.
+ * Cart, checkout and API data are not modified.
+ */
+
+const getPriceAfterShipping = (
+  amount: unknown,
+  shippingSource: any
+): number => {
+  const originalPrice = Number(amount ?? 0);
+
+  const shippingValue = getShippingValue(shippingSource);
+
+  const shippingCharge = Math.max(
+    0,
+    Number(shippingValue ?? 0) || 0
+  );
+
+  return Math.max(
+    0,
+    (Number.isFinite(originalPrice) ? originalPrice : 0) -
+      shippingCharge
+  );
+};
+
+const getDiscountPercentage = (
+  mrp: number,
+  price: number
+): number => {
+  if (mrp <= price || mrp <= 0 || price <= 0) {
+    return 0;
+  }
+
+  return Math.round(((mrp - price) / mrp) * 100);
+};
+
+/* -------------------------------------------------------------------------- */
+/* PRODUCT PURCHASE PANEL                                                     */
+/* -------------------------------------------------------------------------- */
 
 export default function ProductPurchasePanel({
   product,
@@ -41,8 +136,9 @@ export default function ProductPurchasePanel({
   apiProduct,
   manufacturingInfo,
   setShowManufacturingInfo,
-}: Pick<ProductDetailViewModel,
-  "product"
+}: Pick<
+  ProductDetailViewModel,
+  | "product"
   | "isCombo"
   | "isDistributorApp"
   | "userAccountType"
@@ -76,6 +172,75 @@ export default function ProductPurchasePanel({
   | "manufacturingInfo"
   | "setShowManufacturingInfo"
 >) {
+  /* ------------------------------------------------------------------------ */
+  /* ACTIVE SHIPPING SOURCE                                                   */
+  /* ------------------------------------------------------------------------ */
+
+  // When a variant is selected, use its own shipping charge.
+  // Otherwise, use the original product API shipping charge.
+  const selectedShippingSource =
+    !isMainProductSelected && selectedVariant
+      ? selectedVariant
+      : apiProduct ?? product;
+
+  // Fallback to main product when variant shipping is unavailable.
+  const rawSelectedShipping =
+    getShippingValue(selectedShippingSource) ??
+    getShippingValue(apiProduct) ??
+    getShippingValue(product);
+
+  const shippingCharge = Math.max(
+    0,
+    Number(rawSelectedShipping ?? 0) || 0
+  );
+
+  /* ------------------------------------------------------------------------ */
+  /* MAIN DISPLAY PRICES                                                      */
+  /* ------------------------------------------------------------------------ */
+
+  // Product.price contains the current selling price from the view model.
+  const displayPrice = getPriceAfterShipping(
+    product.price,
+    {
+      shipping_charge: shippingCharge,
+    }
+  );
+
+  // MRP / Retail MRP also deducts the same shipping charge.
+  const displayMrp = getPriceAfterShipping(
+    product.mrp,
+    {
+      shipping_charge: shippingCharge,
+    }
+  );
+
+  // Recalculate discount using the final displayed amounts.
+  const displayDiscount = getDiscountPercentage(
+    displayMrp,
+    displayPrice
+  );
+
+  /* ------------------------------------------------------------------------ */
+  /* PRICE FORMATTING                                                         */
+  /* ------------------------------------------------------------------------ */
+
+  const formatDisplayPrice = (value: number) =>
+    value.toLocaleString("en-IN", {
+      maximumFractionDigits: 2,
+    });
+
+  /* ------------------------------------------------------------------------ */
+  /* COMBO ITEM DISPLAY PRICES                                                */
+  /* ------------------------------------------------------------------------ */
+
+  // Each combo component uses its own shipping charge when supplied.
+  // We do not deduct the parent combo shipping charge from every component.
+  const getComboDisplayPrice = (item: any) =>
+    getPriceAfterShipping(item?.price, item);
+
+  const getComboDisplayMrp = (item: any) =>
+    getPriceAfterShipping(item?.mrp, item);
+
   return (
     <div className="rounded-[8px] bg-white p-5 sm:p-6 lg:p-7">
       <div className="flex flex-wrap items-center gap-2">
@@ -95,17 +260,18 @@ export default function ProductPurchasePanel({
         {product.name}
       </h1>
 
-      {/* MAIN PRODUCT RATING - GREEN */}
+      {/* MAIN PRODUCT RATING */}
       {product.rating > 0 && (
         <div className="mt-2.5 flex items-center gap-2.5">
           <div className="flex gap-0.5">
             {[1, 2, 3, 4, 5].map((n) => (
               <Star
                 key={n}
-                className={`h-3.5 w-3.5 ${n <= Math.floor(product.rating)
+                className={`h-3.5 w-3.5 ${
+                  n <= Math.floor(product.rating)
                     ? "fill-[#188447] text-[#188447]"
                     : "fill-[#188447]/10 text-[#D1D5DB]"
-                  }`}
+                }`}
               />
             ))}
           </div>
@@ -123,61 +289,78 @@ export default function ProductPurchasePanel({
         </div>
       )}
 
-      {/* PRICE: BA Price and Retail Price only on distributor portal */}
+      {/* -------------------------------------------------------------------- */}
+      {/* PRICE DISPLAY                                                        */}
+      {/* SHIPPING CHARGE IS DEDUCTED HERE                                     */}
+      {/* -------------------------------------------------------------------- */}
+
       {isDistributorApp && userAccountType === "distributor" ? (
         <div className="mt-4 overflow-hidden rounded-2xl border border-[#DCE9E0] bg-gradient-to-br from-[#F3FAF5] via-white to-[#F8FBF9] shadow-[0_4px_20px_rgba(22,101,52,0.055)]">
           <div className="flex flex-wrap items-stretch gap-0">
+            {/* BA PRICE AFTER SHIPPING DEDUCTION */}
             <div className="min-w-[160px] flex-1 px-4 py-4 sm:px-5">
               <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#377450]">
                 BA Price
               </p>
 
               <p className="mt-2 break-words text-[25px] font-bold leading-tight tracking-[-0.035em] text-[#126B40]">
-                ₹
-                {product.price.toLocaleString("en-IN", {
-                  maximumFractionDigits: 2,
-                })}
+                ₹{formatDisplayPrice(displayPrice)}
               </p>
             </div>
-            {product.mrp > 0 && (
+
+            {/* RETAIL MRP AFTER SHIPPING DEDUCTION */}
+            {displayMrp > 0 && (
               <div className="flex min-w-[125px] flex-1 flex-col justify-center border-t border-[#E5ECE7] px-4 py-4 sm:border-l sm:border-t-0 sm:px-5">
                 <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#818B92]">
                   MRP
                 </p>
+
                 <p className="mt-2 break-words text-[25px] font-medium leading-tight tracking-tight text-[#89939B] line-through decoration-[#89939B] decoration-[1.5px]">
-                  ₹
-                  {product.mrp.toLocaleString("en-IN", {
-                    maximumFractionDigits: 2,
-                  })}
+                  ₹{formatDisplayPrice(displayMrp)}
                 </p>
               </div>
             )}
           </div>
         </div>
       ) : (
-        <div className="mt-3 flex items-end gap-2.5">
+        <div className="mt-3 flex flex-wrap items-end gap-2.5">
+          {/* CUSTOMER RETAIL PRICE AFTER SHIPPING */}
           <span className="text-[26px] font-bold tracking-[-0.02em] text-[#111]">
-            ₹{product.price.toLocaleString("en-IN")}
+            ₹{formatDisplayPrice(displayPrice)}
           </span>
 
-          {product.mrp > product.price && (
+          {displayMrp > displayPrice && (
             <>
               <span className="pb-0.5 text-[15px] text-[#A7A7A7] line-through">
-                ₹{product.mrp.toLocaleString("en-IN")}
+                ₹{formatDisplayPrice(displayMrp)}
               </span>
 
               <span className="text-[12px] font-semibold text-[#E25858]">
-                ({product.discount}% OFF)
+                ({displayDiscount}% OFF)
               </span>
             </>
           )}
         </div>
       )}
+
       <p className="mt-0.5 text-[11px] text-[#777]">
-        Include all taxes with shipping charges
+        Displayed price after shipping charge adjustment
       </p>
 
-      {/* DISTRIBUTOR-ONLY COMMISSION (product detail API) */}
+      {/* SHIPPING BREAKDOWN */}
+      {shippingCharge > 0 && (
+        <div className="mt-2 flex items-center justify-between rounded-lg bg-[#F8F8F7] px-3 py-2">
+          <span className="text-[10px] text-[#777]">
+            Shipping charge adjustment
+          </span>
+
+          <span className="text-[11px] font-semibold text-[#188447]">
+            - ₹{formatDisplayPrice(shippingCharge)}
+          </span>
+        </div>
+      )}
+
+      {/* DISTRIBUTOR-ONLY COMMISSION */}
       {isDistributorApp &&
         userAccountType === "distributor" &&
         product.commissionValue !== null && (
@@ -190,26 +373,31 @@ export default function ProductPurchasePanel({
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
                   Distributor Commission Value
                 </p>
+
                 <p className="mt-1 text-[20px] font-bold text-emerald-900">
-                  {product.commissionValue.toLocaleString("en-IN", {
-                    maximumFractionDigits: 2,
-                  })}{" "}
+                  {product.commissionValue.toLocaleString(
+                    "en-IN",
+                    { maximumFractionDigits: 2 }
+                  )}{" "}
                   pts
                   <span className="ml-2 text-[12px] font-medium text-emerald-700">
                     per unit
                   </span>
                 </p>
               </div>
+
               {quantity > 1 && (
                 <div className="text-left sm:text-right">
                   <p className="text-[11px] text-emerald-800">
                     Estimated for {quantity} units
                   </p>
+
                   <p className="text-[17px] font-bold text-emerald-900">
-                    {(product.commissionValue * quantity).toLocaleString(
-                      "en-IN",
-                      { maximumFractionDigits: 2 },
-                    )}{" "}
+                    {(
+                      product.commissionValue * quantity
+                    ).toLocaleString("en-IN", {
+                      maximumFractionDigits: 2,
+                    })}{" "}
                     pts
                   </p>
                 </div>
@@ -257,7 +445,7 @@ export default function ProductPurchasePanel({
         </div>
       )}
 
-      {/* COMBO INCLUDES (visible in hero) */}
+      {/* COMBO INCLUDES */}
       {isCombo && comboItems.length > 0 && (
         <div className="mt-4 border-t border-[#E8E8E8] pt-4">
           <div className="mb-3 flex items-center justify-between gap-2">
@@ -284,48 +472,62 @@ export default function ProductPurchasePanel({
           </div>
 
           <div className="grid gap-2.5 sm:grid-cols-2">
-            {comboItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleSelectComboImage(item.primaryImage)}
-                className="group/combo flex items-center gap-3 rounded-[10px] border border-[#E6E6E6] bg-[#FAFAFA] p-2.5 text-left transition hover:border-[#111] hover:bg-white"
-              >
-                <span className="relative h-[60px] w-[60px] flex-shrink-0 overflow-hidden rounded-[8px] border border-[#E6E6E6] bg-white">
-                  <Image
-                    src={item.primaryImage || PLACEHOLDER}
-                    alt={item.name}
-                    fill
-                    sizes="60px"
-                    className="object-cover transition duration-300 group-hover/combo:scale-105"
-                  />
-                </span>
+            {comboItems.map((item) => {
+              const comboDisplayPrice =
+                getComboDisplayPrice(item);
 
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12px] font-semibold text-[#171717]">
-                    {item.name}
+              const comboDisplayMrp =
+                getComboDisplayMrp(item);
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() =>
+                    handleSelectComboImage(item.primaryImage)
+                  }
+                  className="group/combo flex items-center gap-3 rounded-[10px] border border-[#E6E6E6] bg-[#FAFAFA] p-2.5 text-left transition hover:border-[#111] hover:bg-white"
+                >
+                  <span className="relative h-[60px] w-[60px] flex-shrink-0 overflow-hidden rounded-[8px] border border-[#E6E6E6] bg-white">
+                    <Image
+                      src={item.primaryImage || PLACEHOLDER}
+                      alt={item.name}
+                      fill
+                      sizes="60px"
+                      className="object-cover transition duration-300 group-hover/combo:scale-105"
+                    />
                   </span>
 
-                  <span className="mt-0.5 block truncate text-[10px] text-[#777]">
-                    {[item.brand, item.subcategory || item.category]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[12px] font-semibold text-[#171717]">
+                      {item.name}
+                    </span>
 
-                  <span
-                    className={`mt-1 block text-[12px] font-bold ${showBAPricing ? "text-[#126B40]" : "text-[#111]"
+                    <span className="mt-0.5 block truncate text-[10px] text-[#777]">
+                      {[item.brand, item.subcategory || item.category]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+
+                    <span
+                      className={`mt-1 block text-[12px] font-bold ${
+                        showBAPricing
+                          ? "text-[#126B40]"
+                          : "text-[#111]"
                       }`}
-                  >
-                    ₹{formatINR(item.price)}
-                    {item.mrp > item.price && (
-                      <span className="ml-1.5 text-[10px] font-medium text-[#A7A7A7] line-through">
-                        ₹{formatINR(item.mrp)}
-                      </span>
-                    )}
+                    >
+                      ₹{formatINR(comboDisplayPrice)}
+
+                      {comboDisplayMrp > comboDisplayPrice && (
+                        <span className="ml-1.5 text-[10px] font-medium text-[#A7A7A7] line-through">
+                          ₹{formatINR(comboDisplayMrp)}
+                        </span>
+                      )}
+                    </span>
                   </span>
-                </span>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
 
           {comboTotals && comboTotals.savings > 0 && (
@@ -369,10 +571,11 @@ export default function ProductPurchasePanel({
                           onClick={() =>
                             handleAttributeSelect(attributeKey, value)
                           }
-                          className={`rounded-full border px-4 py-1.5 text-[11px] font-semibold transition ${selected
+                          className={`rounded-full border px-4 py-1.5 text-[11px] font-semibold transition ${
+                            selected
                               ? "border-[#111] bg-[#111] text-white"
                               : "border-[#D7D7D7] bg-white text-[#222] hover:border-[#111]"
-                            }`}
+                          }`}
                         >
                           {value}
                         </button>
@@ -381,7 +584,7 @@ export default function ProductPurchasePanel({
                   </div>
                 </div>
               );
-            },
+            }
           )}
 
           {/* COLORS */}
@@ -398,7 +601,8 @@ export default function ProductPurchasePanel({
 
             <div className="flex flex-wrap items-start gap-3">
               {displayVariants.map((variant) => {
-                const isMain = variant?.isMainProduct === true;
+                const isMain =
+                  variant?.isMainProduct === true;
 
                 const image = isMain
                   ? product.image
@@ -430,10 +634,11 @@ export default function ProductPurchasePanel({
                     <button
                       type="button"
                       onClick={() => handleSelectVariant(variant)}
-                      className={`relative h-[58px] w-[58px] overflow-hidden rounded-[8px] border-2 bg-white transition ${isSelected
+                      className={`relative h-[58px] w-[58px] overflow-hidden rounded-[8px] border-2 bg-white transition ${
+                        isSelected
                           ? "border-[#111] ring-1 ring-[#111]"
                           : "border-[#E3E3E3] hover:border-[#999]"
-                        }`}
+                      }`}
                       aria-label={colorName || product.name}
                     >
                       <Image
@@ -447,8 +652,11 @@ export default function ProductPurchasePanel({
 
                     {!isMain && colorName && (
                       <span
-                        className={`mt-1 max-w-[60px] truncate text-center text-[9px] font-medium ${isSelected ? "text-[#111]" : "text-[#888]"
-                          }`}
+                        className={`mt-1 max-w-[60px] truncate text-center text-[9px] font-medium ${
+                          isSelected
+                            ? "text-[#111]"
+                            : "text-[#888]"
+                        }`}
                         title={colorName}
                       >
                         {colorName}
@@ -483,7 +691,7 @@ export default function ProductPurchasePanel({
                     {value}
                   </span>
                 </span>
-              ),
+              )
             )}
           </div>
         </div>
@@ -494,9 +702,7 @@ export default function ProductPurchasePanel({
         {mainPurchaseAvailable ? (
           <>
             <motion.button
-              whileTap={{
-                scale: 0.98,
-              }}
+              whileTap={{ scale: 0.98 }}
               onClick={handleBuyNow}
               disabled={isBuyingNow}
               className="flex h-[46px] flex-1 items-center justify-center gap-2 rounded-[4px] bg-[#111] text-[12px] font-bold uppercase tracking-wide text-white hover:bg-[#252525] disabled:cursor-not-allowed disabled:opacity-60"
@@ -512,9 +718,7 @@ export default function ProductPurchasePanel({
             </motion.button>
 
             <motion.button
-              whileTap={{
-                scale: 0.98,
-              }}
+              whileTap={{ scale: 0.98 }}
               onClick={handleAddToCart}
               className="flex h-[46px] flex-1 items-center justify-center gap-1.5 rounded-[4px] border-2 border-[#111] bg-white text-[12px] font-semibold uppercase tracking-wide text-[#111] hover:bg-[#111] hover:text-white"
             >
@@ -533,9 +737,7 @@ export default function ProductPurchasePanel({
           </>
         ) : (
           <motion.button
-            whileTap={{
-              scale: 0.98,
-            }}
+            whileTap={{ scale: 0.98 }}
             type="button"
             onClick={handleNotifySubmit}
             disabled={isNotifyLoading}
@@ -558,14 +760,16 @@ export default function ProductPurchasePanel({
         <button
           type="button"
           onClick={(e) => handleWishlistToggle(e)}
-          className={`flex h-[46px] w-[46px] flex-shrink-0 items-center justify-center rounded-[4px] border-2 ${isWishlisted
+          className={`flex h-[46px] w-[46px] flex-shrink-0 items-center justify-center rounded-[4px] border-2 ${
+            isWishlisted
               ? "border-[#111] bg-[#111] text-white"
               : "border-[#D7D7D7] bg-white text-[#111]"
-            }`}
+          }`}
         >
           <Heart
-            className={`h-[18px] w-[18px] ${isWishlisted ? "fill-white" : ""
-              }`}
+            className={`h-[18px] w-[18px] ${
+              isWishlisted ? "fill-white" : ""
+            }`}
           />
         </button>
       </div>
@@ -576,7 +780,7 @@ export default function ProductPurchasePanel({
         </p>
       )}
 
-      {/* DELIVERY COVERAGE: INDIA EXCEPT TELANGANA (RTK QUERY) */}
+      {/* DELIVERY COVERAGE */}
       <IndiaPostDeliveryChecker
         key={`${activeProductSlug}-${String(selectedVariantId ?? "main")}`}
         product={apiProduct}
@@ -589,7 +793,7 @@ export default function ProductPurchasePanel({
           <div className="text-[12px] text-[#666]">
             Country Of Origin:{" "}
             <span className="font-semibold text-[#222]">
-            {manufacturingInfo?.country || "India"}
+              {manufacturingInfo?.country || "India"}
             </span>
           </div>
 
@@ -646,7 +850,9 @@ export default function ProductPurchasePanel({
               {label}
             </p>
 
-            <p className="text-[8px] text-[#999]">{sub}</p>
+            <p className="text-[8px] text-[#999]">
+              {sub}
+            </p>
           </div>
         ))}
       </div>

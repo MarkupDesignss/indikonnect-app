@@ -1,27 +1,35 @@
+
 "use client";
+
 import { getCustomerDomain, getDistributorDomain } from "@/lib/appConfig";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useRouter, usePathname } from "next/navigation";
+
 import {
   useGetProductBySlugQuery,
   useGetProductsByCategoryQuery,
   useNotifyProductMutation,
   useCheckProductStockMutation,
 } from "@/lib/redux/api/productApi";
+
 import {
   useAddToWishlistMutation,
   useRemoveFromWishlistMutation,
   useGetWishlistQuery,
 } from "@/lib/redux/api/Wishlist/wishlistApi";
+
 import { useAddToCartMutation } from "@/lib/redux/api/cartApi";
 import { useAppDispatch } from "@/lib/redux/hooks";
 import { showToast } from "@/lib/slices/toastSlice";
+
 import {
   useAddRatingReviewMutation,
   useGetMyOrdersQuery,
 } from "@/lib/redux/api/order/orderApi";
+
 import { useGetUserProfileQuery } from "@/lib/redux/api/authApi";
 import { useTokenCheck } from "@/hooks/useTokenCheck";
+
 import {
   ProductDetailProps,
   fireRipple,
@@ -31,15 +39,17 @@ import {
   parseJsonObject,
   popHeart,
 } from "@/features/products/components/productDetail.parts/support";
+
 import { useProductModel } from "./useProductModel";
 import { useProductVariants } from "./useProductVariants";
 import { useRelatedProducts } from "./useRelatedProducts";
 import { useProductMedia } from "./useProductMedia";
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
 
-export function useProductDetail({ productSlug }: ProductDetailProps) {
+export function useProductDetail({
+  productSlug,
+}: ProductDetailProps) {
   const router = useRouter();
-
   const pathname = usePathname();
 
   const activeProductSlug = productSlug;
@@ -59,17 +69,26 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
   const [isWishlisted, setIsWishlisted] = useState(false);
 
   const [isAddedToCart, setIsAddedToCart] = useState(false);
+
   const cartFeedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const scrollFrame = useRef<number | null>(null);
+
   const mountedRef = useRef(false);
+
   useEffect(() => {
     mountedRef.current = true;
+
     return () => {
       mountedRef.current = false;
-      if (cartFeedbackTimer.current !== null)
+
+      if (cartFeedbackTimer.current !== null) {
         clearTimeout(cartFeedbackTimer.current);
-      if (scrollFrame.current !== null)
+      }
+
+      if (scrollFrame.current !== null) {
         cancelAnimationFrame(scrollFrame.current);
+      }
     };
   }, []);
 
@@ -92,17 +111,16 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
 
   const [isWishlistLoading, setIsWishlistLoading] = useState(false);
 
-  const [wishlistState, setWishlistState] = useState<Record<number, boolean>>(
-    {},
-  );
+  const [wishlistState, setWishlistState] = useState<
+    Record<number, boolean>
+  >({});
 
   const mainImageBoxRef = useRef<HTMLDivElement>(null);
 
   const detailsSectionRef = useRef<HTMLElement>(null);
 
-  const [selectedVariantAttributes, setSelectedVariantAttributes] = useState<
-    Record<string, string>
-  >({});
+  const [selectedVariantAttributes, setSelectedVariantAttributes] =
+    useState<Record<string, string>>({});
 
   const [reviewName, setReviewName] = useState("");
 
@@ -144,6 +162,10 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     return `${base}/${encodeURIComponent(safeSlug)}`;
   };
 
+  // ---------------------------------------------------------------------------
+  // PRODUCT API
+  // ---------------------------------------------------------------------------
+
   const {
     data: productData,
     isLoading: isProductLoading,
@@ -165,12 +187,10 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     }
   }, [error, dispatch, lastLoadedProduct]);
 
-  const { data: wishlistData, refetch: refetchWishlist } = useGetWishlistQuery(
-    undefined,
-    {
+  const { data: wishlistData, refetch: refetchWishlist } =
+    useGetWishlistQuery(undefined, {
       skip: hasToken !== true,
-    },
-  );
+    });
 
   const { data: userProfileData } = useGetUserProfileQuery(undefined, {
     skip: hasToken !== true,
@@ -181,30 +201,32 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
       return getUserAccountType(userProfileData);
     }
 
-    return currentAppType === "distributor" ? "distributor" : "retail";
+    return currentAppType === "distributor"
+      ? "distributor"
+      : "retail";
   }, [userProfileData, currentAppType]);
 
   const currentUserId = getUserId(userProfileData);
 
-  const { data: myOrdersData, refetch: refetchOrders } = useGetMyOrdersQuery(
-    undefined,
-    {
+  const { data: myOrdersData, refetch: refetchOrders } =
+    useGetMyOrdersQuery(undefined, {
       skip: hasToken !== true,
-    },
-  );
+    });
 
   const productPayload = productData as typeof productData & {
     data?: typeof productData;
   };
-  const categoryId =
-    productPayload?.data?.category_id ?? productPayload?.category_id ?? null;
 
-  const { data: categoryProductsData } = useGetProductsByCategoryQuery(
-    categoryId,
-    {
-      skip: !categoryId,
-    },
-  );
+  const categoryId =
+    productPayload?.data?.category_id ??
+    productPayload?.category_id ??
+    null;
+
+  const {
+    data: categoryProductsData,
+  } = useGetProductsByCategoryQuery(categoryId, {
+    skip: !categoryId,
+  });
 
   const [addToWishlist] = useAddToWishlistMutation();
 
@@ -222,7 +244,13 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     setLastLoadedProduct(incomingProduct);
   }
 
-  const apiProduct = incomingProduct?.id ? incomingProduct : lastLoadedProduct;
+  const apiProduct = incomingProduct?.id
+    ? incomingProduct
+    : lastLoadedProduct;
+
+  // ---------------------------------------------------------------------------
+  // PRODUCT MODEL
+  // ---------------------------------------------------------------------------
 
   const {
     isCombo,
@@ -253,14 +281,20 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
   );
 
   const [previousProductId, setPreviousProductId] = useState(product?.id);
+
   if (previousProductId !== product?.id) {
     setPreviousProductId(product?.id);
+
     if (product) {
       setSelectedVariantId(null);
       setSelectedVariantAttributes({});
       setActiveImage(0);
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // VARIANT HANDLERS
+  // ---------------------------------------------------------------------------
 
   const handleSelectMainProduct = () => {
     if (product?.slug && product.slug !== activeProductSlug) {
@@ -282,7 +316,8 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
 
     if (
       variant?.slug &&
-      String(variant?.product_id ?? variant?.id) !== String(product?.id)
+      String(variant?.product_id ?? variant?.id) !==
+        String(product?.id)
     ) {
       setSelectedVariantId(variant.id);
 
@@ -314,7 +349,10 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     setActiveImage(0);
   };
 
-  const handleAttributeSelect = (attributeKey: string, value: string) => {
+  const handleAttributeSelect = (
+    attributeKey: string,
+    value: string,
+  ) => {
     const nextAttributes = {
       ...selectedVariantAttributes,
       [attributeKey]: value,
@@ -337,6 +375,10 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     }
   };
 
+  // ---------------------------------------------------------------------------
+  // WISHLIST
+  // ---------------------------------------------------------------------------
+
   useEffect(() => {
     if (hasToken !== true) {
       setIsWishlisted(false);
@@ -346,7 +388,8 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
 
     if (wishlistData?.data && product?.id) {
       const exists = wishlistData.data.some(
-        (item: any) => String(item.product_id) === String(product.id),
+        (item: any) =>
+          String(item.product_id) === String(product.id),
       );
 
       setIsWishlisted(exists);
@@ -365,7 +408,9 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     setWishlistState(map);
   }, [wishlistData, hasToken]);
 
-  const handleWishlistToggle = async (e?: React.MouseEvent<HTMLElement>) => {
+  const handleWishlistToggle = async (
+    e?: React.MouseEvent<HTMLElement>,
+  ) => {
     if (!product || isWishlistLoading) return;
 
     if (hasToken !== true) {
@@ -477,6 +522,10 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     }
   };
 
+  // ---------------------------------------------------------------------------
+  // FRESH STOCK VALIDATION
+  // ---------------------------------------------------------------------------
+
   const checkFreshStock = async (
     productIdToCheck: number,
     qty: number,
@@ -497,7 +546,7 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     }
 
     // Whitelisted products may be purchased regardless of inventory.
-    // Skip ONLY the stock check; the cart/order API remains authoritative.
+    // The cart/order API remains authoritative.
     if (purchaseWithoutStock) return true;
 
     let result;
@@ -526,7 +575,10 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
       throw new Error("Invalid stock API response. Please retry.");
     }
 
-    if (!stock.available || stock.stock_quantity < quantityToCheck) {
+    if (
+      !stock.available ||
+      stock.stock_quantity < quantityToCheck
+    ) {
       throw new Error(
         "This product is currently out of stock or the requested quantity is unavailable.",
       );
@@ -535,7 +587,13 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     return true;
   };
 
-  const handleAddToCart = async (e?: React.MouseEvent<HTMLElement>) => {
+  // ---------------------------------------------------------------------------
+  // MAIN PRODUCT ADD TO CART
+  // ---------------------------------------------------------------------------
+
+  const handleAddToCart = async (
+    e?: React.MouseEvent<HTMLElement>,
+  ) => {
     if (!product || !mainPurchaseAvailable) return;
 
     if (hasToken !== true) {
@@ -576,8 +634,10 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
       );
 
       if (mountedRef.current) {
-        if (cartFeedbackTimer.current !== null)
+        if (cartFeedbackTimer.current !== null) {
           clearTimeout(cartFeedbackTimer.current);
+        }
+
         cartFeedbackTimer.current = setTimeout(() => {
           cartFeedbackTimer.current = null;
           setIsAddedToCart(false);
@@ -596,12 +656,20 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     }
   };
 
+  // ---------------------------------------------------------------------------
+  // SCROLL HANDLERS
+  // ---------------------------------------------------------------------------
+
   const handleReadMore = () => {
     setActiveTab("details");
 
-    if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current);
+    if (scrollFrame.current !== null) {
+      cancelAnimationFrame(scrollFrame.current);
+    }
+
     scrollFrame.current = requestAnimationFrame(() => {
       scrollFrame.current = null;
+
       detailsSectionRef.current?.scrollIntoView({
         behavior: "smooth",
         block: "start",
@@ -612,9 +680,13 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
   const handleViewComboDetails = () => {
     setActiveTab("combo");
 
-    if (scrollFrame.current !== null) cancelAnimationFrame(scrollFrame.current);
+    if (scrollFrame.current !== null) {
+      cancelAnimationFrame(scrollFrame.current);
+    }
+
     scrollFrame.current = requestAnimationFrame(() => {
       scrollFrame.current = null;
+
       detailsSectionRef.current?.scrollIntoView({
         behavior: "smooth",
         block: "start",
@@ -629,6 +701,10 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
       setActiveImage(index);
     }
   };
+
+  // ---------------------------------------------------------------------------
+  // BUY NOW
+  // ---------------------------------------------------------------------------
 
   const handleBuyNow = async () => {
     if (!product || !mainPurchaseAvailable || isBuyingNow) return;
@@ -648,7 +724,8 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
       !isMainProductSelected &&
       selectedVariant &&
       selectedVariantProductId === productId
-        ? (selectedVariant.product_variant_id ?? selectedVariant.variant_id)
+        ? (selectedVariant.product_variant_id ??
+          selectedVariant.variant_id)
         : undefined;
 
     if (!Number.isFinite(productId) || productId <= 0) {
@@ -658,10 +735,14 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
           type: "error",
         }),
       );
+
       return;
     }
 
-    const purchaseQty = Math.max(1, Math.floor(Number(quantity) || 1));
+    const purchaseQty = Math.max(
+      1,
+      Math.floor(Number(quantity) || 1),
+    );
 
     setIsBuyingNow(true);
 
@@ -698,6 +779,10 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     }
   };
 
+  // ---------------------------------------------------------------------------
+  // NOTIFY PRODUCT
+  // ---------------------------------------------------------------------------
+
   const handleNotifySubmit = async () => {
     if (!product || isNotifyLoading) return;
 
@@ -732,6 +817,10 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     }
   };
 
+  // ---------------------------------------------------------------------------
+  // PRODUCT MEDIA
+  // ---------------------------------------------------------------------------
+
   const {
     isFullscreen,
     fullscreenImageIndex,
@@ -750,11 +839,16 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     prevReviewViewerImage,
   } = useProductMedia(gallery);
 
+  // ---------------------------------------------------------------------------
+  // REVIEW HANDLERS
+  // ---------------------------------------------------------------------------
+
   const hasUserReviewed = useMemo(() => {
     if (!currentUserId) return false;
 
     return reviewsList.some(
-      (review: any) => String(review?.user?.id ?? "") === String(currentUserId),
+      (review: any) =>
+        String(review?.user?.id ?? "") === String(currentUserId),
     );
   }, [reviewsList, currentUserId]);
 
@@ -768,9 +862,16 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     const collectLine = (item: any, parent: any = null) => {
       if (!item || typeof item !== "object") return;
 
-      const lineId = item?.line_id ?? item?.order_line_id ?? item?.id ?? null;
+      const lineId =
+        item?.line_id ??
+        item?.order_line_id ??
+        item?.id ??
+        null;
 
-      const productId = item?.product_id ?? item?.product?.id ?? null;
+      const productId =
+        item?.product_id ??
+        item?.product?.id ??
+        null;
 
       const orderId =
         item?.order_id ??
@@ -779,14 +880,19 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
         parent?.id ??
         null;
 
-      if (lineId != null && productId != null && orderId != null) {
+      if (
+        lineId != null &&
+        productId != null &&
+        orderId != null
+      ) {
         lines.push({
           ...item,
           line_id: lineId,
           order_line_id: lineId,
           product_id: productId,
           order_id: orderId,
-          order_status: item?.order_status ?? parent?.order_status ?? null,
+          order_status:
+            item?.order_status ?? parent?.order_status ?? null,
           delivery_status:
             item?.delivery_status ?? parent?.delivery_status ?? null,
         });
@@ -807,7 +913,8 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     myOrdersData.data.forEach((item: any) => collectLine(item));
 
     const matching = lines.filter(
-      (line) => String(line.product_id) === String(apiProduct.id),
+      (line) =>
+        String(line.product_id) === String(apiProduct.id),
     );
 
     const delivered = matching.find(
@@ -820,9 +927,13 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     return delivered || matching[0] || null;
   }, [myOrdersData, apiProduct?.id]);
 
-  const canReview = Boolean(currentUserId && reviewableOrderLine);
+  const canReview = Boolean(
+    currentUserId && reviewableOrderLine,
+  );
 
-  const handleReviewSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleReviewSubmit = async (
+    e: React.FormEvent<HTMLFormElement>,
+  ) => {
     e.preventDefault();
 
     if (!reviewTitle.trim()) {
@@ -848,7 +959,9 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
         review_text: reviewTitle.trim(),
         order_id: Number(reviewableOrderLine.order_id),
         order_line_id: Number(reviewableOrderLine.line_id),
-        product_id: Number(reviewableOrderLine.product_id || product.id),
+        product_id: Number(
+          reviewableOrderLine.product_id || product.id,
+        ),
         images: reviewImages,
       };
 
@@ -856,7 +969,8 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
 
       dispatch(
         showToast({
-          message: result?.message || "Review submitted successfully.",
+          message:
+            result?.message || "Review submitted successfully.",
           type: "success",
         }),
       );
@@ -883,29 +997,160 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     }
   };
 
-  const handleReviewImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleReviewImageUpload = (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
     if (!e.target.files) return;
 
     const files = Array.from(e.target.files);
 
-    setReviewImages((prev) => [...prev, ...files.slice(0, 5 - prev.length)]);
+    setReviewImages((prev) => [
+      ...prev,
+      ...files.slice(0, 5 - prev.length),
+    ]);
 
     e.target.value = "";
   };
 
   const removeReviewImage = (index: number) => {
-    setReviewImages((prev) => prev.filter((_, i) => i !== index));
+    setReviewImages((prev) =>
+      prev.filter((_, i) => i !== index),
+    );
   };
 
-  const { similarProducts, sortedSimilarProducts, visibleSimilarProducts } =
-    useRelatedProducts(
-      categoryProductsData,
-      product?.id,
-      userAccountType,
-      relatedSortOption,
-    );
+  // ---------------------------------------------------------------------------
+  // RELATED PRODUCTS
+  // ---------------------------------------------------------------------------
 
-  const [relatedBusyId, setRelatedBusyId] = useState<string | null>(null);
+  // Original related-products hook.
+  const relatedProductsResult = useRelatedProducts(
+    categoryProductsData,
+    product?.id,
+    userAccountType,
+    relatedSortOption,
+  );
+
+  // Normalize category API response.
+  // Supported response structures:
+  // { category_id, total, data: [...] }
+  // { data: { category_id, total, data: [...] } }
+  // { products: [...] }
+  const rawCategoryProducts = useMemo<any[]>(() => {
+    const response: any = categoryProductsData;
+
+    const possibleArrays = [
+      response?.data?.data,
+      response?.data?.products,
+      response?.products,
+      response?.data,
+      response,
+    ];
+
+    return possibleArrays.find((value) =>
+      Array.isArray(value),
+    ) ?? [];
+  }, [categoryProductsData]);
+
+  // Build a product ID-wise shipping charge map.
+  const shippingChargeMap = useMemo(() => {
+    const map = new Map<string, number>();
+
+    rawCategoryProducts.forEach((apiItem: any) => {
+      if (apiItem?.id == null) return;
+
+      const shipping = Number(
+        apiItem?.shipping_charge ??
+        apiItem?.shippingCharge ??
+        0,
+      );
+
+      map.set(
+        String(apiItem.id),
+        Number.isFinite(shipping)
+          ? Math.max(0, shipping)
+          : 0,
+      );
+    });
+
+    return map;
+  }, [rawCategoryProducts]);
+
+  // Attach original API shipping charge to mapped products.
+  const attachShippingCharge = <
+    T extends { id: number | string },
+  >(
+    items: T[],
+  ): (T & { shippingCharge: number })[] => {
+    return (items || []).map((item) => {
+      const existing = item as T & {
+        shippingCharge?: number | string;
+        shipping_charge?: number | string;
+      };
+
+      const apiShipping = shippingChargeMap.get(
+        String(item.id),
+      );
+
+      const existingShipping = Number(
+        existing.shippingCharge ??
+        existing.shipping_charge ??
+        0,
+      );
+
+      const shippingCharge =
+        apiShipping ??
+        (Number.isFinite(existingShipping)
+          ? Math.max(0, existingShipping)
+          : 0);
+
+      return {
+        ...item,
+        shippingCharge,
+      };
+    });
+  };
+
+  // Attach shipping charge to all three related-product collections.
+  const similarProducts = useMemo(
+    () =>
+      attachShippingCharge(
+        relatedProductsResult.similarProducts,
+      ),
+    [
+      relatedProductsResult.similarProducts,
+      shippingChargeMap,
+    ],
+  );
+
+  const sortedSimilarProducts = useMemo(
+    () =>
+      attachShippingCharge(
+        relatedProductsResult.sortedSimilarProducts,
+      ),
+    [
+      relatedProductsResult.sortedSimilarProducts,
+      shippingChargeMap,
+    ],
+  );
+
+  const visibleSimilarProducts = useMemo(
+    () =>
+      attachShippingCharge(
+        relatedProductsResult.visibleSimilarProducts,
+      ),
+    [
+      relatedProductsResult.visibleSimilarProducts,
+      shippingChargeMap,
+    ],
+  );
+
+  // ---------------------------------------------------------------------------
+  // RELATED PRODUCT CART
+  // ---------------------------------------------------------------------------
+
+  const [relatedBusyId, setRelatedBusyId] = useState<
+    string | null
+  >(null);
 
   const addRelatedToCart = async (
     item: (typeof similarProducts)[number],
@@ -927,6 +1172,8 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
         Boolean(item.allowedWithoutStock),
       );
 
+      // Keep original product ID and backend cart pricing.
+      // Shipping deduction here is only for displayed card pricing.
       await addToCart({
         product_id: item.id,
         quantity: 1,
@@ -963,6 +1210,10 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
       setRelatedBusyId(null);
     }
   };
+
+  // ---------------------------------------------------------------------------
+  // RETURN
+  // ---------------------------------------------------------------------------
 
   return {
     product,
@@ -1031,6 +1282,8 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     reviewsList,
     openReviewViewer,
     reviewsSummary,
+
+    // Related products with shipping charge.
     similarProducts,
     relatedSortOption,
     setRelatedSortOption,
@@ -1039,6 +1292,7 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     wishlistState,
     relatedBusyId,
     addRelatedToCart,
+
     isFullscreen,
     closeFullscreen,
     fullscreenImageIndex,
@@ -1056,14 +1310,21 @@ export function useProductDetail({ productSlug }: ProductDetailProps) {
     showAllThumbnails,
     showRelatedSheet,
     sortedSimilarProducts,
+
     isProductLoading: isProductLoading || isProductFetching,
     productError: error,
     retryProduct: refetchProduct,
   };
 }
 
-export type ProductDetailModel = ReturnType<typeof useProductDetail>;
-export type ProductDetailViewModel = Omit<ProductDetailModel, "product"> & {
+export type ProductDetailModel = ReturnType<
+  typeof useProductDetail
+>;
+
+export type ProductDetailViewModel = Omit<
+  ProductDetailModel,
+  "product"
+> & {
   product: NonNullable<ProductDetailModel["product"]>;
   specification: ReturnType<typeof parseJsonObject>;
   specRows: (string | number)[][];

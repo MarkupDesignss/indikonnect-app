@@ -130,17 +130,7 @@ export default function ProductDescriptionTab({
                 Specifications
               </span>
 
-              {hasManufacturingDetails && (
-                <button
-                  type="button"
-                  onClick={() => setShowManufacturingInfo(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#DCDCDC] bg-white px-3 py-1.5 text-[10px] font-semibold text-[#333] transition-all duration-200 hover:border-black hover:bg-[#111] hover:text-white"
-                >
-                  <Eye className="h-3.5 w-3.5" />
-
-                  Manufacturer Details
-                </button>
-              )}
+             
             </div>
 
             {/* Specifications Rows */}
