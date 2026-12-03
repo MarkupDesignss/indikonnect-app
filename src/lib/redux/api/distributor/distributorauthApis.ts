@@ -42,6 +42,21 @@ import {
   CorrectionResponse,
 } from "@/lib/redux/api/distributor/authtype";
 
+// Password recovery is shared by existing and migrated distributor accounts.
+// The backend must issue a short-lived, single-use token after OTP verification.
+export type SecureVerifyResetOTPResponse = VerifyResetOTPResponse & {
+  reset_token?: string;
+  expires_in?: number;
+  data?: {
+    reset_token?: string;
+    expires_in?: number;
+  };
+};
+
+export type SecureResetPasswordRequest = ResetPasswordRequest & {
+  reset_token: string;
+};
+
 export interface PlacementSide {
   label: string;
   value: string;
@@ -570,7 +585,7 @@ export const distributorAuthApi = baseApi.injectEndpoints({
       query: (data) => ({
         url: "/distributor/forgot-password",
         method: "POST",
-        body: { email: data.email },
+        body: { email: data.email.trim() },
       }),
       invalidatesTags: [],
     }),
@@ -599,13 +614,13 @@ export const distributorAuthApi = baseApi.injectEndpoints({
     // =================================================
 
     verifyResetOTP: builder.mutation<
-      VerifyResetOTPResponse,
+      SecureVerifyResetOTPResponse,
       VerifyResetOTPRequest
     >({
       query: (data) => ({
         url: "/distributor/verify-reset-otp",
         method: "POST",
-        body: { email: data.email, otp: data.otp },
+        body: { email: data.email.trim(), otp: data.otp },
       }),
       invalidatesTags: [],
     }),
@@ -616,13 +631,14 @@ export const distributorAuthApi = baseApi.injectEndpoints({
 
     resetPassword: builder.mutation<
       ResetPasswordResponse,
-      ResetPasswordRequest
+      SecureResetPasswordRequest
     >({
       query: (data) => ({
         url: "/distributor/reset-password",
         method: "POST",
         body: {
-          email: data.email,
+          email: data.email.trim(),
+          reset_token: data.reset_token,
           password: data.password,
           password_confirmation: data.password_confirmation,
         },

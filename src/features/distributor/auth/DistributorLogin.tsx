@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useEffect, useState } from "react";
@@ -31,8 +30,10 @@ import {
   User2,
 } from "lucide-react";
 
-const DISTRIBUTOR_HOME_URL =
-  "https://distributor.indiekonnect.com/home/";
+const DISTRIBUTOR_HOME_URL = "https://distributor.indiekonnect.com/home/";
+
+const INVALID_LOGIN_MESSAGE =
+  "Unable to sign in. Check your credentials or reset your password.";
 
 const theme = {
   font: "'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif",
@@ -74,11 +75,12 @@ const STAR_POINTS: StarPoint[] = [
 ];
 
 export const DistributorLogin: React.FC = () => {
-  const [distributorLogin, { isLoading }] =
-    useDistributorLoginMutation();
+  const [distributorLogin, { isLoading }] = useDistributorLoginMutation();
 
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [formSuccess, setFormSuccess] = useState<string | null>(null);
+  const [offerRecovery, setOfferRecovery] = useState(false);
 
   const [formData, setFormData] = useState<LoginFormData>({
     login: "",
@@ -126,8 +128,6 @@ export const DistributorLogin: React.FC = () => {
 
     if (!formData.password) {
       newErrors.password = "Password is required";
-    } else if (formData.password.length < 8) {
-      newErrors.password = "Password must be at least 8 characters";
     }
 
     setErrors(newErrors);
@@ -155,9 +155,9 @@ export const DistributorLogin: React.FC = () => {
       });
     }
 
-    if (formError) {
-      setFormError(null);
-    }
+    if (formError) setFormError(null);
+    setOfferRecovery(false);
+    setFormSuccess(null);
   };
 
   // =====================================================
@@ -167,13 +167,14 @@ export const DistributorLogin: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (isLoading) return;
     setFormError(null);
+    setOfferRecovery(false);
+    setFormSuccess(null);
 
     // Redirect to distributor login if opened from another app.
     if (getAppType() !== "distributor") {
-      window.location.replace(
-        `${getDistributorDomain()}/distributor/login/`
-      );
+      window.location.replace(`${getDistributorDomain()}/distributor/login/`);
       return;
     }
 
@@ -204,10 +205,8 @@ export const DistributorLogin: React.FC = () => {
       // =================================================
 
       if (response.status !== true) {
-        setFormError(
-          response.message ||
-            "Login failed. Please check your credentials."
-        );
+        setFormError(INVALID_LOGIN_MESSAGE);
+        setOfferRecovery(true);
         return;
       }
 
@@ -216,8 +215,7 @@ export const DistributorLogin: React.FC = () => {
       // =================================================
 
       const accessToken =
-        (response as any)?.access_token ||
-        (response as any)?.token;
+        (response as any)?.access_token || (response as any)?.token;
 
       if (!accessToken) {
         setFormError("Login failed: No access token received");
@@ -233,7 +231,7 @@ export const DistributorLogin: React.FC = () => {
       if (distributorProfile) {
         localStorage.setItem(
           "distributor_profile",
-          JSON.stringify(distributorProfile)
+          JSON.stringify(distributorProfile),
         );
       }
 
@@ -242,10 +240,7 @@ export const DistributorLogin: React.FC = () => {
       // =================================================
 
       if (formData.remember_me) {
-        localStorage.setItem(
-          "distributor_login",
-          formData.login.trim()
-        );
+        localStorage.setItem("distributor_login", formData.login.trim());
       } else {
         localStorage.removeItem("distributor_login");
       }
@@ -257,18 +252,43 @@ export const DistributorLogin: React.FC = () => {
 
       window.location.replace(DISTRIBUTOR_HOME_URL);
     } catch (err: any) {
-      setFormError(
-        err?.data?.message ||
-          err?.error ||
-          err?.message ||
-          "Unable to login. Please try again."
-      );
+      const status = err?.status;
+      const code = err?.data?.code;
+      if (status === 429) {
+        setFormError("Too many attempts. Please try again later.");
+      } else if (status === 401 || code === "INVALID_CREDENTIALS") {
+        setFormError(INVALID_LOGIN_MESSAGE);
+        setOfferRecovery(true);
+      } else {
+        setFormError("Unable to sign in right now. Please try again.");
+      }
     }
   };
 
   // =====================================================
   // CUSTOMER LOGIN
   // =====================================================
+
+  const openForgotPassword = () => {
+    setFormSuccess(null);
+    setShowForgotPassword(true);
+  };
+
+  const handlePasswordResetSuccess = (email?: string) => {
+    setShowForgotPassword(false);
+    setFormError(null);
+    setOfferRecovery(false);
+    setErrors({});
+    setShowPassword(false);
+    setFormData((prev) => ({
+      ...prev,
+      login: email || prev.login,
+      password: "",
+    }));
+    setFormSuccess(
+      "Password updated successfully. Sign in with your updated password.",
+    );
+  };
 
   const handleCustomerLogin = () => {
     window.location.assign(`${getCustomerDomain()}/login/`);
@@ -413,14 +433,12 @@ export const DistributorLogin: React.FC = () => {
                   <h2 className="text-white text-2xl lg:text-3xl font-bold leading-tight">
                     Welcome
                     <br />
-                    <span className="text-[#F9C744]">
-                      Distributor
-                    </span>
+                    <span className="text-[#F9C744]">Distributor</span>
                   </h2>
 
                   <p className="text-[#8291A6] text-sm leading-relaxed">
-                    Access your partner dashboard to manage commissions,
-                    track sales, and grow your network.
+                    Access your partner dashboard to manage commissions, track
+                    sales, and grow your network.
                   </p>
 
                   <div className="space-y-2.5">
@@ -446,30 +464,18 @@ export const DistributorLogin: React.FC = () => {
 
               <div className="relative z-10 grid grid-cols-3 gap-4 text-xs border-t border-white/5 pt-4">
                 <div>
-                  <p className="text-white font-semibold text-lg">
-                    500+
-                  </p>
-                  <p className="text-[#5C6B80] text-[10px]">
-                    Brands Available
-                  </p>
+                  <p className="text-white font-semibold text-lg">500+</p>
+                  <p className="text-[#5C6B80] text-[10px]">Brands Available</p>
                 </div>
 
                 <div className="border-l border-white/5 pl-4">
-                  <p className="text-white font-semibold text-lg">
-                    200+
-                  </p>
-                  <p className="text-[#5C6B80] text-[10px]">
-                    Distributors
-                  </p>
+                  <p className="text-white font-semibold text-lg">200+</p>
+                  <p className="text-[#5C6B80] text-[10px]">Distributors</p>
                 </div>
 
                 <div className="border-l border-white/5 pl-4">
-                  <p className="text-white font-semibold text-lg">
-                    98%
-                  </p>
-                  <p className="text-[#5C6B80] text-[10px]">
-                    Satisfaction
-                  </p>
+                  <p className="text-white font-semibold text-lg">98%</p>
+                  <p className="text-[#5C6B80] text-[10px]">Satisfaction</p>
                 </div>
               </div>
             </div>
@@ -518,7 +524,27 @@ export const DistributorLogin: React.FC = () => {
               {formError && (
                 <div className="mb-5 bg-red-50/80 backdrop-blur-sm p-4 rounded-2xl border border-red-200 text-sm text-red-700 flex items-start gap-3 font-medium">
                   <span className="text-lg flex-shrink-0">❌</span>
-                  <span>{formError}</span>
+                  <div role="alert">
+                    <span>{formError}</span>
+                    {offerRecovery && (
+                      <button
+                        type="button"
+                        onClick={openForgotPassword}
+                        className="block mt-2 font-semibold underline"
+                      >
+                        Reset password
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {formSuccess && (
+                <div
+                  role="status"
+                  className="mb-5 bg-green-50 p-4 rounded-2xl border border-green-200 text-sm text-green-700"
+                >
+                  {formSuccess}
                 </div>
               )}
 
@@ -595,7 +621,7 @@ export const DistributorLogin: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={() => setShowForgotPassword(true)}
+                    onClick={openForgotPassword}
                     className="text-sm text-[var(--gold-deep)] hover:text-[var(--gold-dark)] font-semibold hover:underline transition-colors duration-200"
                   >
                     Forgot password?
@@ -693,7 +719,12 @@ export const DistributorLogin: React.FC = () => {
       <ForgotPasswordModal
         isOpen={showForgotPassword}
         onClose={() => setShowForgotPassword(false)}
-        onSuccess={() => setShowForgotPassword(false)}
+        initialEmail={
+          /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.login.trim())
+            ? formData.login.trim()
+            : ""
+        }
+        onSuccess={handlePasswordResetSuccess}
       />
     </div>
   );
