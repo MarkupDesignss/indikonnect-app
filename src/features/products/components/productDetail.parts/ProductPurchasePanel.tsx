@@ -343,22 +343,7 @@ export default function ProductPurchasePanel({
         </div>
       )}
 
-      <p className="mt-0.5 text-[11px] text-[#777]">
-        Displayed price after shipping charge adjustment
-      </p>
-
-      {/* SHIPPING BREAKDOWN */}
-      {shippingCharge > 0 && (
-        <div className="mt-2 flex items-center justify-between rounded-lg bg-[#F8F8F7] px-3 py-2">
-          <span className="text-[10px] text-[#777]">
-            Shipping charge adjustment
-          </span>
-
-          <span className="text-[11px] font-semibold text-[#188447]">
-            - ₹{formatDisplayPrice(shippingCharge)}
-          </span>
-        </div>
-      )}
+      
 
       {/* DISTRIBUTOR-ONLY COMMISSION */}
       {isDistributorApp &&

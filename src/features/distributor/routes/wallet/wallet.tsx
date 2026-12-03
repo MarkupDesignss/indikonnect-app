@@ -79,7 +79,7 @@ export default function WalletPage() {
       localStorage.getItem("auth_token");
 
     try {
-      const res = await fetch(WALLET_ENDPOINT, {
+      const res = await fetch("https://www.indiekonnect.com/backend/api/distributor/wallet", {
         method: "GET",
         headers: {
           Accept: "application/json",

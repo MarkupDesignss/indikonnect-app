@@ -204,7 +204,7 @@ export function OrderSummary(props: OrderSummaryProps) {
         </div>
 
         {/* TAXES */}
-        <div className="flex items-center justify-between gap-4">
+        {/* <div className="flex items-center justify-between gap-4">
           <span className="flex items-center gap-1 text-[#777]">
             Taxes
             {summaryData && <TaxBreakdownPopup summaryData={summaryData} />}
@@ -212,7 +212,7 @@ export function OrderSummary(props: OrderSummaryProps) {
           <span className="font-medium text-[#282828]">
             {formatPrice(totalTax)}
           </span>
-        </div>
+        </div> */}
 
         {/* FALLBACK SAVINGS */}
         {fallbackSavings > 0 && couponDiscount === 0 && (

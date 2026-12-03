@@ -4,7 +4,7 @@ import { Coins } from "lucide-react";
 
 
 export const WALLET_ENDPOINT =
-  "api/distributor/wallet";
+"api/distributor/wallet";
 
 
 export type Amount = number | string | null | undefined;
