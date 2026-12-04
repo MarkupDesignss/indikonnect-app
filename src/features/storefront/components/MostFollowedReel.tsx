@@ -635,45 +635,7 @@ export default function MostFollowedReel({
                     "
                 />
 
-                {/* Views badge */}
-
-                <div
-                    className="
-                        absolute
-                        left-2
-                        top-2
-                        z-10
-                        flex
-                        items-center
-                        gap-1
-                        rounded-full
-                        border
-                        border-white/20
-                        bg-black/55
-                        px-2
-                        py-1
-                        text-[9px]
-                        font-semibold
-                        text-white
-                        shadow-lg
-                        backdrop-blur-md
-                        sm:left-2.5
-                        sm:top-2.5
-                        sm:px-2.5
-                        sm:py-1.5
-                        sm:text-[10px]
-                    "
-                >
-                    <Eye
-                        size={11}
-                        strokeWidth={2}
-                        className="shrink-0 text-white"
-                    />
-
-                    <span className="leading-none">
-                        {formattedViewCount}
-                    </span>
-                </div>
+               
 
                 {/* Close button */}
 

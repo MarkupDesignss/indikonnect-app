@@ -1516,7 +1516,7 @@ export default function AddressFormModal({
                 {/* POSTCODE */}
 
                 <div className="md:col-span-2">
-                  <Label>Postcode</Label>
+                  <Label>PinCode</Label>
 
                   <input
                     type="text"
