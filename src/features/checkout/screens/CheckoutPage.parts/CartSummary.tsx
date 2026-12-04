@@ -26,14 +26,15 @@ import { PlaceOrderButton } from "@/features/checkout/screens/CheckoutPage.parts
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * The checkout API can return a GST rate while tax_amount / total_tax are 0.
- * Product prices in this checkout are treated as GST-inclusive: GST is extracted
- * from the displayed product amount instead of being added to the payable total.
+ * Checkout display calculation:
+ * The API product line amount is treated as the displayed product price.
+ * Apply the API tax rate directly to that amount, show the tax separately,
+ * and show the remaining amount as Product Price (Excl. GST).
  *
- * Example: ₹1,26,641 at 3% inclusive GST
- * GST       = round(126641 * 3 / 103) = ₹3,689
- * Taxable   = 126641 - 3689           = ₹1,22,952
- * Product total remains ₹1,26,641.
+ * Example: ₹3,450 at 18%
+ * GST       = round(3450 * 18 / 100) = ₹621
+ * Taxable   = 3450 - 621              = ₹2,829
+ * Product total remains ₹3,450.
  */
 const toAmount = (...values: unknown[]): number | null => {
   for (const value of values) {
@@ -52,6 +53,18 @@ const getTaxRate = (value: unknown): number => {
 
 const roundMoney = (value: number): number => Math.round(value);
 
+/** Always render the Indian Rupee symbol before the formatted amount.
+ * formatPrice may already include ₹, so remove an existing prefix first.
+ */
+const formatRupees = (value: number | string | null | undefined): string => {
+  const formatted = String(formatPrice(value as number)).trim();
+  const isNegative = /^[-−]/.test(formatted) || Number(value) < 0;
+  const amount = formatted
+    .replace(/^[-−]\s*/, "")
+    .replace(/^(?:₹|Rs\.?|INR)\s*/i, "");
+  return `${isNegative ? "−" : ""}₹${amount}`;
+};
+
 type TaxLine = Record<string, any>;
 
 const getReportedLineTax = (line: TaxLine): number => {
@@ -66,9 +79,9 @@ const getReportedLineTax = (line: TaxLine): number => {
 };
 
 /**
- * Returns a display-only copy of the API summary with missing inclusive GST
- * calculated. It deliberately does not change subtotal, line totals,
- * subtotal_after_discount_and_tax, or grand_total.
+ * Returns a display-only copy of the API summary with tax calculated from the
+ * API rate using the checkout display rule. Product line totals and grand_total
+ * remain unchanged; only the tax breakdown used in the UI is normalized.
  */
 function getTaxAdjustedSummary(
   summaryData: CheckoutSummaryData,
@@ -116,25 +129,24 @@ function getTaxAdjustedSummary(
     0,
   );
   const apiTotalTax = Number(source.total_tax ?? 0);
-
-  // If the API already sends tax, keep its calculation authoritative.
-  if (Number.isFinite(apiTotalTax) && apiTotalTax > 0) return summaryData;
-
   const reportedTax = Math.max(
     productReportedTax,
     itemReportedTax,
     categoryReportedTax,
+    Number.isFinite(apiTotalTax) && apiTotalTax > 0 ? apiTotalTax : 0,
   );
 
-  // API may omit total_tax while still returning tax on individual rows.
-  if (reportedTax > 0) {
-    return {
-      ...summaryData,
-      total_tax: roundMoney(reportedTax),
-    } as CheckoutSummaryData;
-  }
+  // Prefer the API tax rates whenever product/category lines include them.
+  // If no rate is available, retain the tax amount already supplied by the API.
+  const hasTaxRates = sourceLines.some(({ line }) =>
+    getTaxRate(line.tax_rate ?? line.rate) > 0,
+  );
 
-  if (sourceLines.length === 0) return summaryData;
+  if (!hasTaxRates) {
+    return reportedTax > 0
+      ? ({ ...summaryData, total_tax: roundMoney(reportedTax) } as CheckoutSummaryData)
+      : summaryData;
+  }
 
   const grossLines = sourceLines.map(({ key, line }) => {
     const quantity = Math.max(1, Number(line.quantity || 1));
@@ -164,23 +176,13 @@ function getTaxAdjustedSummary(
     return summaryData;
   }
 
-  const subtotalAfterDiscount = toAmount(
-    source.subtotal_after_discount,
-    Number(source.subtotal ?? 0) - Number(source.coupon_discount ?? 0),
-    source.subtotal,
-  );
-
-  // Allocate coupon discount proportionally over product lines, without
-  // changing the product amount or grand total shown in checkout.
-  const discountFactor =
-    subtotalAfterDiscount !== null && subtotalAfterDiscount >= 0
-      ? subtotalAfterDiscount / grossTotal
-      : 1;
-
+  // The coupon is displayed as its own deduction below the product subtotal.
+  // Calculate tax against the original displayed product line amount so the
+  // visible rows reconcile as taxable product + tax - discount + charges.
   const calculatedLines = grossLines.map((entry) => {
-    const grossInclusive = roundMoney(entry.gross * discountFactor);
+    const grossInclusive = roundMoney(entry.gross);
     const taxAmount = entry.rate > 0
-      ? roundMoney((grossInclusive * entry.rate) / (100 + entry.rate))
+      ? roundMoney((grossInclusive * entry.rate) / 100)
       : 0;
     const taxableValue = Math.max(0, grossInclusive - taxAmount);
 
@@ -314,8 +316,8 @@ function getTaxAdjustedSummary(
   return {
     ...summaryData,
     total_tax: totalCalculatedTax,
-    // Keep the payable totals untouched because tax is already included in
-    // each displayed product amount.
+    // Keep API payable totals untouched; tax is being split out for display
+    // from the existing product amount, not added to the amount again.
     subtotal_after_discount_and_tax: summaryData.subtotal_after_discount_and_tax,
     grand_total: summaryData.grand_total,
     items: adjustedItems ?? summaryData.items,
@@ -405,10 +407,51 @@ export function CartSummary({
     );
   }
 
-  // Use the corrected tax values in both the Taxes row and the popup.
-  // Product line prices and grand total remain exactly as returned by the API.
+  // Use the API tax rates for the displayed GST amount and popup breakdown.
+  // Product line prices and the API grand total remain unchanged.
   const displaySummaryData = getTaxAdjustedSummary(summaryData);
   const items = normalizeSummaryItems(displaySummaryData, cartLines);
+
+  const productGrossAmount = Math.max(
+    0,
+    toAmount(
+      summaryData.subtotal,
+      items.reduce((sum, item) => sum + Number(item.line_total || 0), 0),
+    ) ?? 0,
+  );
+  const productTaxAmount = Math.max(
+    0,
+    Number(displaySummaryData.total_tax ?? 0) || 0,
+  );
+  const productTaxableAmount = Math.max(
+    0,
+    productGrossAmount - productTaxAmount,
+  );
+  const couponDiscount = Math.max(0, Number(summaryData.coupon_discount ?? 0) || 0);
+  const shippingCharge = Math.max(
+    0,
+    Number(
+      (summaryData as any).shipping_cost ??
+        (summaryData as any).shipping_charge ??
+        (summaryData as any).delivery_charge ??
+        0,
+    ) || 0,
+  );
+  const serviceCharge = Math.max(
+    0,
+    Number(
+      (summaryData as any).service_charge ??
+        (summaryData as any).service_fee ??
+        0,
+    ) || 0,
+  );
+  const grandTotalAmount = Math.max(0, Number(summaryData.grand_total ?? 0) || 0);
+  const amountBeforeRoundOff =
+    productTaxableAmount - couponDiscount + productTaxAmount + shippingCharge + serviceCharge;
+  const roundOffAmountRaw = grandTotalAmount - amountBeforeRoundOff;
+  const roundOffAmount = Math.abs(roundOffAmountRaw) < 0.005
+    ? 0
+    : Math.round(roundOffAmountRaw * 100) / 100;
 
   const isDistributor = userRole === "distributor";
 
@@ -581,7 +624,7 @@ export function CartSummary({
 
                 <div className="flex shrink-0 flex-col items-end justify-between self-stretch">
                   <p className="shrink-0 text-[13px] font-semibold text-[#1D2921]">
-                    {formatPrice(item.line_total)}
+                    {formatRupees(item.line_total)}
                   </p>
                 </div>
               </div>
@@ -595,53 +638,62 @@ export function CartSummary({
       </div>
 
       <div className="space-y-1 border-t border-[#E8EEE9] px-4 py-2.5 sm:px-5">
-        {/* Subtotal */}
+        {/* Product price excluding the tax portion */}
         <div className="flex items-center justify-between">
-          <span className="text-[12px] text-[#667168]">Subtotal</span>
+          <span className="text-[12px] text-[#667168]">
+            Product Price (Excl. GST)
+          </span>
           <span className="text-[12px] font-medium text-[#263329]">
-            {formatPrice(summaryData.subtotal)}
+            {formatRupees(productTaxableAmount)}
           </span>
         </div>
 
         {/* Coupon discount */}
-        {Number(summaryData.coupon_discount || 0) > 0 && (
+        {couponDiscount > 0 && (
           <div className="flex items-center justify-between">
             <span className="text-[12px] text-[#667168]">Discount</span>
             <span className="text-[12px] font-semibold text-[#28815C]">
-              −{formatPrice(summaryData.coupon_discount)}
+              −{formatRupees(couponDiscount)}
             </span>
           </div>
         )}
+
+        {/* GST / tax portion included in the displayed product price */}
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-1 text-[12px] text-[#667168]">
+            GST (included)
+            <TaxBreakdownPopup summaryData={displaySummaryData} />
+          </span>
+          <span className="text-[12px] font-medium text-[#263329]">
+            {formatRupees(productTaxAmount)}
+          </span>
+        </div>
 
         {/* Shipping Charge */}
         <div className="flex items-center justify-between">
           <span className="text-[12px] text-[#667168]">Shipping Charge</span>
           <span className="text-[12px] font-medium text-[#263329]">
-            {Number(summaryData.shipping_cost || 0) === 0
-              ? "FREE"
-              : formatPrice(summaryData.shipping_cost)}
+            {formatRupees(shippingCharge)}
           </span>
         </div>
 
         {/* Service Charge */}
         <div className="flex items-center justify-between">
           <span className="text-[12px] text-[#667168]">Service Charge</span>
-          <span className="text-[12px] font-medium text-[#263329]">
-            {Number(summaryData.service_charge || 0) === 0
-              ? "FREE"
-              : formatPrice(summaryData.service_charge)}
+          <span
+            className={`text-[12px] font-medium ${
+              serviceCharge === 0 ? "text-[#28815C]" : "text-[#263329]"
+            }`}
+          >
+            {serviceCharge === 0 ? "FREE" : formatRupees(serviceCharge)}
           </span>
         </div>
 
-        {/* Taxes: use corrected amount, with the same corrected data in popup. */}
+        {/* Reconciliation adjustment against the API payable total */}
         <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1 text-[12px] text-[#667168]">
-            Taxes (included)
-            <TaxBreakdownPopup summaryData={displaySummaryData} />
-          </span>
-
+          <span className="text-[12px] text-[#667168]">Round Off</span>
           <span className="text-[12px] font-medium text-[#263329]">
-            {formatPrice(displaySummaryData.total_tax)}
+            {formatRupees(roundOffAmount)}
           </span>
         </div>
 
@@ -670,7 +722,7 @@ export function CartSummary({
           </div>
 
           <span className="text-[18px] font-semibold tracking-[-0.04em] text-[#17251B]">
-            {formatPrice(summaryData.grand_total)}
+            {formatRupees(summaryData.grand_total)}
           </span>
         </div>
 

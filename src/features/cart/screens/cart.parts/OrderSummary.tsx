@@ -67,58 +67,93 @@ const getTaxRate = (value: unknown): number => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
-/**
- * The supplied checkout API response can contain a GST rate while returning
- * tax_amount/total_tax as 0. The displayed product price is treated as GST-
- * inclusive: extract GST from that amount so the displayed payable price does
- * not increase and the customer is not charged tax twice.
- */
+
 function getInclusiveTax(grossValue: number, rate: number) {
   if (grossValue <= 0 || rate <= 0) {
     return { taxableValue: grossValue, taxAmount: 0 };
   }
 
-  const taxAmount = roundMoney((grossValue * rate) / (100 + rate));
+  // Checkout display rule requested:
+  // GST = the API tax rate % of the displayed product price.
+  // Example: 3,450 x 18% = 621; taxable amount = 3,450 - 621 = 2,829.
+  const taxAmount = roundMoney((grossValue * rate) / 100);
   return {
     taxableValue: roundMoney(grossValue - taxAmount),
     taxAmount,
   };
 }
 
+function getProductGrossValue(product: AnyRecord): number {
+  const directAmount = [
+    product.line_total_after_tax,
+    product.gross_amount,
+    product.gross_value,
+    product.total_amount,
+    product.line_total,
+    product.total_price,
+    product.amount,
+  ].find((value) => value !== null && value !== undefined && value !== "");
+
+  if (directAmount !== undefined) return toAmount(directAmount);
+
+  const unitPrice = toAmount(
+    product.unit_price ??
+      product.product_price ??
+      product.sale_price ??
+      product.price,
+  );
+  if (unitPrice > 0) {
+    const quantity = toAmount(product.quantity ?? product.qty ?? 1) || 1;
+    return roundMoney(unitPrice * quantity);
+  }
+
+  // Last-resort fallback for APIs that return only the amount field used for
+  // their tax calculation. A rate, when present, is still applied below.
+  return toAmount(product.taxable_value ?? product.taxable_amount);
+}
+
 function buildDisplaySummary(summaryData: CheckoutSummaryData) {
   const source = summaryData as AnyRecord;
+  const sourceSubtotal = toAmount(source.subtotal);
 
   const productTaxSource = source.product_tax_breakdown;
   const productEntries: Array<[string, AnyRecord]> = Array.isArray(productTaxSource)
     ? productTaxSource.map((item: AnyRecord, index: number) => [String(index), item])
     : Object.entries(productTaxSource ?? {}) as Array<[string, AnyRecord]>;
 
+  // Recalculate GST from each product's displayed gross price and API rate.
+  // An API tax_amount may contain a differently calculated value, so it is
+  // used only when no tax rate is supplied for that product.
   const normalizedProductEntries = productEntries.map(([key, product]) => {
-    const grossValue = toAmount(
-      product.line_total_after_tax ??
-        product.taxable_value ??
-        product.taxable_amount ??
-        product.unit_price,
+    const grossValue = getProductGrossValue(product);
+    const rate = getTaxRate(
+      product.tax_rate ??
+        product.gst_rate ??
+        product.tax_percentage ??
+        product.rate ??
+        product.tax_category,
     );
-    const rate = getTaxRate(product.tax_rate ?? product.rate ?? product.tax_category);
     const apiTax = toAmount(product.tax_amount);
-    const inclusive =
-      apiTax > 0
-        ? {
-            taxableValue: toAmount(
-              product.taxable_value ?? product.taxable_amount ?? grossValue,
-            ),
-            taxAmount: apiTax,
-          }
-        : getInclusiveTax(grossValue, rate);
+
+    const calculated =
+      rate > 0
+        ? getInclusiveTax(grossValue, rate)
+        : apiTax > 0
+          ? {
+              taxableValue: roundMoney(Math.max(0, grossValue - apiTax)),
+              taxAmount: apiTax,
+            }
+          : { taxableValue: grossValue, taxAmount: 0 };
 
     return [
       key,
       {
         ...product,
-        taxable_value: inclusive.taxableValue,
-        tax_amount: inclusive.taxAmount,
-        // Preserve the exact product price already returned by the API.
+        tax_rate: rate || product.tax_rate,
+        taxable_value: calculated.taxableValue,
+        taxable_amount: calculated.taxableValue,
+        tax_amount: calculated.taxAmount,
+        // Keep the API's displayed gross product price unchanged.
         line_total_after_tax: grossValue,
       },
     ] as [string, AnyRecord];
@@ -133,38 +168,99 @@ function buildDisplaySummary(summaryData: CheckoutSummaryData) {
       0,
     ),
   );
+  const productTaxableTotal = roundMoney(
+    normalizedProductEntries.reduce(
+      (total, [, product]) => total + toAmount(product.taxable_value),
+      0,
+    ),
+  );
+  const productGrossTotal = roundMoney(
+    normalizedProductEntries.reduce(
+      (total, [, product]) => total + toAmount(product.line_total_after_tax),
+      0,
+    ),
+  );
 
   const sourceCategories = Array.isArray(source.tax_by_category)
     ? source.tax_by_category
     : [];
 
   const normalizedCategories = sourceCategories.map((category: AnyRecord) => {
-    const grossValue = toAmount(
+    const categoryName = String(
+      category.category ?? category.tax_category ?? category.tax_name ?? "",
+    ).toLowerCase();
+    const categoryRate = getTaxRate(
+      category.rate ?? category.tax_rate ?? category.gst_rate ?? category.tax_percentage,
+    );
+
+    const matchingProducts = normalizedProductEntries
+      .filter(([, product]) => {
+        const productCategory = String(
+          product.tax_category ?? product.tax_name ?? "",
+        ).toLowerCase();
+        const productRate = getTaxRate(product.tax_rate ?? product.rate);
+        return (
+          (categoryName && productCategory && categoryName === productCategory) ||
+          (categoryRate > 0 && productRate === categoryRate)
+        );
+      })
+      .map(([, product]) => product);
+
+    if (matchingProducts.length > 0) {
+      const taxableValue = roundMoney(
+        matchingProducts.reduce(
+          (sum, product) => sum + toAmount(product.taxable_value),
+          0,
+        ),
+      );
+      const taxAmount = roundMoney(
+        matchingProducts.reduce(
+          (sum, product) => sum + toAmount(product.tax_amount),
+          0,
+        ),
+      );
+      const grossValue = roundMoney(taxableValue + taxAmount);
+
+      return {
+        ...category,
+        gross_amount: grossValue,
+        taxable_amount: taxableValue,
+        taxable_value: taxableValue,
+        tax_amount: taxAmount,
+        total_tax: taxAmount,
+      };
+    }
+
+    const rate = categoryRate;
+    const explicitGross =
+      category.gross_amount ??
+      category.gross_value ??
+      category.total_amount ??
+      category.line_total ??
+      category.amount;
+
+    // For a single tax slab, the checkout subtotal is the gross product
+    // amount. Otherwise fall back to the category's supplied amount.
+    const categoryBase = toAmount(
       category.taxable_amount ?? category.taxable_value,
     );
-    const matchingProduct = normalizedProductEntries.find(([, product]) => {
-      const productCategory = String(
-        product.tax_category ?? product.tax_name ?? "",
-      ).toLowerCase();
-      const categoryName = String(category.category ?? "").toLowerCase();
-      return productCategory && categoryName && productCategory === categoryName;
-    })?.[1];
+    const grossValue =
+      explicitGross !== null && explicitGross !== undefined && explicitGross !== ""
+        ? toAmount(explicitGross)
+        : sourceCategories.length === 1 && sourceSubtotal > 0
+          ? sourceSubtotal
+          : rate > 0 && categoryBase > 0
+            ? roundMoney(categoryBase / (1 - rate / 100))
+            : categoryBase;
 
-    const rate = getTaxRate(
-      category.rate ?? category.tax_rate ?? matchingProduct?.tax_rate,
-    );
-    const apiTax = toAmount(category.tax_amount);
-    const inclusive =
-      apiTax > 0
-        ? { taxableValue: grossValue, taxAmount: apiTax }
-        : getInclusiveTax(grossValue, rate);
-
+    const calculated = getInclusiveTax(grossValue, rate);
     return {
       ...category,
-      taxable_amount: inclusive.taxableValue,
-      taxable_value: inclusive.taxableValue,
-      tax_amount: inclusive.taxAmount,
-      total_tax: inclusive.taxAmount,
+      gross_amount: grossValue,
+      taxable_amount: calculated.taxableValue,
+      taxable_value: calculated.taxableValue,
+      tax_amount: calculated.taxAmount || toAmount(category.tax_amount),
+      total_tax: calculated.taxAmount || toAmount(category.tax_amount),
     };
   });
 
@@ -175,18 +271,33 @@ function buildDisplaySummary(summaryData: CheckoutSummaryData) {
       0,
     ),
   );
+  const categoryTaxableTotal = roundMoney(
+    normalizedCategories.reduce(
+      (total: number, category: AnyRecord) =>
+        total + toAmount(category.taxable_amount),
+      0,
+    ),
+  );
 
-  // Prefer the category total because it is already grouped by tax slab.
-  // Use product-level totals only when the API has no category breakdown.
+  // Product-level rates are the most precise. Category rates are the fallback
+  // for APIs that do not return product_tax_breakdown. Trust API total_tax only
+  // when no rate-based breakdown is available at either level.
   const apiTotalTax = toAmount(source.total_tax);
-  const calculatedTaxTotal =
-    apiTotalTax > 0
-      ? apiTotalTax
+  const effectiveTaxTotal = roundMoney(
+    productTaxTotal > 0
+      ? productTaxTotal
       : categoryTaxTotal > 0
         ? categoryTaxTotal
-        : productTaxTotal;
+        : apiTotalTax,
+  );
 
-  const effectiveTaxTotal = roundMoney(calculatedTaxTotal);
+  const taxableSubtotal = roundMoney(
+    productEntries.length > 0 && productGrossTotal > 0
+      ? productTaxableTotal
+      : normalizedCategories.length > 0 && categoryTaxableTotal > 0
+        ? categoryTaxableTotal
+        : Math.max(0, sourceSubtotal - effectiveTaxTotal),
+  );
 
   const normalizedTaxBreakdown = Array.isArray(source.tax_breakdown)
     ? source.tax_breakdown.map((row: AnyRecord) => {
@@ -198,13 +309,20 @@ function buildDisplaySummary(summaryData: CheckoutSummaryData) {
 
         return {
           ...row,
-          tax_amount: toAmount(row.tax_amount) || toAmount(matchedProduct?.tax_amount),
+          taxable_value:
+            toAmount(matchedProduct?.taxable_value) || toAmount(row.taxable_value),
+          taxable_amount:
+            toAmount(matchedProduct?.taxable_value) || toAmount(row.taxable_amount),
+          tax_rate: matchedProduct?.tax_rate ?? row.tax_rate,
+          tax_amount:
+            matchedProduct
+              ? toAmount(matchedProduct.tax_amount)
+              : toAmount(row.tax_amount),
         };
       })
     : source.tax_breakdown;
 
-  // Keep the API grand total unchanged because the extracted GST is already
-  // part of the product price displayed to the customer.
+  // Preserve the API grand total: only the displayed breakdown is reworked.
   const updatedGrandTotal = toAmount(source.grand_total);
 
   const updatedSummary = source.summary
@@ -221,7 +339,10 @@ function buildDisplaySummary(summaryData: CheckoutSummaryData) {
               );
               return {
                 ...row,
-                tax_amount: toAmount(row.tax_amount) || toAmount(match?.tax_amount),
+                taxable_value: toAmount(match?.taxable_value) || toAmount(row.taxable_value),
+                taxable_amount: toAmount(match?.taxable_amount) || toAmount(row.taxable_amount),
+                tax_rate: match?.tax_rate ?? row.tax_rate,
+                tax_amount: toAmount(match?.tax_amount) || toAmount(row.tax_amount),
               };
             })
           : source.summary.tax_breakdown,
@@ -241,6 +362,7 @@ function buildDisplaySummary(summaryData: CheckoutSummaryData) {
       total_product_tax: effectiveTaxTotal,
       total_tax: effectiveTaxTotal,
     },
+    taxable_subtotal: taxableSubtotal,
     grand_total: updatedGrandTotal,
     summary: updatedSummary,
   };
@@ -248,6 +370,7 @@ function buildDisplaySummary(summaryData: CheckoutSummaryData) {
   return {
     displaySummary: displaySummary as CheckoutSummaryData,
     effectiveTaxTotal,
+    taxableSubtotal,
     updatedGrandTotal,
   };
 }
@@ -333,6 +456,7 @@ export function OrderSummary(props: OrderSummaryProps) {
   const {
     displaySummary,
     effectiveTaxTotal,
+    taxableSubtotal,
     updatedGrandTotal,
   } = buildDisplaySummary(summaryData);
 
@@ -360,7 +484,12 @@ export function OrderSummary(props: OrderSummaryProps) {
     onCheckout();
   };
 
-  const subtotal = toAmount(displaySummary.subtotal ?? fallbackSubtotal);
+  // Show product value after removing GST included in the API subtotal.
+  // Fallback is retained for compatibility, but summaryData is required above.
+  const subtotal =
+    Number.isFinite(taxableSubtotal) && taxableSubtotal >= 0
+      ? taxableSubtotal
+      : toAmount(displaySummary.subtotal ?? fallbackSubtotal);
   const couponDiscount = toAmount(displaySummary.coupon_discount ?? 0);
 
   const shippingCharge = toAmount(
@@ -379,7 +508,35 @@ export function OrderSummary(props: OrderSummaryProps) {
   );
 
   const totalTax = effectiveTaxTotal;
+  const rawApiRoundOff =
+    rawSummary?.round_off ??
+    rawSummary?.roundoff ??
+    rawSummary?.rounding_adjustment;
+  const hasApiRoundOff =
+    rawApiRoundOff !== null &&
+    rawApiRoundOff !== undefined &&
+    rawApiRoundOff !== "";
+  const totalBeforeRoundOff = roundMoney(
+    subtotal -
+      couponDiscount +
+      totalTax +
+      shippingCharge +
+      serviceCharge,
+  );
+  // Prefer the API's explicit round-off. Otherwise reconcile the displayed
+  // lines to the API grand total without changing the amount sent to payment.
+  const roundOff = roundMoney(
+    hasApiRoundOff
+      ? toAmount(rawApiRoundOff)
+      : updatedGrandTotal - totalBeforeRoundOff,
+  );
   const grandTotal = updatedGrandTotal;
+  const roundOffLabel =
+    roundOff > 0
+      ? `+${formatPrice(roundOff)}`
+      : roundOff < 0
+        ? `−${formatPrice(Math.abs(roundOff))}`
+        : formatPrice(0);
 
   const hasCommission = isDistributor && totalCommission > 0;
   const hasShipping = Number.isFinite(shippingCharge) && shippingCharge > 0;
@@ -403,7 +560,7 @@ export function OrderSummary(props: OrderSummaryProps) {
       {/* PRICE BREAKDOWN */}
       <div className="space-y-2 text-[12px]">
         <div className="flex items-center justify-between gap-4">
-          <span className="text-[#777]">Subtotal</span>
+          <span className="text-[#777]">Subtotal (Excl. GST)</span>
           <span className="font-medium text-[#282828]">
             {formatPrice(subtotal)}
           </span>
@@ -453,11 +610,22 @@ export function OrderSummary(props: OrderSummaryProps) {
 
         <div className="flex items-center justify-between gap-4">
           <span className="flex items-center gap-1 text-[#777]">
-            Taxes
+            GST / Taxes
             <TaxBreakdownPopup summaryData={displaySummary} />
           </span>
           <span className="font-medium text-[#282828]">
             {formatPrice(totalTax)}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-[#777]">Round Off</span>
+          <span
+            className={`font-medium ${
+              roundOff === 0 ? "text-[#777]" : "text-[#282828]"
+            }`}
+          >
+            {roundOffLabel}
           </span>
         </div>
 
@@ -490,7 +658,7 @@ export function OrderSummary(props: OrderSummaryProps) {
         <div>
           <p className="text-[13px] font-semibold text-[#222]">Total payable</p>
           <p className="mt-1 text-[10px] text-[#999]">
-            Including taxes, shipping &amp; service
+            Including GST, shipping, service &amp; round off
           </p>
         </div>
         <p className="text-[22px] font-semibold tracking-[-0.04em] text-[#111]">
