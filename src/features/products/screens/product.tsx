@@ -24,6 +24,7 @@ import CustomerFavourites from "@/features/products/screens/CustomerFavourites";
 
 import { Category, FilterState, LOGO_SRC, MAX_PRICE_LIMIT, PLACEHOLDER_IMAGE, PRODUCTS_PER_PAGE, RecommendationSection, SECTION_AFTER_ROWS, SKELETON_COUNT, SortOption, extractImageUrl, getAccountType, getDiscountPercentage, getProductMrp, getProductPrice, isPrimaryProduct, readAvailabilityFromParams } from "@/features/products/screens/product.parts/support";
 import { SortDropdown } from "@/features/products/screens/product.parts/SortDropdown";
+import MostFollowedReel from "@/features/storefront/components/MostFollowedReel";
 
 
 /* -------------------------------------------------------------------------- */
@@ -1131,12 +1132,15 @@ export default function ProductsPage() {
             </div>
           </aside>
 
-          {/* PRODUCT CONTENT */}
+          {/* PRODUCT CONTENT
+              flex-col + order-* : on mobile the visual order is
+              Banner -> Fast Shipping -> Search -> Sort -> Products.
+              On desktop (md+) it stays Search -> Banner -> Shipping -> Products. */}
 
-          <main className="min-w-0 scroll-mt-[90px]">
+          <main className="flex min-w-0 scroll-mt-[90px] flex-col">
             {/* SEARCH AND DESCRIPTION */}
 
-            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="order-3 mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between md:order-1">
               <div className="min-w-0 text-[14px] text-[#6b7078]">
                 {showSkeletons ? (
                   <div className="h-4 w-56 animate-pulse rounded bg-[#e9e9e9]" />
@@ -1164,14 +1168,14 @@ export default function ProductsPage() {
 
             {/* MOBILE SORT */}
 
-            <div className="mb-4 md:hidden">
+            <div className="order-4 mb-4 md:hidden">
               <SortDropdown value={sortBy} onChange={handleSortChange} />
             </div>
 
             {/* BRAND BANNER */}
 
             {!showSkeletons && brandBanners.length > 0 && (
-              <div className="mb-3">
+              <div className="order-1 mb-3 md:order-2">
                 <div className="relative overflow-hidden rounded-[8px] bg-[#f8f8f8]">
                   <div className="relative aspect-[4/1] min-h-[85px] w-full overflow-hidden sm:aspect-[6.5/1] sm:min-h-[80px] md:aspect-[8/1] md:min-h-[75px] lg:aspect-[9.5/1] lg:min-h-[70px] xl:min-h-[65px]">
                     <AnimatePresence  initial={false} mode="wait">
@@ -1217,7 +1221,7 @@ export default function ProductsPage() {
 
             {/* SHIPPING */}
 
-            <div className="mb-3 flex flex-col gap-2 rounded-[9px] border border-[#f0eee9] bg-gradient-to-r from-[#fff0d4] via-[#fff7ea] to-[#fffdf8] px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="order-2 mb-3 flex flex-col gap-2 rounded-[9px] border border-[#f0eee9] bg-gradient-to-r from-[#fff0d4] via-[#fff7ea] to-[#fffdf8] px-3 py-2 sm:flex-row sm:items-center sm:justify-between md:order-3">
               <div className="flex min-w-0 items-center gap-2.5">
                 <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#f5a623]/10">
                   <Truck className="h-3.5 w-3.5 text-[#f08a00]" />
@@ -1248,97 +1252,103 @@ export default function ProductsPage() {
 
             {/* PRODUCT GRID */}
 
-            {showSkeletons ? (
-              renderSkeletons()
-            ) : error && products.length === 0 ? (
-              renderError()
-            ) : products.length > 0 ? (
-              <>
-                <div
-                  className={`grid grid-cols-2 gap-x-3 gap-y-5 transition-opacity duration-200 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 xl:gap-x-4 xl:gap-y-6 ${
-                    isFetching && !isAppending ? "opacity-60" : "opacity-100"
-                  }`}
-                >
-                  {products.map((product: any, index: number) => {
-                    const productPosition = index + 1;
+            <div className="order-5 min-w-0">
+              {showSkeletons ? (
+                renderSkeletons()
+              ) : error && products.length === 0 ? (
+                renderError()
+              ) : products.length > 0 ? (
+                <>
+                  <div
+                    className={`grid grid-cols-2 gap-x-3 gap-y-5 transition-opacity duration-200 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 xl:gap-x-4 xl:gap-y-6 ${
+                      isFetching && !isAppending ? "opacity-60" : "opacity-100"
+                    }`}
+                  >
+                    {products.map((product: any, index: number) => {
+                      const productPosition = index + 1;
 
-                    const isCompleteRow = productPosition % gridColumns === 0;
+                      const isCompleteRow = productPosition % gridColumns === 0;
 
-                    const sectionToInsert =
-                      sectionInsertions.get(productPosition);
+                      const sectionToInsert =
+                        sectionInsertions.get(productPosition);
 
-                    const shouldShowSection =
-                      isCompleteRow &&
-                      Boolean(sectionToInsert) &&
-                      productPosition < products.length;
+                      const shouldShowSection =
+                        isCompleteRow &&
+                        Boolean(sectionToInsert) &&
+                        productPosition < products.length;
 
-                    return (
-                      <React.Fragment key={product.id}>
-                        <div className="min-w-0 rounded-[10px] transition-shadow duration-300 ease-out hover:shadow-[0_8px_24px_-6px_rgba(0,0,0,0.18),0_2px_8px_-2px_rgba(0,0,0,0.10)]">
-                          <ProductCard
-                            product={product}
-                            hasToken={hasToken === true}
-                            allProducts={allProductRecords}
-                          />
-                        </div>
+                      return (
+                        <React.Fragment key={product.id}>
+                          <div className="min-w-0 rounded-[10px] transition-shadow duration-300 ease-out hover:shadow-[0_8px_24px_-6px_rgba(0,0,0,0.18),0_2px_8px_-2px_rgba(0,0,0,0.10)]">
+                            <ProductCard
+                              product={product}
+                              hasToken={hasToken === true}
+                              allProducts={allProductRecords}
+                            />
+                          </div>
 
-                        {shouldShowSection &&
-                          sectionToInsert === "best_sellers" && (
-                            <div className="col-span-2 min-w-0 max-w-full self-start overflow-hidden rounded-2xl border border-[#eeeae4] bg-[#faf9f7] p-3 shadow-sm sm:p-4 md:col-span-2 xl:col-span-2 [&_*]:max-w-full [&_img]:h-full [&_img]:w-full [&_img]:object-cover">
-                              <CustomerFavourites
-                                section="best_sellers"
-                                title="Customer Favourites"
-                              />
-                            </div>
-                          )}
+                          {/* FIX: both sections now span the FULL row, so no
+                              half-empty row / blank gap is left and the next
+                              products always start right below the section. */}
 
-                        {shouldShowSection &&
-                          sectionToInsert === "best_offers" && (
-                            <div className="col-span-full w-full min-w-0">
-                              <CustomerFavourites
-                                section="best_offers"
-                                title="Recommended For You"
-                              />
-                            </div>
-                          )}
-                      </React.Fragment>
-                    );
-                  })}
-                </div>
+                          {shouldShowSection &&
+                            sectionToInsert === "best_sellers" && (
+                              <div className="col-span-full w-full min-w-0 max-w-full overflow-hidden rounded-2xl border border-[#eeeae4] bg-[#faf9f7] p-3 shadow-sm sm:p-4 [&_*]:max-w-full [&_img]:h-full [&_img]:w-full [&_img]:object-cover">
+                                <CustomerFavourites
+                                  section="best_sellers"
+                                  title="Customer Favourites"
+                                />
+                              </div>
+                            )}
 
-                <div
-                  ref={endSentinelRef}
-                  className="h-4 w-full"
-                  aria-hidden="true"
-                />
-
-                {isAppending && renderBrandLoader()}
-
-                {error && products.length > 0 && (
-                  <div className="flex flex-col items-center justify-center gap-3 py-6 text-center">
-                    <p className="text-sm text-[#777777]">
-                      Could not load more products.
-                    </p>
-
-                    <button
-                      type="button"
-                      onClick={() => refetch()}
-                      className="rounded-full border border-[#dedede] px-4 py-2 text-xs font-semibold text-[#111111] transition hover:bg-[#f7f7f7]"
-                    >
-                      Retry loading
-                    </button>
+                          {shouldShowSection &&
+                            sectionToInsert === "best_offers" && (
+                              <div className="col-span-full w-full min-w-0">
+                                <CustomerFavourites
+                                  section="best_offers"
+                                  title="Recommended For You"
+                                />
+                              </div>
+                            )}
+                        </React.Fragment>
+                      );
+                    })}
                   </div>
-                )}
 
-                {showEndMessage && !hasMore && products.length > 0 && (
-                  <div className="py-8 text-center text-[12px] text-[#999999]">
-                    You&apos;ve reached the end of the products.
-                  </div>
-                )}
-              </>
-            ) : (
-              renderEmptyState()
-            )}
+                  <div
+                    ref={endSentinelRef}
+                    className="h-4 w-full"
+                    aria-hidden="true"
+                  />
+
+                  {isAppending && renderBrandLoader()}
+
+                  {error && products.length > 0 && (
+                    <div className="flex flex-col items-center justify-center gap-3 py-6 text-center">
+                      <p className="text-sm text-[#777777]">
+                        Could not load more products.
+                      </p>
+
+                      <button
+                        type="button"
+                        onClick={() => refetch()}
+                        className="rounded-full border border-[#dedede] px-4 py-2 text-xs font-semibold text-[#111111] transition hover:bg-[#f7f7f7]"
+                      >
+                        Retry loading
+                      </button>
+                    </div>
+                  )}
+
+                  {showEndMessage && !hasMore && products.length > 0 && (
+                    <div className="py-8 text-center text-[12px] text-[#999999]">
+                      You&apos;ve reached the end of the products.
+                    </div>
+                  )}
+                </>
+              ) : (
+                renderEmptyState()
+              )}
+            </div>
           </main>
         </div>
       </div>
@@ -1386,7 +1396,6 @@ export default function ProductsPage() {
               onClick={() => setIsMobileFilterOpen(false)}
             />
 
-            {/* Changed to left-side slide */}
             <motion.div
               className="fixed inset-y-0 left-0 z-[9999] w-[85vw] max-w-[380px] md:hidden"
               initial={{ x: "-100%" }}
@@ -1418,7 +1427,7 @@ export default function ProductsPage() {
       <Footer />
 
       <div className="h-20 md:hidden" />
-
+      <MostFollowedReel />
       {/* <StyleFinder /> */}
     </div>
   );

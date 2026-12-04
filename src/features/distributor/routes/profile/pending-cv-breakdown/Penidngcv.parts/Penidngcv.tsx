@@ -830,12 +830,7 @@ export const Penidngcv = () => {
                       {transaction.order_no || "Not provided"}
                     </dd>
                   </div>
-                  <div>
-                    <dt className="text-[#8b97a8]">Member ID</dt>
-                    <dd className="mt-1 font-semibold text-[#233957]">
-                      {transaction.buyer_member_id ?? "Not provided"}
-                    </dd>
-                  </div>
+               
                   <div>
                     <dt className="text-[#8b97a8]">Sales week</dt>
                     <dd className="mt-1 font-semibold text-[#233957]">
@@ -849,11 +844,7 @@ export const Penidngcv = () => {
                     </dd>
                   </div>
                 </dl>
-                {transaction.description && (
-                  <p className="mt-3 border-t border-[#e8edf5] pt-3 text-[11px] leading-5 text-[#718096]">
-                    {humanize(transaction.description)}
-                  </p>
-                )}
+                
               </article>
             ))
           ) : (

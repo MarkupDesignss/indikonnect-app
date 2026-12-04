@@ -882,10 +882,9 @@ function RankTable({ progress }: { progress: RankProgress }) {
 
   return (
     <section className="overflow-hidden rounded-[22px] border border-[#DCE6F4] bg-white shadow-[0_12px_38px_-26px_rgba(21,43,80,.25)]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E9EFF7] px-5 py-4 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E9EFF7] px-4 py-4 sm:px-6">
         <div>
           <h2 className="text-[17px] font-extrabold text-[#172B4D]">Rank requirements comparison</h2>
-
         </div>
         <span className="rounded-full border border-[#DFE8F5] bg-[#F5F8FD] px-3 py-1.5 text-[11px] font-semibold text-[#65758D]">
           {ranks.length} ranks
@@ -894,23 +893,24 @@ function RankTable({ progress }: { progress: RankProgress }) {
 
       {ranks.length ? (
         <>
-          <div className="flex items-center gap-1.5 px-5 py-2.5 text-[11px] text-[#70809A] sm:px-6 lg:hidden">
+          <div className="flex items-center gap-1.5 px-4 py-2.5 text-[11px] text-[#70809A] sm:px-6 lg:hidden">
             <ArrowRight size={13} /> Swipe horizontally to compare ranks
           </div>
-          <div className="overflow-x-auto overscroll-x-contain">
+          <div className="w-full overflow-x-auto overscroll-x-contain">
             <table className="w-max min-w-full border-collapse text-left text-[12px]">
               <thead>
                 <tr>
-                  <th scope="col" className="sticky left-0 z-20 w-[205px] min-w-[205px] border-r border-[#2D5CA9] bg-[#17458E] px-4 py-5 text-[13px] font-extrabold text-white shadow-[4px_0_8px_rgba(22,48,95,.05)] sm:w-[228px] sm:min-w-[228px]">
+                  {/* Changed: Reduced minimum width and padding on mobile */}
+                  <th scope="col" className="sticky left-0 z-20 w-[130px] min-w-[130px] border-r border-[#2D5CA9] bg-[#17458E] px-3 py-4 text-[12px] font-extrabold text-white shadow-[4px_0_8px_rgba(22,48,95,.05)] sm:w-[200px] sm:min-w-[200px] sm:px-4 sm:py-5 sm:text-[13px]">
                     Requirements
                   </th>
                   {ranks.map((rank) => {
                     const isCurrent = number(rank.rank_no) === number(progress.current?.rank_no);
                     const isNext = next?.rank_no === rank.rank_no;
                     return (
-                      <th key={rank.rank_no} scope="col" className="w-[175px] min-w-[175px] border-r border-[#F2D278] bg-[#FFD34F] px-4 py-4 align-top text-[#24344C] last:border-r-0 sm:w-[195px] sm:min-w-[195px]">
+                      <th key={rank.rank_no} scope="col" className="w-[130px] min-w-[130px] border-r border-[#F2D278] bg-[#FFD34F] px-3 py-3 align-top text-[#24344C] last:border-r-0 sm:w-[175px] sm:min-w-[175px] sm:px-4 sm:py-4">
                         <div className="flex flex-col items-start gap-2">
-                          <span className="text-[13px] font-black uppercase leading-5 tracking-[.02em]">
+                          <span className="text-[12px] font-black uppercase leading-5 tracking-[.02em] sm:text-[13px]">
                             {rank.name}
                           </span>
                           {isCurrent ? (
@@ -927,18 +927,19 @@ function RankTable({ progress }: { progress: RankProgress }) {
               <tbody>
                 {criteria.map(({ key, label }, rowIndex) => (
                   <tr key={key} className={rowIndex % 2 === 0 ? "bg-white" : "bg-[#F8FAFE]"}>
-                    <th scope="row" className="sticky left-0 z-10 w-[205px] min-w-[205px] border-b border-r border-[#E4ECF5] bg-inherit px-4 py-5 align-top text-[12px] font-bold leading-5 text-[#18365F] shadow-[4px_0_8px_rgba(22,48,95,.04)] sm:w-[228px] sm:min-w-[228px]">
+                    {/* Changed: Reduced minimum width and padding on mobile */}
+                    <th scope="row" className="sticky left-0 z-10 w-[130px] min-w-[130px] border-b border-r border-[#E4ECF5] bg-inherit px-3 py-4 align-top text-[11px] font-bold leading-5 text-[#18365F] shadow-[4px_0_8px_rgba(22,48,95,.04)] sm:w-[200px] sm:min-w-[200px] sm:px-4 sm:py-5 sm:text-[12px]">
                       {label}
                     </th>
                     {ranks.map((rank, rankIndex) => {
                       const value = requirement(rank, rankIndex, key);
                       return (
-                        <td key={`${rank.rank_no}-${key}`} className="w-[175px] min-w-[175px] border-b border-r border-[#E9EFF7] px-4 py-5 align-top text-[12px] leading-[1.65] text-[#33435F] last:border-r-0 sm:w-[195px] sm:min-w-[195px]">
+                        <td key={`${rank.rank_no}-${key}`} className="w-[130px] min-w-[130px] border-b border-r border-[#E9EFF7] px-3 py-4 align-top text-[11px] leading-[1.65] text-[#33435F] last:border-r-0 sm:w-[175px] sm:min-w-[175px] sm:px-4 sm:py-5 sm:text-[12px]">
                           {value === "—" ? (
                             <span className="text-[#A3AEC0]">—</span>
                           ) : (
                             <span className="flex items-start gap-2">
-                              <span className="mt-[8px] h-[5px] w-[5px] shrink-0 rounded-full bg-[#376FC3]" />
+                              <span className="mt-[6px] h-[4px] w-[4px] shrink-0 rounded-full bg-[#376FC3] sm:mt-[8px] sm:h-[5px] sm:w-[5px]" />
                               <span>{value}</span>
                             </span>
                           )}
@@ -957,7 +958,6 @@ function RankTable({ progress }: { progress: RankProgress }) {
     </section>
   );
 }
-
 export default function TrackingDashboard({ variant = "cv" }: Props) {
   const {
     data: response,

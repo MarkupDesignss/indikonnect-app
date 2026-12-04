@@ -531,7 +531,7 @@ export default function Footer() {
             <span>
               Build by{" "}
               <span className="font-medium text-[#555550]">
-                {footer?.marketed_by || "IndieKonnect Enterprises Pvt Ltd"}
+                {footer?.marketed_by || "IndieKonnect Enterprises (P) Limited"}
               </span>
             </span>
           </div>

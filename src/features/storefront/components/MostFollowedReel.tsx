@@ -504,25 +504,13 @@ export default function MostFollowedReel({
     }, [isExpanded]);
 
     /* ============================================================
-       SHOP NOW
+       SHOP NOW  ->  /products
     ============================================================ */
 
     const handleShopNow = (e: React.MouseEvent) => {
         e.stopPropagation();
 
-        if (!product) return;
-
-        const slug = getProductSlug(product);
-
-        if (slug) {
-            router.push(`/product/${slug}`);
-
-            return;
-        }
-
-        if (product.id) {
-            router.push(`/product/${product.id}`);
-        }
+        router.push("/products");
     };
 
     /* ============================================================

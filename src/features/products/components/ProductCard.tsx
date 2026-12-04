@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -269,10 +268,6 @@ const normalizeImageUrl = (value?: string | null): string => {
 
 /**
  * Get shipping charge from product API.
- *
- * API example:
- * shipping_charge: "1500.00"
- *
  * Supports both shipping_charge and shippingCharge.
  */
 const getShippingCharge = (item: any): number => {
@@ -286,28 +281,9 @@ const getShippingCharge = (item: any): number => {
 };
 
 /**
- * IMPORTANT SHIPPING PRICE FORMULA
- *
  * Final Display Price = Original Price - Shipping Charge
- *
- * Customer Example:
- * Retail Price       = 61,175
- * Shipping Charge    =  1,500
- * Final Retail Price = 59,675
- *
- * Distributor Example:
- * BA Price           = 57,875
- * Shipping Charge    =  1,500
- * Final BA Price     = 56,375
- *
- * MRP is also calculated after deducting shipping.
- *
+ * (display only — cart / checkout payloads are not modified)
  * Math.max(0) prevents negative prices.
- *
- * NOTE:
- * This formula is ONLY for displaying product card prices.
- * Original API product data, cart payload and checkout payload
- * are not modified by this calculation.
  */
 const priceAfterShipping = (
   amount: unknown,
@@ -757,19 +733,16 @@ function ProductCardInner({
   /* MAIN PRODUCT PRICE — SHIPPING DEDUCTION                                 */
   /* ---------------------------------------------------------------------- */
 
-  // Original retail price from API.
   const retailPriceBeforeShipping = num(
     product?.retail_price ??
     product?.effective_price ??
     product?.price
   );
 
-  // Original distributor / BA price from API.
   const distributorPriceBeforeShipping = num(
     product?.distributor_price
   );
 
-  // Apply distributor offer first, then deduct shipping.
   const rawSellingPrice =
     isDistributor && distributorPriceBeforeShipping > 0
       ? distributorOfferPrice(
@@ -778,25 +751,11 @@ function ProductCardInner({
         )
       : retailPriceBeforeShipping;
 
-  /**
-   * FINAL PRODUCT CARD PRICE
-   *
-   * Customer:
-   * retail_price - shipping_charge
-   *
-   * Distributor:
-   * distributor_price / offer price - shipping_charge
-   *
-   * Example:
-   * Retail: 61,175 - 1,500 = 59,675
-   * BA:     57,875 - 1,500 = 56,375
-   */
   const price = priceAfterShipping(
     rawSellingPrice,
     product
   );
 
-  // Retail MRP is also reduced by shipping for consistent display.
   const retailMrpBeforeShipping = getRetailMrp(
     product,
     retailPriceBeforeShipping
@@ -1189,9 +1148,7 @@ function ProductCardInner({
 
         distributorMrp: value?.distributor_mrp,
 
-        // SHIPPING CHARGE:
-        // Keep each variant's shipping charge so its own
-        // selling price and MRP can be calculated correctly.
+        // Each variant keeps its own shipping charge.
         shippingCharge: getShippingCharge(value),
 
         offerSource: value,
@@ -1346,14 +1303,12 @@ function ProductCardInner({
     selectedVariant?.mrp
   );
 
-  // Get shipping charge belonging to the selected variant.
   const selectedVariantShipping =
     Math.max(
       0,
       num(selectedVariant?.shippingCharge)
     );
 
-  // First calculate offer price, then deduct shipping.
   const selectedRawSellingPrice =
     isDistributor && selectedDistributorPrice > 0
       ? distributorOfferPrice(
@@ -1362,13 +1317,6 @@ function ProductCardInner({
         )
       : selectedRetailPrice;
 
-  /**
-   * SELECTED VARIANT FORMULA:
-   *
-   * Variant selling price - Variant shipping charge.
-   *
-   * The original selected product remains untouched.
-   */
   const displayedPrice =
     selectedVariant && !selectedVariant.isCurrent
       ? Math.max(
@@ -1378,7 +1326,6 @@ function ProductCardInner({
         )
       : price;
 
-  // Deduct selected variant shipping from MRP as well.
   const displayedMrp =
     selectedVariant && !selectedVariant.isCurrent
       ? Math.max(
@@ -1392,7 +1339,6 @@ function ProductCardInner({
         )
       : mrp;
 
-  // Discount is calculated from the final displayed prices.
   const displayedDiscount =
     displayedPrice > 0 &&
     displayedMrp > displayedPrice
@@ -1496,7 +1442,6 @@ function ProductCardInner({
           full?.distributor_price
         );
 
-        // Calculate selling price before shipping deduction.
         const rawSellingPrice =
           isDistributor && distributor > 0
             ? distributorOfferPrice(
@@ -1505,18 +1450,15 @@ function ProductCardInner({
               )
             : retail;
 
-        // Use sibling shipping charge; fall back to variant API data.
         const shippingCharge =
           getShippingCharge(full) ||
           getShippingCharge(variant.offerSource);
 
-        // Final BA / Retail selling price after shipping deduction.
         const sellingPrice = Math.max(
           0,
           rawSellingPrice - shippingCharge
         );
 
-        // Retail reference MRP after shipping deduction.
         const originalPrice = Math.max(
           0,
           getRetailMrp(
@@ -1716,7 +1658,6 @@ function ProductCardInner({
           candidate.distributor_price
         );
 
-        // Calculate offer price before deducting shipping.
         const rawSellingPrice =
           isDistributor && distributor > 0
             ? distributorOfferPrice(
@@ -1725,14 +1666,11 @@ function ProductCardInner({
               )
             : retail;
 
-        // FINAL SIMILAR PRODUCT PRICE:
-        // Original price - candidate shipping charge.
         const sellingPrice = priceAfterShipping(
           rawSellingPrice,
           candidate
         );
 
-        // Retail MRP also deducts the same shipping charge.
         const originalPrice = priceAfterShipping(
           getRetailMrp(candidate, retail),
           candidate
@@ -2440,13 +2378,14 @@ function ProductCardInner({
             {/* SIMILAR CARD PRICE — ALREADY EXCLUDES SHIPPING */}
 
             {isDistributor ? (
-  <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1 text-[11px]">
-    <span className="!text-[#141414]">
-      BA Price{" "}
-      <strong className="!font-bold !text-[#141414]">
-        ₹{money(item.price)}
-      </strong>
-    </span>
+              <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1 text-[11px]">
+                <span className="!text-[#141414]">
+                  BA Price{" "}
+                  <strong className="!font-bold !text-[#141414]">
+                    ₹{money(item.price)}
+                  </strong>
+                </span>
+
                 {item.originalPrice > 0 && (
                   <span className="text-[#767D85]">
                     Retail Price{" "}
@@ -2673,7 +2612,9 @@ function ProductCardInner({
             </div>
           )}
 
-          {/* VIEW SIMILAR */}
+          {/* VIEW SIMILAR
+              Mobile  : small round ICON-ONLY button, bottom-right.
+              Desktop : pill with text, centered, shown on hover. */}
 
           {canShowSimilar && (
             <button
@@ -2687,18 +2628,16 @@ function ProductCardInner({
               }
               aria-label="View Similar"
               title="View Similar"
-              className={`absolute ${
-                totalImages > 1
-                  ? "bottom-[38px]"
-                  : "bottom-2"
-              } right-2 z-30 inline-flex h-[30px] items-center justify-center gap-[5px] whitespace-nowrap rounded-full border border-white/85 bg-white/95 px-[10px] text-[10px] font-semibold text-[#171717] shadow-[0_5px_16px_rgba(0,0,0,0.12)] backdrop-blur-md transition-all hover:bg-white hover:shadow-[0_6px_20px_rgba(0,0,0,0.18)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black md:bottom-3 md:left-1/2 md:right-auto md:h-[34px] md:-translate-x-1/2 md:translate-y-1 md:opacity-0 md:group-hover:translate-y-0 md:group-hover:opacity-100 md:group-focus-within:translate-y-0 md:group-focus-within:opacity-100`}
+              className="absolute bottom-2.5 right-2.5 z-30 inline-flex h-[32px] w-[32px] items-center justify-center gap-[5px] whitespace-nowrap rounded-full border border-white/85 bg-white/95 p-0 text-[10px] font-semibold text-[#171717] shadow-[0_5px_16px_rgba(0,0,0,0.12)] backdrop-blur-md transition-all hover:bg-white hover:shadow-[0_6px_20px_rgba(0,0,0,0.18)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black md:bottom-3 md:left-1/2 md:right-auto md:h-[34px] md:w-auto md:-translate-x-1/2 md:translate-y-1 md:px-[10px] md:opacity-0 md:group-hover:translate-y-0 md:group-hover:opacity-100 md:group-focus-within:translate-y-0 md:group-focus-within:opacity-100"
             >
               <Layers3
-                className="h-[13px] w-[13px]"
+                className="h-[15px] w-[15px] md:h-[13px] md:w-[13px]"
                 strokeWidth={1.9}
               />
 
-              View Similar
+              <span className="hidden md:inline">
+                View Similar
+              </span>
             </button>
           )}
         </div>
@@ -2823,9 +2762,7 @@ function ProductCardInner({
             </div>
           )}
 
-          {/* ---------------------------------------------------------------- */}
-          {/* MAIN CARD PRICE — SHIPPING ALREADY DEDUCTED                      */}
-          {/* ---------------------------------------------------------------- */}
+          {/* MAIN CARD PRICE — SHIPPING ALREADY DEDUCTED */}
 
           {isDistributor ? (
             <div className="mt-[7px] flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -2905,9 +2842,7 @@ function ProductCardInner({
             </span>
           )}
 
-          {/* ---------------------------------------------------------------- */}
-          {/* ACTION BUTTONS                                                   */}
-          {/* ---------------------------------------------------------------- */}
+          {/* ACTION BUTTONS */}
 
           {!displayedStock ? (
             <button
@@ -2980,11 +2915,6 @@ function ProductCardInner({
         createPortal(
           <AnimatePresence mode="wait">
             {showSimilarDrawer && (
-              /*
-               * The outer fixed layer is portalled directly to document.body.
-               * Its inline z-index is the maximum practical CSS stacking value,
-               * so the drawer and backdrop sit above sticky headers and app bars.
-               */
               <motion.div
                 key="similar-products-top-layer"
                 className="pointer-events-none fixed inset-0"
