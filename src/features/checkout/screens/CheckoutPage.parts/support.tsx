@@ -121,6 +121,14 @@ export const AXISPG_ENDPOINTS = {
   production: "https://secure-axispg.freecharge.in/payment/v1/checkout",
 } as const;
 
+export const AXISPG_ENV =
+  process.env.NEXT_PUBLIC_AXISPG_ENV === "production"
+    ? "production"
+    : "sandbox";
+
+export const AXISPG_CHECKOUT_URL =
+  AXISPG_ENDPOINTS[AXISPG_ENV];
+
 
 export type AxisPgPaymentTarget = {
   window: Window;
