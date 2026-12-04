@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useHydrated } from "@/lib/hooks/useHydrated";
@@ -25,9 +24,6 @@ import {
   getDistributorDomain,
 } from "@/lib/appConfig";
 
-const CUSTOMER_HOME = "https://indiekonnect.com/home/";
-const DISTRIBUTOR_HOME = "https://distributor.indiekonnect.com/home/";
-
 type AccountType = "customer" | "distributor";
 
 interface HeaderAccount {
@@ -35,6 +31,152 @@ interface HeaderAccount {
   name: string;
   image: string | null;
 }
+
+interface AuthTokenSnapshot {
+  customer: string | null;
+  distributor: string | null;
+}
+
+/* =========================================================
+   SHARED ACCOUNT COOKIE
+
+   - localhost: shared automatically between port 3000 and 3001
+   - production: shared between indiekonnect.com and
+     distributor.indiekonnect.com using Domain=.indiekonnect.com
+   - This cookie stores account TYPE + display NAME, never auth tokens.
+========================================================= */
+
+const ACTIVE_ACCOUNT_COOKIE = "ik_active_account";
+const ACTIVE_ACCOUNT_COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
+
+interface SharedAccountCookie {
+  type: AccountType;
+  name: string | null;
+}
+
+const getSharedCookieDomain = () => {
+  if (typeof window === "undefined") return "";
+
+  const hostname = window.location.hostname.toLowerCase();
+  const isIndieKonnectDomain =
+    hostname === "indiekonnect.com" ||
+    hostname.endsWith(".indiekonnect.com");
+
+  return isIndieKonnectDomain ? "; Domain=.indiekonnect.com" : "";
+};
+
+const getCookieSecureAttribute = () =>
+  typeof window !== "undefined" && window.location.protocol === "https:"
+    ? "; Secure"
+    : "";
+
+/**
+ * The shared cookie contains only the active account type and display name.
+ * It never contains an authentication token and is used only for header UI.
+ */
+const getSharedAccountCookie = (): SharedAccountCookie | null => {
+  if (typeof document === "undefined") return null;
+
+  try {
+    const cookie = document.cookie
+      .split(";")
+      .map((item) => item.trim())
+      .find((item) => item.startsWith(`${ACTIVE_ACCOUNT_COOKIE}=`));
+
+    const rawValue = cookie?.slice(ACTIVE_ACCOUNT_COOKIE.length + 1);
+    if (!rawValue) return null;
+
+    let decodedValue = rawValue;
+    try {
+      decodedValue = decodeURIComponent(rawValue);
+    } catch {
+      // Read older, non-encoded cookie values below.
+    }
+
+    // Backward compatibility with the earlier cookie format:
+    // ik_active_account=customer or ik_active_account=distributor
+    if (decodedValue === "customer" || decodedValue === "distributor") {
+      return { type: decodedValue, name: null };
+    }
+
+    try {
+      const parsed = JSON.parse(decodedValue);
+      if (parsed?.type === "customer" || parsed?.type === "distributor") {
+        return {
+          type: parsed.type,
+          name:
+            typeof parsed.name === "string" && parsed.name.trim()
+              ? parsed.name.trim()
+              : null,
+        };
+      }
+    } catch {
+      // Invalid or expired-format cookie; treat as no shared account.
+    }
+
+    return null;
+  } catch (error) {
+    console.error("Unable to read shared account cookie:", error);
+    return null;
+  }
+};
+
+const getActiveAccountCookie = (): AccountType | null =>
+  getSharedAccountCookie()?.type || null;
+
+const setActiveAccountCookie = (type: AccountType, name?: string | null) => {
+  if (typeof document === "undefined") return;
+
+  try {
+    const current = getSharedAccountCookie();
+    const displayName =
+      typeof name === "string" && name.trim()
+        ? name.trim()
+        : current?.type === type
+          ? current.name
+          : null;
+
+    const value = encodeURIComponent(
+      JSON.stringify({ type, name: displayName })
+    );
+
+    document.cookie =
+      `${ACTIVE_ACCOUNT_COOKIE}=${value}; Path=/; Max-Age=${ACTIVE_ACCOUNT_COOKIE_MAX_AGE}; SameSite=Lax` +
+      getSharedCookieDomain() +
+      getCookieSecureAttribute();
+  } catch (error) {
+    console.error("Unable to set shared account cookie:", error);
+  }
+};
+
+const clearActiveAccountCookie = () => {
+  if (typeof document === "undefined") return;
+
+  try {
+    document.cookie =
+      `${ACTIVE_ACCOUNT_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax` +
+      getSharedCookieDomain() +
+      getCookieSecureAttribute();
+  } catch (error) {
+    console.error("Unable to clear shared account cookie:", error);
+  }
+};
+
+const readAuthTokenSnapshot = (): AuthTokenSnapshot => {
+  if (typeof window === "undefined") {
+    return { customer: null, distributor: null };
+  }
+
+  try {
+    return {
+      customer: localStorage.getItem("auth_token")?.trim() || null,
+      distributor: localStorage.getItem("distributor_token")?.trim() || null,
+    };
+  } catch (error) {
+    console.error("Unable to read login tokens:", error);
+    return { customer: null, distributor: null };
+  }
+};
 
 /* =========================================================
    ACCOUNT DATA HELPERS
@@ -44,23 +186,27 @@ const getAccountFromStorage = (): HeaderAccount | null => {
   if (typeof window === "undefined") return null;
 
   try {
-    const distributorToken = localStorage.getItem("distributor_token");
-    const customerToken = localStorage.getItem("auth_token");
-
-    const type: AccountType | null = distributorToken?.trim()
-      ? "distributor"
-      : customerToken?.trim()
-        ? "customer"
-        : null;
+    const tokens = readAuthTokenSnapshot();
+    const sharedAccount = getSharedAccountCookie();
+    const type: AccountType | null =
+      sharedAccount?.type ||
+      (tokens.distributor ? "distributor" : tokens.customer ? "customer" : null);
 
     if (!type) return null;
 
-    const storageKey =
-      type === "distributor"
-        ? "distributor_user_data"
-        : "user_data";
+    // Never read the other account's profile from this app's localStorage.
+    // The opposite subdomain has a separate localStorage by browser design.
+    const hasMatchingLocalToken =
+      type === "distributor" ? Boolean(tokens.distributor) : Boolean(tokens.customer);
 
-    const rawData = localStorage.getItem(storageKey);
+    const storageKeys =
+      type === "distributor"
+        ? ["distributor_user_data", "distributor_profile"]
+        : ["customer_user_data", "user_data"];
+
+    const rawData = hasMatchingLocalToken
+      ? storageKeys.map((key) => localStorage.getItem(key)).find(Boolean) || null
+      : null;
 
     let parsedData: any = {};
 
@@ -117,6 +263,7 @@ const getAccountFromStorage = (): HeaderAccount | null => {
         "distributor_name",
       ]) ||
       `${firstName} ${lastName}`.trim() ||
+      sharedAccount?.name ||
       (type === "distributor" ? "Distributor" : "Customer");
 
     let image =
@@ -209,61 +356,143 @@ export default function Header() {
   const [account, setAccount] = useState<HeaderAccount | null>(null);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const tokenSnapshotRef = useRef<AuthTokenSnapshot | null>(null);
 
   /* =========================================================
-     LOAD ACCOUNT DATA
+     LOAD + SYNCHRONIZE ACCOUNT DATA
+
+     Header watches this app's localStorage for a newly-created or
+     removed login token, then updates the shared cookie. It also
+     checks the cookie periodically because cookie changes made by
+     the other subdomain do not emit a storage event.
   ========================================================= */
 
   useEffect(() => {
     const syncAccount = () => {
-      setAccount(getAccountFromStorage());
+      const currentTokens = readAuthTokenSnapshot();
+      const previousTokens = tokenSnapshotRef.current;
+      const currentSharedAccount = getSharedAccountCookie();
+
+      if (!previousTokens) {
+        // On first load, use this origin's existing session only when no
+        // shared account has already been selected on the other subdomain.
+        if (!currentSharedAccount) {
+          const initialAccount = currentTokens.distributor
+            ? "distributor"
+            : currentTokens.customer
+              ? "customer"
+              : null;
+
+          if (initialAccount) setActiveAccountCookie(initialAccount);
+        }
+      } else {
+        // Detect login/logout changes made by this app. The other app's
+        // localStorage is intentionally never accessed.
+        if (
+          currentTokens.distributor &&
+          previousTokens.distributor !== currentTokens.distributor
+        ) {
+          setActiveAccountCookie("distributor");
+        } else if (
+          currentTokens.customer &&
+          previousTokens.customer !== currentTokens.customer
+        ) {
+          setActiveAccountCookie("customer");
+        } else if (
+          previousTokens.distributor &&
+          !currentTokens.distributor &&
+          getActiveAccountCookie() === "distributor"
+        ) {
+          if (currentTokens.customer) {
+            setActiveAccountCookie("customer");
+          } else {
+            clearActiveAccountCookie();
+          }
+        } else if (
+          previousTokens.customer &&
+          !currentTokens.customer &&
+          getActiveAccountCookie() === "customer"
+        ) {
+          if (currentTokens.distributor) {
+            setActiveAccountCookie("distributor");
+          } else {
+            clearActiveAccountCookie();
+          }
+        }
+      }
+
+      // If the shared cookie was cleared but this origin still has a valid
+      // session, restore the active account from this app's own token.
+      if (!getActiveAccountCookie()) {
+        const remainingAccount = currentTokens.distributor
+          ? "distributor"
+          : currentTokens.customer
+            ? "customer"
+            : null;
+
+        if (remainingAccount) setActiveAccountCookie(remainingAccount);
+      }
+
+      tokenSnapshotRef.current = currentTokens;
+      const nextAccount = getAccountFromStorage();
+
+      // This origin can read its own profile, so publish the display name
+      // for the other subdomain's header. Do not overwrite the cookie with
+      // generic fallback names when the matching token is not local.
+      if (nextAccount) {
+        const hasMatchingLocalToken =
+          nextAccount.type === "distributor"
+            ? Boolean(currentTokens.distributor)
+            : Boolean(currentTokens.customer);
+
+        if (hasMatchingLocalToken) {
+          const shared = getSharedAccountCookie();
+          if (shared?.type !== nextAccount.type || shared?.name !== nextAccount.name) {
+            setActiveAccountCookie(nextAccount.type, nextAccount.name);
+          }
+        }
+      }
+
+      setAccount((previousAccount) => {
+        if (
+          previousAccount?.type === nextAccount?.type &&
+          previousAccount?.name === nextAccount?.name &&
+          previousAccount?.image === nextAccount?.image
+        ) {
+          return previousAccount;
+        }
+
+        return nextAccount;
+      });
     };
 
     syncAccount();
 
+    // Cookie changes on another subdomain do not dispatch a storage event.
+    const intervalId = window.setInterval(syncAccount, 500);
+
     window.addEventListener("storage", syncAccount);
     window.addEventListener("focus", syncAccount);
+    window.addEventListener("pageshow", syncAccount);
 
     return () => {
+      window.clearInterval(intervalId);
       window.removeEventListener("storage", syncAccount);
       window.removeEventListener("focus", syncAccount);
+      window.removeEventListener("pageshow", syncAccount);
     };
   }, []);
-
-  /* =========================================================
-     TOKEN CHECK
-  ========================================================= */
-
-  const hasAuthToken = (type: AccountType) => {
-    if (typeof window === "undefined") return false;
-
-    try {
-      const token =
-        type === "distributor"
-          ? localStorage.getItem("distributor_token")
-          : localStorage.getItem("auth_token");
-
-      return Boolean(token && token.trim().length > 0);
-    } catch (error) {
-      console.error("Token check error:", error);
-      return false;
-    }
-  };
 
   /* =========================================================
      CUSTOMER LOGIN / HOME
   ========================================================= */
 
   const goToCustomer = () => {
-    const isLoggedIn = hasAuthToken("customer");
-
-    if (isLoggedIn) {
-      window.location.assign(CUSTOMER_HOME);
-      return;
-    }
-
+    // This option is shown only when Customer is NOT the active account.
+    // Always open the Customer login/signup route for account switching.
+    const customerDomain = getCustomerDomain().replace(/\/+$/, "");
     window.location.assign(
-      `${getCustomerDomain()}${ROUTES.auth.customer.login}`
+      `${customerDomain}${ROUTES.auth.customer.login}`
     );
   };
 
@@ -272,15 +501,11 @@ export default function Header() {
   ========================================================= */
 
   const goToDistributor = () => {
-    const isLoggedIn = hasAuthToken("distributor");
-
-    if (isLoggedIn) {
-      window.location.assign(DISTRIBUTOR_HOME);
-      return;
-    }
-
+    // This option is shown only when Distributor is NOT the active account.
+    // Always open the Distributor login/signup route for account switching.
+    const distributorDomain = getDistributorDomain().replace(/\/+$/, "");
     window.location.assign(
-      `${getDistributorDomain()}${ROUTES.auth.distributor.login}`
+      `${distributorDomain}${ROUTES.auth.distributor.login}`
     );
   };
 
@@ -292,9 +517,11 @@ export default function Header() {
     if (!account) return;
 
     if (account.type === "customer") {
-      window.location.assign(CUSTOMER_HOME);
+      const customerDomain = getCustomerDomain().replace(/\/+$/, "");
+      window.location.assign(`${customerDomain}/home/`);
     } else {
-      window.location.assign(DISTRIBUTOR_HOME);
+      const distributorDomain = getDistributorDomain().replace(/\/+$/, "");
+      window.location.assign(`${distributorDomain}/home/`);
     }
   };
 
@@ -444,24 +671,7 @@ export default function Header() {
   };
 
   /* =========================================================
-     FILTER ACCOUNT OPTIONS
-
-     Logged-in customer:
-     Show only distributor option.
-
-     Logged-in distributor:
-     Show only customer option.
-
-     Guest:
-     Show both options.
-  ========================================================= */
-
-  const availableJoinOptions = joinOptions.filter(
-    (option) => !account || option.type !== account.type
-  );
-
-  /* =========================================================
-     PROFILE UI
+     PROFILE UI (compact pill)
   ========================================================= */
 
   const renderProfile = (mobile = false) => {
@@ -473,35 +683,23 @@ export default function Header() {
       <button
         type="button"
         onClick={() => {
-          if (mobile) {
-            setMobileOpen(false);
-            handleProfileClick();
-          } else {
-            setIsDropdownOpen((prev) => !prev);
-          }
+          if (mobile) setMobileOpen(false);
+          setIsDropdownOpen(false);
+          handleProfileClick();
         }}
-        title="Open your account"
-        aria-expanded={!mobile && isDropdownOpen}
-        className={`group flex items-center transition-all duration-300 ${
-          mobile
-            ? "w-full gap-3 rounded-xl bg-white/5 p-3 text-left hover:bg-white/10"
-            : "gap-3 rounded-full border border-[#F9C744]/20 bg-white/5 py-1.5 pl-1.5 pr-4 hover:border-[#F9C744]/50 hover:bg-white/10"
+        title={`Open ${isDistributor ? "Distributor" : "Customer"} dashboard`}
+        className={`group flex min-w-0 items-center gap-2 rounded-full border border-[#F9C744]/25 bg-white/5 py-1 pl-1 pr-2.5 text-left backdrop-blur-sm transition-all duration-300 hover:border-[#F9C744]/60 hover:bg-white/10 ${
+          mobile ? "flex-1" : ""
         }`}
       >
-        {/* PROFILE IMAGE */}
-
-        <div
-          className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#F9C744]/40 bg-[#F9C744]/15 font-semibold text-[#F9C744] ${
-            mobile ? "h-11 w-11 text-sm" : "h-10 w-10 text-xs"
-          }`}
-        >
+        <div className="relative flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#F9C744]/40 bg-[#F9C744]/15 text-[10px] font-semibold text-[#F9C744]">
           {account.image ? (
             <Image
               src={account.image}
               alt={account.name}
               fill
               unoptimized
-              sizes="44px"
+              sizes="28px"
               className="object-cover"
             />
           ) : (
@@ -509,31 +707,53 @@ export default function Header() {
           )}
         </div>
 
-        {/* ACCOUNT DETAILS */}
-
-        <div className="min-w-0 flex-1 text-left">
-          <p
-            className={`truncate font-semibold text-white transition-colors group-hover:text-[#F9C744] ${
-              mobile ? "text-sm" : "max-w-[150px] text-sm"
-            }`}
-          >
+        <div className="min-w-0 flex-1 text-left leading-tight">
+          <p className="max-w-[96px] truncate text-xs font-semibold text-white transition-colors group-hover:text-[#F9C744]">
             {account.name}
           </p>
-
-          <p className="text-[10px] font-medium uppercase tracking-wider text-[#F9C744]/70">
-            {isDistributor ? "Distributor Account" : "Customer Account"}
+          <p className="text-[8px] font-medium uppercase tracking-wider text-[#F9C744]/70">
+            {isDistributor ? "Distributor" : "Customer"}
           </p>
         </div>
 
-        {mobile ? (
-          <FiArrowRight className="h-4 w-4 shrink-0 text-[#F9C744]/60" />
+        <FiArrowRight className="h-3 w-3 shrink-0 text-[#F9C744] transition-transform group-hover:translate-x-0.5" />
+      </button>
+    );
+  };
+
+  /* =========================================================
+     ALTERNATE ACCOUNT BUTTON (compact)
+     The current account is a direct dashboard link. The other
+     account is a separate adjacent login/signup button.
+  ========================================================= */
+
+  const renderAlternateAccountButton = (mobile = false) => {
+    if (!account) return null;
+
+    const alternateType: AccountType =
+      account.type === "distributor" ? "customer" : "distributor";
+    const alternateLabel =
+      alternateType === "customer" ? "Customer Login" : "Distributor Login";
+
+    return (
+      <button
+        type="button"
+        onClick={() => handleJoinOption(alternateType)}
+        className={`group flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#F9C744]/50 bg-gradient-to-r from-[#F9C744] to-[#E8B83E] font-semibold text-[#0A1628] shadow-md shadow-[#F9C744]/10 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[#F9C744]/25 ${
+          mobile
+            ? "h-9 max-w-[44%] px-3 text-[11px]"
+            : "h-9 px-3.5 text-[11px]"
+        }`}
+      >
+        {alternateType === "customer" ? (
+          <FiUser className="h-3.5 w-3.5 shrink-0" />
         ) : (
-          <FiChevronDown
-            className={`h-4 w-4 shrink-0 text-[#F9C744] transition-transform duration-300 ${
-              isDropdownOpen ? "rotate-180" : ""
-            }`}
-          />
+          <FiUsers className="h-3.5 w-3.5 shrink-0" />
         )}
+        <span className="truncate capitalize">
+          {mobile ? alternateType : alternateLabel}
+        </span>
+        <FiArrowRight className="h-3 w-3 shrink-0 transition-transform group-hover:translate-x-0.5" />
       </button>
     );
   };
@@ -542,75 +762,26 @@ export default function Header() {
      ACCOUNT DROPDOWN
   ========================================================= */
 
-  const renderAccountDropdown = () => {
+  const renderAccountDropdown = (mobile = false) => {
     return (
-      <div className="absolute right-0 top-full z-[10000] mt-3 w-[20rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#F9C744]/20 bg-[#0A1628] shadow-2xl shadow-[#F9C744]/10">
-
-        {/* DROPDOWN HEADER */}
-
+      <div
+        className={
+          mobile
+            ? "mt-2 w-full overflow-hidden rounded-2xl border border-[#F9C744]/20 bg-[#0A1628] shadow-2xl shadow-[#F9C744]/10"
+            : "absolute right-0 top-full z-[10000] mt-3 w-[19rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-[#F9C744]/20 bg-[#0A1628] shadow-2xl shadow-[#F9C744]/10"
+        }
+      >
         <div className="border-b border-[#F9C744]/10 px-4 py-3">
           <p className="text-[10px] font-medium uppercase tracking-widest text-[#F9C744]">
-            {account
-              ? `Welcome, ${account.name}`
-              : "Welcome to IndieKonnect"}
+            Welcome to IndieKonnect
           </p>
-
           <p className="mt-1 text-xs text-white/50">
-            {account
-              ? "Choose your account type"
-              : "Choose your account type"}
+            Choose your account type
           </p>
         </div>
 
         <div className="p-2">
-
-          {/* CURRENT LOGGED-IN ACCOUNT */}
-
-          {account && (
-            <button
-              type="button"
-              onClick={() => {
-                setIsDropdownOpen(false);
-                handleProfileClick();
-              }}
-              className="group flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left transition-colors duration-300 hover:bg-white/5"
-            >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F9C744]/15">
-                {account.image ? (
-                  <span className="relative h-10 w-10 overflow-hidden rounded-full">
-                    <Image
-                      src={account.image}
-                      alt={account.name}
-                      fill
-                      unoptimized
-                      sizes="40px"
-                      className="object-cover"
-                    />
-                  </span>
-                ) : (
-                  <span className="text-sm font-semibold text-[#F9C744]">
-                    {getInitials(account.name)}
-                  </span>
-                )}
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-white group-hover:text-[#F9C744]">
-                  My {account.type === "customer" ? "Customer" : "Distributor"} Account
-                </p>
-
-                <p className="text-xs text-white/40">
-                  Go to your dashboard
-                </p>
-              </div>
-
-              <FiArrowRight className="h-4 w-4 shrink-0 text-[#F9C744]/60" />
-            </button>
-          )}
-
-          {/* ALTERNATE ACCOUNT / SIGNUP OPTIONS */}
-
-          {availableJoinOptions.map((option) => {
+          {joinOptions.map((option) => {
             const Icon = option.icon;
 
             return (
@@ -618,20 +789,19 @@ export default function Header() {
                 key={option.type}
                 type="button"
                 onClick={() => handleJoinOption(option.type)}
-                className="group flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left transition-colors duration-300 hover:bg-white/5"
+                className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-300 hover:bg-white/5"
               >
                 <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${option.iconBg} transition-transform duration-300 group-hover:scale-110`}
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${option.iconBg} transition-transform duration-300 group-hover:scale-110`}
                 >
-                  <Icon className={`h-5 w-5 ${option.iconColor}`} />
+                  <Icon className={`h-4 w-4 ${option.iconColor}`} />
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-white transition-colors group-hover:text-[#F9C744]">
+                  <p className="text-[13px] font-semibold text-white transition-colors group-hover:text-[#F9C744]">
                     {option.name}
                   </p>
-
-                  <p className="truncate text-xs text-white/40">
+                  <p className="truncate text-[11px] text-white/40">
                     {option.description}
                   </p>
                 </div>
@@ -661,8 +831,9 @@ export default function Header() {
         border: "none",
       }}
     >
-      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex h-[70px] items-center justify-between gap-3 sm:h-[80px]">
+      {/* Full-width container so the right-side buttons sit at the far right edge */}
+      <div className="w-full px-3 sm:px-5 lg:px-6">
+        <div className="relative flex h-[70px] items-center justify-between gap-3 sm:h-[80px]">
 
           {/* LOGO */}
 
@@ -711,43 +882,38 @@ export default function Header() {
             ))}
           </nav>
 
-          {/* RIGHT SIDE - DESKTOP */}
+          {/* RIGHT SIDE - DESKTOP (pushed to the far right) */}
 
-          <div className="hidden shrink-0 items-center gap-4 lg:flex">
-            <div className="relative" ref={dropdownRef}>
-
-              {/* LOGGED IN PROFILE OR JOIN NOW */}
-
+          <div className="ml-auto hidden shrink-0 items-center justify-end lg:flex">
+            <div className="relative flex items-center gap-2" ref={dropdownRef}>
               {account ? (
-                renderProfile()
+                <>
+                  {renderProfile()}
+                  {renderAlternateAccountButton()}
+                </>
               ) : (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setIsDropdownOpen((prev) => !prev)
-                  }
-                  className="group relative flex items-center justify-center gap-2 overflow-hidden rounded-full px-5 py-2.5 text-sm font-medium transition-all duration-300 hover:scale-105 xl:px-6"
-                  style={{
-                    fontFamily: getFont("jost"),
-                  }}
-                >
-                  <span className="absolute inset-0 rounded-full bg-gradient-to-r from-[#F9C744] to-[#F9C744]/80" />
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setIsDropdownOpen((prev) => !prev)}
+                    aria-expanded={isDropdownOpen}
+                    className="group relative flex h-9 items-center justify-center gap-1.5 overflow-hidden rounded-full px-4 text-xs font-medium transition-all duration-300 hover:scale-105"
+                    style={{ fontFamily: getFont("jost") }}
+                  >
+                    <span className="absolute inset-0 rounded-full bg-gradient-to-r from-[#F9C744] to-[#E8B83E]" />
+                    <span className="relative z-10 flex items-center gap-1.5 font-semibold text-[#0A1628]">
+                      Join Now
+                      <FiChevronDown
+                        className={`h-3.5 w-3.5 transition-transform duration-300 ${
+                          isDropdownOpen ? "rotate-180" : ""
+                        }`}
+                      />
+                    </span>
+                  </button>
 
-                  <span className="relative z-10 flex items-center gap-2 font-semibold text-[#0A1628]">
-                    Join Now
-
-                    <FiChevronDown
-                      className={`h-4 w-4 transition-transform duration-300 ${
-                        isDropdownOpen ? "rotate-180" : ""
-                      }`}
-                    />
-                  </span>
-                </button>
+                  {isDropdownOpen && renderAccountDropdown()}
+                </>
               )}
-
-              {/* SAME DROPDOWN FOR LOGGED-IN AND GUEST USERS */}
-
-              {isDropdownOpen && renderAccountDropdown()}
             </div>
           </div>
 
@@ -758,19 +924,19 @@ export default function Header() {
             onClick={() =>
               setMobileOpen((prev) => !prev)
             }
-            className="relative z-50 ml-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-all duration-300 hover:bg-[#F9C744]/10 lg:hidden"
+            className="relative z-50 ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-all duration-300 hover:bg-[#F9C744]/10 lg:hidden"
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
             aria-expanded={mobileOpen}
             aria-controls="mobile-menu"
           >
             {mobileOpen ? (
               <HiOutlineX
-                size={28}
+                size={26}
                 className="text-[#F9C744]"
               />
             ) : (
               <HiOutlineMenuAlt3
-                size={28}
+                size={26}
                 className="text-white"
               />
             )}
@@ -814,55 +980,34 @@ export default function Header() {
 
           {/* MOBILE ACCOUNT ACCESS */}
 
-          <div className="border-b border-[#F9C744]/10 px-4 py-6">
-            <p className="mb-4 px-2 text-[10px] uppercase tracking-widest text-[#F9C744]">
+          <div className="border-b border-[#F9C744]/10 px-4 py-5">
+            <p className="mb-3 px-2 text-[10px] uppercase tracking-widest text-[#F9C744]">
               {account ? "My Account" : "Account Access"}
             </p>
 
-            <div className="space-y-3">
-
-              {/* LOGGED-IN PROFILE */}
-
-              {account && renderProfile(true)}
-
-              {/* CURRENT ACCOUNT IS NOT SHOWN AGAIN.
-                  ONLY THE OTHER ACCOUNT TYPE IS SHOWN. */}
-
-              {availableJoinOptions.map((option) => {
-                const Icon = option.icon;
-
-                return (
-                  <button
-                    key={option.type}
-                    type="button"
-                    onClick={() =>
-                      handleJoinOption(option.type)
-                    }
-                    className="group flex w-full items-center gap-4 rounded-xl bg-white/5 p-3 text-left text-white transition-all duration-300 hover:bg-white/10"
-                  >
-                    <div
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${option.iconBg}`}
-                    >
-                      <Icon
-                        className={`h-5 w-5 ${option.iconColor}`}
-                      />
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium">
-                        {option.name}
-                      </p>
-
-                      <p className="text-xs text-white/40">
-                        {option.description}
-                      </p>
-                    </div>
-
-                    <FiArrowRight className="h-4 w-4 text-white/30" />
-                  </button>
-                );
-              })}
-            </div>
+            {account ? (
+              <div className="flex items-center justify-end gap-2">
+                {renderProfile(true)}
+                {renderAlternateAccountButton(true)}
+              </div>
+            ) : (
+              <div className="relative" ref={dropdownRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsDropdownOpen((prev) => !prev)}
+                  aria-expanded={isDropdownOpen}
+                  className="flex h-10 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#F9C744] to-[#E8B83E] px-5 text-sm font-semibold text-[#0A1628]"
+                >
+                  Join Now
+                  <FiChevronDown
+                    className={`h-4 w-4 transition-transform duration-300 ${
+                      isDropdownOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                {isDropdownOpen && renderAccountDropdown(true)}
+              </div>
+            )}
           </div>
         </div>
       )}
