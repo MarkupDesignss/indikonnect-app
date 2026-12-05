@@ -66,10 +66,10 @@ const railItemClass =
 
 /* Rail wrapper: one line + horizontal scroll on mobile, wrap grid on lg */
 const railScrollerClass =
-  "flex w-full flex-nowrap items-stretch overflow-x-auto overscroll-x-contain snap-x snap-mandatory scroll-smooth py-1 " +
-  "[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden " + "[&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]" +
+  "hide-scrollbar flex w-full flex-nowrap items-stretch overflow-x-auto overflow-y-hidden overscroll-x-contain snap-x snap-mandatory scroll-smooth py-1 " +
+  "[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden " +
   "lg:mx-auto lg:max-w-[min(100%,1400px)] lg:flex-wrap lg:overflow-visible lg:py-0 lg:snap-none";
-
+  
 function ProductRail({
   products = [],
   userType,
@@ -115,6 +115,7 @@ function ProductRail({
 
   if (isError) {
     return (
+      
       <div className="flex min-h-[180px] w-full flex-col items-center justify-center gap-3">
         <p className="text-[13px] text-[#777]">
           Couldn’t load products. Please try again.
@@ -144,6 +145,7 @@ function ProductRail({
   const isFewProducts = visibleProducts.length <= 2;
 
   return (
+    
     <div
       className={`${railScrollerClass} ${railGapClass} ${isFewProducts ? "lg:justify-center" : "lg:justify-start"
         } [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]`}
@@ -995,6 +997,18 @@ export default function IndieKonnectHome() {
     <div
       className={`${s.page} isolate relative flex w-full min-w-0 flex-col overflow-x-hidden bg-white`}
     >
+       <style>{`
+      .hide-scrollbar {
+        -ms-overflow-style: none !important;
+        scrollbar-width: none !important;
+      }
+      .hide-scrollbar::-webkit-scrollbar {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+        background: transparent !important;
+      }
+    `}</style>
       <Header />
       <section
         className="relative isolate flow-root w-full max-w-none overflow-hidden bg-white px-3 pt-3
