@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   CalendarDays,
@@ -255,57 +255,149 @@ function NextProgressCard({ progress }: { progress: RankProgress }) {
     </section>
   );
 }
-// The API does not expose a rank-qualification period or its cut-off.
-// This clock is explicitly for the *calendar month*, not a fabricated business cycle.
-function useISTCalendarCountdown() {
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => {
-    setNow(new Date());
-    const interval = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(interval);
-  }, []);
-  if (!now) return null;
-  const ist = new Date(now.getTime() + 330 * 60_000);
-  const year = ist.getUTCFullYear(),
-    monthIndex = ist.getUTCMonth();
-  const start = Date.UTC(year, monthIndex, 1);
-  const end = Date.UTC(year, monthIndex + 1, 1);
-  const remainingMs = Math.max(0, end - ist.getTime());
-  const seconds = Math.floor(remainingMs / 1000);
-  const elapsed = pct(ist.getTime() - start, end - start);
-  const label = new Intl.DateTimeFormat("en-IN", {
-    month: "long",
-    year: "numeric",
-    timeZone: "Asia/Kolkata",
-  }).format(now);
-  const deadline = new Intl.DateTimeFormat("en-IN", {
+// Sales-month boundaries come from rank_progress.sales_month, not the
+// standard calendar month. The API uses the Friday 23:30 IST rollover.
+type SalesMonth = {
+  year?: number | string;
+  month_no?: number | string;
+  label?: string;
+  start_date?: string;
+  end_date?: string;
+};
+
+type SalesMonthWindow = {
+  label: string;
+  start: number;
+  end: number; // exclusive boundary; the last eligible second is end - 1000
+  startLabel: string;
+  endLabel: string;
+};
+
+const IST_OFFSET = 330 * 60_000;
+const DAY_MS = 86_400_000;
+const DEFAULT_SALES_ROLLOVER = "23:30:00";
+
+function salesDateMidnight(value?: string): number {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
+  const stamp = Date.parse(`${value}T00:00:00+05:30`);
+  if (!Number.isFinite(stamp)) return NaN;
+  // Reject invalid dates instead of letting Date normalize them.
+  return new Date(stamp + IST_OFFSET).toISOString().slice(0, 10) === value
+    ? stamp
+    : NaN;
+}
+
+function salesRolloverMs(data: DistributorStatsData): number {
+  // Local structural typing keeps this file compatible with an older API type.
+  const period = (data as DistributorStatsData & {
+    sales_period?: { start?: string; end?: string } | null;
+  }).sales_period;
+  const match = period?.start?.match(/(?:T| )(\d{2}:\d{2}:\d{2})/);
+  const time = match?.[1] ?? DEFAULT_SALES_ROLLOVER;
+  const [hours, minutes, seconds] = time.split(":").map(Number);
+  if (hours > 23 || minutes > 59 || seconds > 59) {
+    return (23 * 60 + 30) * 60_000;
+  }
+  return (hours * 3600 + minutes * 60 + seconds) * 1000;
+}
+
+function getSalesMonthWindow(
+  progress: RankProgress,
+  data: DistributorStatsData,
+): SalesMonthWindow | null {
+  const month = (progress as RankProgress & {
+    sales_month?: SalesMonth | null;
+  }).sales_month;
+  if (!month) return null;
+
+  const startDate = salesDateMidnight(month.start_date);
+  const endDate = salesDateMidnight(month.end_date);
+  if (!Number.isFinite(startDate) || !Number.isFinite(endDate) || endDate < startDate) {
+    return null;
+  }
+
+  const rollover = salesRolloverMs(data);
+  // The date-only sales month begins on Saturday in the business calendar,
+  // while the first sales week actually starts on Friday at the rollover time.
+  const start = startDate - DAY_MS + rollover;
+  const end = endDate + rollover;
+  const dateFormat = new Intl.DateTimeFormat("en-IN", {
     day: "numeric",
     month: "short",
     year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(end - 1));
+    timeZone: "Asia/Kolkata",
+  });
+  const year = Number(month.year);
+  const monthNo = Number(month.month_no);
+  const label = Number.isInteger(year) && year >= 1000 && year <= 9999 &&
+    Number.isInteger(monthNo) && monthNo >= 1 && monthNo <= 12
+    ? new Intl.DateTimeFormat("en-IN", {
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(new Date(Date.UTC(year, monthNo - 1, 1)))
+    : month.label || "Current sales month";
   return {
     label,
-    deadline,
-    elapsed,
+    start,
+    end,
+    startLabel: dateFormat.format(start),
+    endLabel: dateFormat.format(end - 1000),
+  };
+}
+
+function useISTSalesCountdown(period: SalesMonthWindow | null) {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const interval = window.setInterval(tick, 1000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  if (now === null || !period) return null;
+  const seconds = Math.ceil(Math.max(0, period.end - now) / 1000);
+  return {
+    elapsed: pct(now - period.start, period.end - period.start),
+    expired: now >= period.end,
     days: Math.floor(seconds / 86400),
     hours: Math.floor(seconds / 3600) % 24,
     minutes: Math.floor(seconds / 60) % 60,
     seconds: seconds % 60,
   };
 }
-function CalendarCard() {
-  const clock = useISTCalendarCountdown();
+
+function CalendarCard({
+  period,
+  onPeriodEnd,
+}: {
+  period: SalesMonthWindow | null;
+  onPeriodEnd: () => void;
+}) {
+  const clock = useISTSalesCountdown(period);
+  const refreshedEnd = useRef<number | null>(null);
+  const expired = clock?.expired ?? false;
+  const periodEnd = period?.end;
+
+  // Ask the backend for the next sales month once the current one closes.
+  // Do not loop if the backend temporarily returns the old period.
+  useEffect(() => {
+    if (expired && periodEnd !== undefined && refreshedEnd.current !== periodEnd) {
+      refreshedEnd.current = periodEnd;
+      onPeriodEnd();
+    }
+  }, [expired, periodEnd, onPeriodEnd]);
+
   return (
     <section className="flex min-h-[282px] flex-col rounded-[17px] border border-[#e0e5ef] bg-white p-5 sm:p-6">
       <h2 className="flex items-center gap-2 text-[15px] font-bold text-[#172033]">
         <Timer size={19} className="text-[#4353aa]" />
-        Time left this calendar month
+        Time left this sales month
       </h2>
       <p className="mt-2 text-[12px] text-[#697487]">
-        {clock
-          ? `${clock.label} ends ${clock.deadline}, 11:59 PM IST`
-          : "Calendar month · IST"}
+        {period
+          ? `Sales period: ${period.startLabel} – ${period.endLabel}`
+          : "Sales month dates unavailable"}
       </p>
       <div className="mt-5 grid grid-cols-4 gap-2">
         {(["Days", "Hours", "Minutes", "Seconds"] as const).map((unit, i) => {
@@ -327,12 +419,16 @@ function CalendarCard() {
       </div>
       <div className="mt-auto pt-6">
         <div className="mb-2 flex justify-between text-[11px] text-[#697487]">
-          <span>Calendar month elapsed</span>
+          <span>Sales month elapsed</span>
           <span>{clock ? `${Math.round(clock.elapsed)}%` : "—"}</span>
         </div>
         <ProgressBar value={clock?.elapsed ?? 0} />
         <p className="mt-2 text-[10px] text-[#8b93a3]">
-          Your rank qualification cut-off may differ.
+          {!period
+            ? "Refresh to load the sales calendar from the server."
+            : expired
+              ? "Sales month closed. Refresh if the new period is not available yet."
+              : "Countdown follows the rank sales calendar (IST)."}
         </p>
       </div>
     </section>
@@ -697,8 +793,8 @@ function RankTimeline({ progress }: { progress: RankProgress }) {
       )}
       <p className="mt-6 border-t border-[#e9ebf1] pt-4 text-[11px] leading-5 text-[#697487]">
         *Direct CV and other requirements are shown exactly as returned by your
-        distributor statistics API. Qualification periods and business rules
-        must be confirmed with the backend.
+        distributor statistics API. The sales-month dates are also loaded from
+        the backend; rank eligibility is determined by the backend.
       </p>
     </section>
   );
@@ -820,15 +916,6 @@ export default function TrackingDashboard({ variant = "cv" }: Props) {
   const [isRankTableOpen, setIsRankTableOpen] = useState(false);
   const data = response?.data;
   const progress = data?.rank_progress;
-  const nowLabel = useMemo(
-    () =>
-      new Intl.DateTimeFormat("en-IN", {
-        month: "long",
-        year: "numeric",
-        timeZone: "Asia/Kolkata",
-      }).format(new Date()),
-    [],
-  );
   if (isLoading)
     return (
       <div className="flex min-h-[320px] items-center justify-center rounded-2xl border border-[#e0e5ef] bg-white">
@@ -853,6 +940,7 @@ export default function TrackingDashboard({ variant = "cv" }: Props) {
         </button>
       </div>
     );
+  const salesMonth = getSalesMonthWindow(progress, data);
   return (
     <div
       className="w-full min-w-0 space-y-6 bg-[#f7f8fd] p-3 text-[#172033] sm:p-5 lg:p-7"
@@ -871,7 +959,7 @@ export default function TrackingDashboard({ variant = "cv" }: Props) {
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-2 rounded-xl border border-[#e0e5ef] bg-white px-3 py-2.5 text-[12px] text-[#354052]">
             <CalendarDays size={16} className="text-[#697487]" />
-            Calendar month: {nowLabel}
+            Sales month: {salesMonth?.label ?? "Unavailable"}
           </div>
           <button
             type="button"
@@ -888,14 +976,14 @@ export default function TrackingDashboard({ variant = "cv" }: Props) {
       <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-3">
         <AccountCard data={data} progress={progress} />
         <NextProgressCard progress={progress} />
-        <CalendarCard />
+        <CalendarCard period={salesMonth} onPeriodEnd={() => void refetch()} />
       </div>
       <div className="flex items-start gap-3 rounded-xl border border-[#dfe5f8] bg-[#eef1fb] px-4 py-4 text-[12px] leading-5 text-[#3c465a]">
         <Info size={18} className="mt-0.5 shrink-0 text-[#4353aa]" />
         <p>
           Rank requirements and progress are loaded from the distributor API.
-          The calendar countdown is for the standard calendar month; the backend
-          does not currently provide a separate rank qualification period.
+          The countdown follows the rank sales month provided by the API, not the
+          standard calendar month. The countdown uses IST.
         </p>
       </div>
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.9fr)]">
