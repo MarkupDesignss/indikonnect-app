@@ -1,7 +1,6 @@
 
 "use client";
 
-import { getCustomerDomain } from "@/lib/appConfig";
 import {
   AlertCircle,
   CalendarDays,
@@ -645,12 +644,10 @@ export default function Sidebar() {
         {/* Brand header */}
         <div className="shrink-0 bg-gradient-to-b from-[#F5F9FF] to-white px-4 pb-4 pt-5">
           <div className="flex items-center justify-between gap-2 border-b border-[#EAF0F8] pb-5">
-            <button
-              onClick={() => {
-                closeMobile();
-                window.location.href = getCustomerDomain();
-              }}
-              type="button"
+            <Link
+              href="/"
+              onClick={closeMobile}
+              aria-label="Go to distributor home"
               className="group flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#23529C]"
             >
               <span className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-[13px] border border-[#E1E9F4] bg-[#F6F9FD] p-2">
@@ -674,7 +671,7 @@ export default function Sidebar() {
                   DISTRIBUTOR WORKSPACE
                 </span>
               </span>
-            </button>
+            </Link>
 
             <button
               type="button"

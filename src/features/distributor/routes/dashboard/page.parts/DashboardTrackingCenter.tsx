@@ -106,6 +106,32 @@ export function DashboardTrackingCenter({
   const weeksOfYear = weeks.filter((w) => String(w.year) === year);
   const currentWeek = weeks.find((w) => w.isCurrent);
 
+  // Sales Week dropdown order:
+  // 1. Current week first.
+  // 2. Previous weeks immediately below it, newest to oldest.
+  // 3. Upcoming weeks after the previous weeks, oldest to newest.
+  // The original `weeks` array stays chronological for chart/history logic.
+  const compareWeeks = (a: TrackWeek, b: TrackWeek) =>
+    a.year - b.year || a.weekNo - b.weekNo;
+
+  const orderedWeeksOfYear = [...weeksOfYear].sort((a, b) => {
+    if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
+
+    if (!currentWeek) return compareWeeks(b, a);
+
+    const aIsPast = compareWeeks(a, currentWeek) < 0;
+    const bIsPast = compareWeeks(b, currentWeek) < 0;
+    const aIsFuture = compareWeeks(a, currentWeek) > 0;
+    const bIsFuture = compareWeeks(b, currentWeek) > 0;
+
+    if (aIsPast && bIsPast) return compareWeeks(b, a);
+    if (aIsFuture && bIsFuture) return compareWeeks(a, b);
+    if (aIsPast) return -1;
+    if (bIsPast) return 1;
+
+    return compareWeeks(a, b);
+  });
+
   useEffect(() => {
     if (!baseIds.length) {
       if (baseAccountId) setBaseAccountId("");
@@ -132,12 +158,7 @@ export function DashboardTrackingCenter({
       weeksOfYear.length &&
       !weeksOfYear.some((w) => String(w.weekNo) === weekNo)
     ) {
-      setWeekNo(
-        String(
-          weeksOfYear.find((w) => w.isCurrent)?.weekNo ??
-            weeksOfYear[weeksOfYear.length - 1].weekNo,
-        ),
-      );
+      setWeekNo(String(orderedWeeksOfYear[0]?.weekNo ?? ""));
     }
   }, [year, dashboardData, weekNo]);
 
@@ -445,7 +466,7 @@ export function DashboardTrackingCenter({
               Sales Week
             </span>
             <TrackingSearchSelect
-              options={weeksOfYear.map((w) => ({
+              options={orderedWeeksOfYear.map((w) => ({
                 value: String(w.weekNo),
                 label: `Week ${w.weekNo} (${trackDate(w.start)} – ${trackDate(w.end)} ${w.year})${w.isCurrent ? " · Current" : ""}`,
               }))}
