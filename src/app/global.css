@@ -505,3 +505,9 @@ html {
   display: none !important;
   background: transparent !important;
 }
+
+.disabled-option {
+  opacity: 0.5; /* Reduce opacity for blur effect */
+  pointer-events: none; /* Disable interaction */
+  cursor: not-allowed; /* Show not-allowed cursor */
+}

@@ -1804,29 +1804,29 @@ export default function CheckoutPage() {
 
                         {(selectedDeliveryAddress?.post_office ||
                           selectedDeliveryAddress?.billing_post_office) && (
-                          <p className="mt-0.5 text-[11px] text-[#87918A]">
-                            {selectedDeliveryAddress?.post_office && (
-                              <>
-                                Post Office:{" "}
-                                <span className="font-medium text-[#526258]">
-                                  {selectedDeliveryAddress.post_office}
-                                </span>
-                              </>
-                            )}
-                            {selectedDeliveryAddress?.post_office &&
-                              selectedDeliveryAddress?.billing_post_office && (
-                                <span className="mx-1">·</span>
+                            <p className="mt-0.5 text-[11px] text-[#87918A]">
+                              {selectedDeliveryAddress?.post_office && (
+                                <>
+                                  Post Office:{" "}
+                                  <span className="font-medium text-[#526258]">
+                                    {selectedDeliveryAddress.post_office}
+                                  </span>
+                                </>
                               )}
-                            {selectedDeliveryAddress?.billing_post_office && (
-                              <>
-                                Billing Post Office:{" "}
-                                <span className="font-medium text-[#526258]">
-                                  {selectedDeliveryAddress.billing_post_office}
-                                </span>
-                              </>
-                            )}
-                          </p>
-                        )}
+                              {selectedDeliveryAddress?.post_office &&
+                                selectedDeliveryAddress?.billing_post_office && (
+                                  <span className="mx-1">·</span>
+                                )}
+                              {selectedDeliveryAddress?.billing_post_office && (
+                                <>
+                                  Billing Post Office:{" "}
+                                  <span className="font-medium text-[#526258]">
+                                    {selectedDeliveryAddress.billing_post_office}
+                                  </span>
+                                </>
+                              )}
+                            </p>
+                          )}
                       </div>
 
                       <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
@@ -1912,6 +1912,7 @@ export default function CheckoutPage() {
                 <div className="space-y-2.5 p-3.5 sm:p-4">
                   {PAYMENT_GATEWAY_OPTIONS.map((option) => {
                     const isSelected = selectedGatewayId === option.id;
+                    const isDisabled = option.disabled; // Check if the option is disabled
 
                     const iconColor =
                       option.icon === "hdfc"
@@ -1927,13 +1928,16 @@ export default function CheckoutPage() {
                         role="radio"
                         aria-checked={isSelected}
                         onClick={() => {
-                          setSelectedGatewayId(option.id);
-                          setHasManuallySelectedGateway(true);
+                          if (!isDisabled) {
+                            setSelectedGatewayId(option.id);
+                            setHasManuallySelectedGateway(true);
+                          }
                         }}
+                        disabled={isDisabled} // Disable the button if the option is disabled
                         className={`group flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition-all duration-200 sm:gap-4 sm:px-4 ${isSelected
-                          ? "border-[#7CA2E8] bg-[#F8FBFF] shadow-[0_0_0_2px_rgba(59,112,207,0.10),0_6px_18px_-15px_rgba(20,76,160,0.45)]"
-                          : "border-[#E5ECF6] bg-white hover:border-[#B9CDED] hover:bg-[#FBFDFF]"
-                          }`}
+                            ? "border-[#7CA2E8] bg-[#F8FBFF] shadow-[0_0_0_2px_rgba(59,112,207,0.10),0_6px_18px_-15px_rgba(20,76,160,0.45)]"
+                            : "border-[#E5ECF6] bg-white hover:border-[#B9CDED] hover:bg-[#FBFDFF]"
+                          } ${isDisabled ? "opacity-50 cursor-not-allowed" : ""}`} // Add styles for disabled options
                       >
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E8EEF8] bg-[#F0F5FD] sm:h-10 sm:w-10">
                           <GatewayBrandIcon
@@ -1954,8 +1958,8 @@ export default function CheckoutPage() {
 
                         <span
                           className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border transition-colors sm:h-[24px] sm:w-[24px] ${isSelected
-                            ? "border-[#1557AD] bg-[#1557AD] text-white"
-                            : "border-[#D6E0EF] bg-white text-transparent group-hover:border-[#9CB7E1]"
+                              ? "border-[#1557AD] bg-[#1557AD] text-white"
+                              : "border-[#D6E0EF] bg-white text-transparent group-hover:border-[#9CB7E1]"
                             }`}
                         >
                           {isSelected ? (

@@ -146,26 +146,6 @@ export const PAYMENT_GATEWAY_OPTIONS: PaymentGatewayOption[] = [
     icon: "axis",
     tag: "Axis",
   },
-  // {
-  //   id: "hdfc-ie",
-  //   settingKey: "HDFC_IE",
-  //   title: "HDFC Bank",
-  //   description: "Pay securely via HDFC SmartGateway (Merchant 1).",
-  //   paymentGateway: "hdfc_ie",
-  //   kind: "hdfc",
-  //   icon: "hdfc",
-  //   tag: "India",
-  // },
-  // {
-  //   id: "hdfc-sg",
-  //   settingKey: "HDFC_SG",
-  //   title: "HDFC Bank",
-  //   description: "Pay securely via HDFC SmartGateway (Merchant 2).",
-  //   paymentGateway: "hdfc_sg",
-  //   kind: "hdfc",
-  //   icon: "hdfc",
-  //   tag: "Singapore",
-  // },
   {
     id: "razorpay-axis",
     settingKey: "Razorpay (Axis)",
@@ -176,8 +156,29 @@ export const PAYMENT_GATEWAY_OPTIONS: PaymentGatewayOption[] = [
     icon: "razorpay",
     tag: "Axis",
   },
+  {
+    id: "hdfc-ie",
+    settingKey: "HDFC_IE",
+    title: "HDFC Bank",
+    description: "Pay securely via HDFC SmartGateway (Merchant 1).",
+    paymentGateway: "hdfc_ie",
+    kind: "hdfc",
+    icon: "hdfc",
+    tag: "India",
+    disabled: true, // Add a flag to indicate it's disabled
+  },
+  {
+    id: "hdfc-sg",
+    settingKey: "HDFC_SG",
+    title: "HDFC Bank",
+    description: "Pay securely via HDFC SmartGateway (Merchant 2).",
+    paymentGateway: "hdfc_sg",
+    kind: "hdfc",
+    icon: "hdfc",
+    tag: "Singapore",
+    disabled: true, // Add a flag to indicate it's disabled
+  },
 ];
-
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Utility helpers
