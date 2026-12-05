@@ -1,11 +1,66 @@
 "use client";
 
-import { ChevronDown, RefreshCw, Minimize2, Maximize2, Fullscreen, Network, Loader2, AlertCircle, Search, X, ArrowLeft } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { useGetDistributorGenealogyTreeQuery } from "@/lib/redux/api/distributor/distributorGenealogyApi";
-import { DEFAULT_ZOOM, DragState, GenealogyMemberWithMeta, GenealogyTreeNode, TreeLoader, TreeSize, ZoomControl, buildGenealogyTree, clampZoom, deriveDisplayBaId, getMemberName, normalizeSearch } from "@/features/distributor/routes/profile/binary-tree/BinaryTree.parts/support";
-import { TreeNodeView } from "@/features/distributor/routes/profile/binary-tree/BinaryTree.parts/TreeNodeView";
+import {
+  ChevronDown,
+  RefreshCw,
+  Minimize2,
+  Maximize2,
+  Fullscreen,
+  Network,
+  Loader2,
+  AlertCircle,
+  Search,
+  X,
+  ArrowLeft,
+} from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import {
+  useGetDistributorGenealogyTreeQuery,
+  useExpandDistributorGenealogyTreeMutation,
+  type GenealogyMember,
+  type DistributorGenealogyResponse,
+} from "@/lib/redux/api/distributor/distributorGenealogyApi";
+import {
+  canRequestExpansion,
+  findExpansionTargets,
+  mergeExpansion,
+  expansionErrorMessage,
+  EXPANSION_DEPTH,
+  MAX_EXPANSIONS_PER_ACTION,
+} from "@/features/distributor/routes/profile/binary-tree/BinaryTree.parts/expansion";
 
+type ExpansionCache = {
+  source: DistributorGenealogyResponse;
+  rows: GenealogyMember[];
+  completed: ReadonlySet<string>;
+};
+type ExpansionOperation = {
+  source: DistributorGenealogyResponse;
+  abort?: () => void;
+};
+const EMPTY_COMPLETED: ReadonlySet<string> = new Set<string>();
+import {
+  DEFAULT_ZOOM,
+  DragState,
+  GenealogyMemberWithMeta,
+  GenealogyTreeNode,
+  TreeLoader,
+  TreeSize,
+  ZoomControl,
+  buildGenealogyTree,
+  clampZoom,
+  deriveDisplayBaId,
+  getMemberName,
+  normalizeSearch,
+} from "@/features/distributor/routes/profile/binary-tree/BinaryTree.parts/support";
+import { TreeNodeView } from "@/features/distributor/routes/profile/binary-tree/BinaryTree.parts/TreeNodeView";
 
 // --------------------------------------------------
 // MAIN COMPONENT
@@ -21,6 +76,14 @@ export const BinaryTree = () => {
   } = useGetDistributorGenealogyTreeQuery(undefined, {
     refetchOnMountOrArgChange: true,
   });
+
+  const [expandTree] = useExpandDistributorGenealogyTreeMutation();
+  const [expansionCache, setExpansionCache] = useState<ExpansionCache | null>(
+    null,
+  );
+  const [expandingId, setExpandingId] = useState<string | null>(null);
+  const [expansionStatus, setExpansionStatus] = useState("");
+  const operationRef = useRef<ExpansionOperation | null>(null);
 
   const [invertScroll, setInvertScroll] = useState(false);
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
@@ -57,7 +120,37 @@ export const BinaryTree = () => {
     top: 0,
   });
 
-  const data = response?.data;
+  // Only use expansions belonging to this exact initial GET response.
+  const currentCache =
+    expansionCache?.source === response ? expansionCache : null;
+  const completedExpansions = currentCache?.completed ?? EMPTY_COMPLETED;
+  const data = useMemo(() => {
+    if (!response?.data) return undefined;
+    const original = response.data;
+    if (!currentCache) return original;
+    return {
+      ...original,
+      root:
+        currentCache.rows.find(
+          (member) => member.ba_id === original.root.ba_id,
+        ) ?? original.root,
+      rows: currentCache.rows,
+      total_nodes: currentCache.rows.length,
+    };
+  }, [response, currentCache]);
+
+  // Ignore/abort expansion results from an obsolete GET response or unmounted page.
+  useEffect(() => {
+    setExpandingId(null);
+    setExpansionStatus("");
+    return () => {
+      const operation = operationRef.current;
+      if (operation && operation.source === response) {
+        operationRef.current = null;
+        operation.abort?.();
+      }
+    };
+  }, [response]);
 
   useEffect(() => {
     invertScrollRef.current = invertScroll;
@@ -70,13 +163,10 @@ export const BinaryTree = () => {
   const rootMeta = data?.root as GenealogyMemberWithMeta | undefined;
 
   const displayBaId =
-    rootMeta?.display_ba_id?.trim() ||
-    deriveDisplayBaId(rootMeta?.ba_id);
+    rootMeta?.display_ba_id?.trim() || deriveDisplayBaId(rootMeta?.ba_id);
 
   // The requested full_name is displayed where VIEW ROOT was shown.
-  const rootDisplayName = rootMeta
-    ? getMemberName(rootMeta)
-    : "Unknown Member";
+  const rootDisplayName = rootMeta ? getMemberName(rootMeta) : "Unknown Member";
 
   /**
    * TC dropdown includes rows whose BA ID is either exactly the display BA ID
@@ -109,18 +199,12 @@ export const BinaryTree = () => {
 
     // Avoid duplicate BA IDs in the dropdown.
     const uniqueMembers = Array.from(
-      new Map(
-        matchingMembers.map((member) => [member.ba_id, member]),
-      ).values(),
+      new Map(matchingMembers.map((member) => [member.ba_id, member])).values(),
     );
 
     return uniqueMembers.sort((a, b) => {
-      const sequenceA = Number(
-        a.tc_sequence ?? Number.MAX_SAFE_INTEGER,
-      );
-      const sequenceB = Number(
-        b.tc_sequence ?? Number.MAX_SAFE_INTEGER,
-      );
+      const sequenceA = Number(a.tc_sequence ?? Number.MAX_SAFE_INTEGER);
+      const sequenceB = Number(b.tc_sequence ?? Number.MAX_SAFE_INTEGER);
 
       if (sequenceA !== sequenceB) {
         return sequenceA - sequenceB;
@@ -139,9 +223,7 @@ export const BinaryTree = () => {
 
     const rows = data.rows ?? [];
     const root =
-      data.root ??
-      rows.find((member) => Number(member.level) === 0) ??
-      rows[0];
+      data.root ?? rows.find((member) => Number(member.level) === 0) ?? rows[0];
 
     if (!root) return null;
 
@@ -180,12 +262,138 @@ export const BinaryTree = () => {
 
   const displayedTree = nodesById.get(currentRootId) ?? tree;
 
+  const pendingTargets = useMemo(
+    () => findExpansionTargets(displayedTree, completedExpansions),
+    [displayedTree, completedExpansions],
+  );
+
+  // Single branch: one request. Expand All: sequential requests for the
+  // displayed branch, including new frontier nodes, up to the action limit.
+  const runExpansion = useCallback(
+    async (baId: string, all = false) => {
+      if (!response?.data || !data || operationRef.current || isFetching)
+        return;
+      const initialNode = nodesById.get(baId);
+      if (!initialNode) return;
+      if (
+        !all &&
+        (!canRequestExpansion(initialNode.member) ||
+          completedExpansions.has(baId))
+      )
+        return;
+
+      const operation: ExpansionOperation = { source: response };
+      operationRef.current = operation;
+      setExpandingId(baId);
+      setSearchError("");
+      setExpansionStatus(
+        all ? "Loading additional branches..." : "Loading member downline...",
+      );
+
+      let members = new Map<string, GenealogyMember>();
+      for (const member of data.rows ?? []) members.set(member.ba_id, member);
+      members.set(data.root.ba_id, data.root);
+      const completed = new Set(completedExpansions);
+      let requests = 0;
+      let added = 0;
+
+      try {
+        while (
+          operationRef.current === operation &&
+          requests < MAX_EXPANSIONS_PER_ACTION
+        ) {
+          let target: GenealogyMember | undefined;
+          if (all) {
+            const root = members.get(baId);
+            if (!root) break;
+            const subtree = buildGenealogyTree(
+              root,
+              Array.from(members.values()),
+            );
+            target = findExpansionTargets(subtree, completed)[0];
+          } else {
+            if (requests > 0) break;
+            target = members.get(baId);
+          }
+          if (
+            !target ||
+            !canRequestExpansion(target) ||
+            completed.has(target.ba_id)
+          )
+            break;
+          setExpandingId(target.ba_id);
+          const request = expandTree({
+            ba_id: target.ba_id,
+            depth: EXPANSION_DEPTH,
+            expansion_token: target.expansion_token!,
+          });
+          operation.abort = () => request.abort();
+          const result = await request.unwrap();
+          if (operationRef.current !== operation) return;
+          operation.abort = undefined;
+          const previousSize = members.size;
+          const merged = mergeExpansion(members, target, result);
+          const nextRoot = merged.get(target.ba_id)!;
+          const nextTree = buildGenealogyTree(
+            nextRoot,
+            Array.from(merged.values()),
+          );
+          // If a frontier node still has an advertised missing branch after the
+          // request, don't silently hide it or mark it as fully expanded.
+          if (
+            findExpansionTargets(nextTree, EMPTY_COMPLETED).some(
+              (node) => node.ba_id === target!.ba_id,
+            )
+          ) {
+            throw new Error(
+              `API returned an incomplete branch for ${target.ba_id}. Refresh or retry.`,
+            );
+          }
+          members = merged;
+          completed.add(target.ba_id);
+          requests += 1;
+          added += members.size - previousSize;
+          setExpansionCache({
+            source: response,
+            rows: Array.from(members.values()),
+            completed: new Set(completed),
+          });
+        }
+        if (operationRef.current !== operation) return;
+        const branchRoot = members.get(baId);
+        const remaining = branchRoot
+          ? findExpansionTargets(
+              buildGenealogyTree(branchRoot, Array.from(members.values())),
+              completed,
+            ).length
+          : 0;
+        setExpansionStatus(
+          `${added} additional nodes loaded.${remaining ? ` ${remaining} expandable positions remaining. Use Expand All or Load more.` : " No additional expandable positions found in this branch."}`,
+        );
+      } catch (error) {
+        if (operationRef.current !== operation) return;
+        setSearchError(expansionErrorMessage(error));
+        setExpansionStatus(
+          requests
+            ? `${added} additional nodes loaded before the error.`
+            : "Branch loading failed. Please retry.",
+        );
+      } finally {
+        if (operationRef.current === operation) {
+          operationRef.current = null;
+          setExpandingId(null);
+        }
+      }
+    },
+    [response, data, nodesById, completedExpansions, expandTree, isFetching],
+  );
+
   const currentRootMember =
     nodesById.get(currentRootId)?.member ?? tree?.member;
 
   const currentRootTC =
-    (currentRootMember as GenealogyMemberWithMeta | undefined)
-      ?.tc_label || "Select TC";
+    (currentRootMember as GenealogyMemberWithMeta | undefined)?.tc_label ||
+    "Select TC";
 
   // --------------------------------------------------
   // SEARCH: NAME + BA ID
@@ -213,10 +421,8 @@ export const BinaryTree = () => {
         const aName = normalizeSearch(getMemberName(a.member));
         const bName = normalizeSearch(getMemberName(b.member));
 
-        const aPriority =
-          aId === query ? 0 : aName === query ? 1 : 2;
-        const bPriority =
-          bId === query ? 0 : bName === query ? 1 : 2;
+        const aPriority = aId === query ? 0 : aName === query ? 1 : 2;
+        const bPriority = bId === query ? 0 : bName === query ? 1 : 2;
 
         if (aPriority !== bPriority) {
           return aPriority - bPriority;
@@ -293,6 +499,7 @@ export const BinaryTree = () => {
 
   const openBranch = useCallback(
     (baId: string) => {
+      if (operationRef.current || isFetching) return;
       const target = nodesById.get(baId);
 
       if (!target) {
@@ -309,7 +516,9 @@ export const BinaryTree = () => {
       setRootDropdownOpen(false);
 
       if (baId === currentRootId) {
+        setCollapsed(false);
         centerTreeInViewport();
+        void runExpansion(baId);
         return;
       }
 
@@ -318,7 +527,9 @@ export const BinaryTree = () => {
       setCollapsed(false);
       setZoom(DEFAULT_ZOOM);
       setContentSize({ w: 0, h: 0 });
-    }, [nodesById, currentRootId, centerTreeInViewport],
+      void runExpansion(baId);
+    },
+    [nodesById, currentRootId, centerTreeInViewport, runExpansion, isFetching],
   );
 
   // --------------------------------------------------
@@ -353,6 +564,22 @@ export const BinaryTree = () => {
     centerTreeInViewport();
   };
 
+  const refreshTree = () => {
+    const operation = operationRef.current;
+    operationRef.current = null;
+    operation?.abort?.();
+    setExpansionCache(null);
+    setExpandingId(null);
+    setExpansionStatus("");
+    showFullTree();
+    void refetch();
+  };
+
+  const expandAllBranches = () => {
+    setCollapsed(false);
+    if (currentRootId) void runExpansion(currentRootId, true);
+  };
+
   // --------------------------------------------------
   // MEASURE TREE SIZE
   // --------------------------------------------------
@@ -366,10 +593,7 @@ export const BinaryTree = () => {
       const nextHeight = element.offsetHeight;
 
       setContentSize((previous) => {
-        if (
-          previous.w === nextWidth &&
-          previous.h === nextHeight
-        ) {
+        if (previous.w === nextWidth && previous.h === nextHeight) {
           return previous;
         }
 
@@ -399,10 +623,7 @@ export const BinaryTree = () => {
     const onWheel = (event: WheelEvent) => {
       if (event.ctrlKey || event.metaKey) return;
 
-      if (
-        event.shiftKey &&
-        viewport.scrollWidth > viewport.clientWidth
-      ) {
+      if (event.shiftKey && viewport.scrollWidth > viewport.clientWidth) {
         event.preventDefault();
         viewport.scrollLeft += event.deltaY || event.deltaX;
         return;
@@ -433,20 +654,14 @@ export const BinaryTree = () => {
   // MOUSE DRAG PANNING
   // --------------------------------------------------
 
-  const onTreePointerDown = (
-    event: ReactPointerEvent<HTMLDivElement>,
-  ) => {
+  const onTreePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "mouse" || event.button !== 0) {
       return;
     }
 
     const target = event.target as HTMLElement;
 
-    if (
-      target.closest(
-        "button, input, select, textarea, [role='button']",
-      )
-    ) {
+    if (target.closest("button, input, select, textarea, [role='button']")) {
       return;
     }
 
@@ -463,9 +678,7 @@ export const BinaryTree = () => {
     };
   };
 
-  const onTreePointerMove = (
-    event: ReactPointerEvent<HTMLDivElement>,
-  ) => {
+  const onTreePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     const viewport = treeViewportRef.current;
 
@@ -488,9 +701,7 @@ export const BinaryTree = () => {
     viewport.scrollTop = drag.top - dy;
   };
 
-  const onTreePointerUp = (
-    event: ReactPointerEvent<HTMLDivElement>,
-  ) => {
+  const onTreePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     dragRef.current.active = false;
 
     const viewport = treeViewportRef.current;
@@ -689,7 +900,7 @@ export const BinaryTree = () => {
 
               <p className="mt-1 max-w-2xl text-[12px] leading-5 text-[#DDEAFF] sm:text-[13px]">
                 Explore your team, search for a member or open any member to
-                see their complete downline.
+                load more levels of their downline.
               </p>
             </div>
           </div>
@@ -705,8 +916,8 @@ export const BinaryTree = () => {
           </div>
 
           <p className="mb-3 text-[12px] leading-5 text-[#667B96]">
-            Search across all loaded hierarchy levels. Select a result to open
-            its entire branch.
+            Search across {nodesById.size} loaded nodes. Expand branches to load
+            additional members before searching deeper levels.
           </p>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -722,9 +933,7 @@ export const BinaryTree = () => {
               <div ref={rootDropdownRef} className="relative">
                 <button
                   type="button"
-                  onClick={() =>
-                    setRootDropdownOpen((previous) => !previous)
-                  }
+                  onClick={() => setRootDropdownOpen((previous) => !previous)}
                   aria-haspopup="listbox"
                   aria-expanded={rootDropdownOpen}
                   title="Select a TC member"
@@ -761,8 +970,7 @@ export const BinaryTree = () => {
                       {rootTCOptions.length > 0 ? (
                         <div className="space-y-1">
                           {rootTCOptions.map((member) => {
-                            const isActive =
-                              member.ba_id === currentRootId;
+                            const isActive = member.ba_id === currentRootId;
                             const tcLabel = member.tc_label || "N/A";
 
                             return (
@@ -771,9 +979,7 @@ export const BinaryTree = () => {
                                 type="button"
                                 role="option"
                                 aria-selected={isActive}
-                                onClick={() =>
-                                  openBranch(member.ba_id)
-                                }
+                                onClick={() => openBranch(member.ba_id)}
                                 className={`flex w-full items-center justify-between gap-3 rounded-[10px] border px-3 py-3 text-left transition-colors ${
                                   isActive
                                     ? "border-[#C9DDFB] bg-[#EEF5FF]"
@@ -834,10 +1040,7 @@ export const BinaryTree = () => {
               className="relative w-full min-w-[220px] sm:w-[310px]"
             >
               <div className="flex h-[54px] items-center gap-2.5 rounded-[13px] border border-[#C7D7EB] bg-white px-3 focus-within:border-[#3268C8] focus-within:ring-4 focus-within:ring-[#3268C8]/10">
-                <Search
-                  size={18}
-                  className="shrink-0 text-[#64748b]"
-                />
+                <Search size={18} className="shrink-0 text-[#64748b]" />
 
                 <input
                   type="search"
@@ -856,25 +1059,20 @@ export const BinaryTree = () => {
 
                       const exactBAId = [...nodesById.values()].find(
                         (node) =>
-                          normalizeSearch(node.member.ba_id || "") ===
-                          query,
+                          normalizeSearch(node.member.ba_id || "") === query,
                       );
 
                       const exactName = [...nodesById.values()].find(
                         (node) =>
-                          normalizeSearch(getMemberName(node.member)) ===
-                          query,
+                          normalizeSearch(getMemberName(node.member)) === query,
                       );
 
-                      const match =
-                        exactBAId || exactName || searchResults[0];
+                      const match = exactBAId || exactName || searchResults[0];
 
                       if (match) {
                         openBranch(match.member.ba_id);
                       } else {
-                        setSearchError(
-                          "Member not found in the loaded tree.",
-                        );
+                        setSearchError("Member not found in the loaded tree.");
                       }
                     }
 
@@ -915,9 +1113,7 @@ export const BinaryTree = () => {
                           <button
                             key={node.member.ba_id}
                             type="button"
-                            onClick={() =>
-                              openBranch(node.member.ba_id)
-                            }
+                            onClick={() => openBranch(node.member.ba_id)}
                             className="flex w-full items-center justify-between gap-3 rounded-[10px] px-3.5 py-3 text-left transition-colors hover:bg-[#EFF5FF] active:bg-[#E4EEFC]"
                           >
                             <span className="min-w-0 flex-1">
@@ -935,18 +1131,13 @@ export const BinaryTree = () => {
                                 {memberBAId}
                               </span>
                             </span>
-
-                          
                           </button>
                         );
                       })}
                     </div>
                   ) : (
                     <div className="px-3 py-5 text-center">
-                      <Search
-                        size={20}
-                        className="mx-auto text-[#A0AEC0]"
-                      />
+                      <Search size={20} className="mx-auto text-[#A0AEC0]" />
                       <p className="mt-2 text-[12px] font-semibold text-[#475569]">
                         No matching member found
                       </p>
@@ -958,8 +1149,8 @@ export const BinaryTree = () => {
 
                   {searchResults.length === 60 && (
                     <div className="mt-1 border-t border-[#EDF1F6] px-3 py-2.5 text-center text-[10px] text-[#64748b]">
-                      Showing first 60 matches. Type more characters to
-                      narrow results.
+                      Showing first 60 matches. Type more characters to narrow
+                      results.
                     </div>
                   )}
                 </div>
@@ -969,7 +1160,7 @@ export const BinaryTree = () => {
             {/* REFRESH */}
             <button
               type="button"
-              onClick={() => refetch()}
+              onClick={refreshTree}
               disabled={isFetching}
               className="flex h-[44px] items-center gap-2 rounded-[11px] border border-[#D8E3F1] bg-white px-4 text-[12px] font-bold text-[#2A476F] hover:bg-[#EDF4FD] disabled:opacity-50"
             >
@@ -1070,8 +1261,12 @@ export const BinaryTree = () => {
 
               <button
                 type="button"
-                onClick={() => setCollapsed(false)}
-                disabled={!collapsed}
+                onClick={expandAllBranches}
+                disabled={
+                  Boolean(expandingId) ||
+                  isFetching ||
+                  (!collapsed && pendingTargets.length === 0)
+                }
                 className="flex h-[42px] items-center gap-1.5 rounded-[11px] border border-[#D7E2F0] bg-white px-3.5 text-[12px] font-bold text-[#244269] hover:bg-[#EAF2FC] disabled:opacity-40"
               >
                 <Maximize2 size={14} />
@@ -1113,9 +1308,24 @@ export const BinaryTree = () => {
           {/* TREE INSTRUCTIONS */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-x border-[#DCE6F2] bg-[#EDF5FF] px-4 py-3 text-[12px] sm:px-5">
             <span className="text-[#64748b]">
-              Double-click a member (double-tap on mobile) to open their branch
+              Double-click a member to open their branch, or use Load more on
+              expandable nodes.
+            </span>
+            <span className="font-semibold text-[#244269]">
+              {nodesById.size} loaded nodes · {pendingTargets.length} expandable
+              positions in this view
             </span>
           </div>
+          {expansionStatus && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-2 border-x border-[#DCE6F2] bg-white px-4 py-2 text-[12px] text-[#244269]"
+            >
+              {expandingId && <Loader2 size={14} className="animate-spin" />}
+              {expansionStatus}
+            </div>
+          )}
 
           {searchError && (
             <p
@@ -1140,20 +1350,15 @@ export const BinaryTree = () => {
               minHeight: "540px",
               WebkitOverflowScrolling: "touch",
               touchAction: "pan-x pan-y",
-              backgroundImage:
-                "radial-gradient(#D9E5F4 1px, transparent 1px)",
+              backgroundImage: "radial-gradient(#D9E5F4 1px, transparent 1px)",
               backgroundSize: "18px 18px",
             }}
           >
             <div
               className="relative mx-auto"
               style={{
-                width: contentSize.w
-                  ? contentSize.w * zoom
-                  : undefined,
-                height: contentSize.h
-                  ? contentSize.h * zoom
-                  : undefined,
+                width: contentSize.w ? contentSize.w * zoom : undefined,
+                height: contentSize.h ? contentSize.h * zoom : undefined,
                 transform: invertScroll ? "scaleY(-1)" : undefined,
               }}
             >
@@ -1171,6 +1376,12 @@ export const BinaryTree = () => {
                   collapsed={collapsed}
                   inverted={invertScroll}
                   onOpenBranch={openBranch}
+                  onLoadMore={(baId) => {
+                    void runExpansion(baId);
+                  }}
+                  completedExpansions={completedExpansions}
+                  expandingId={expandingId}
+                  expansionDisabled={Boolean(expandingId) || isFetching}
                 />
               </div>
             </div>
@@ -1180,9 +1391,7 @@ export const BinaryTree = () => {
 
       {/* LEGEND */}
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-[12px] border border-[#edf0f3] bg-[#fafcff] p-4">
-        <span className="text-[12px] font-bold text-[#1a2332]">
-          LEGEND
-        </span>
+        <span className="text-[12px] font-bold text-[#1a2332]">LEGEND</span>
 
         <div className="flex items-center gap-2">
           <span className="h-3 w-3 rounded-full bg-[#3c78e9]" />

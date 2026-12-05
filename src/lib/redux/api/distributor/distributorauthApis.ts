@@ -19,6 +19,7 @@ import {
   VerifyOTPResponse,
   Step2SponsorResponse,
   Step3AadhaarResponse,
+  Step4PANRequest,
   Step4PANResponse,
   Step5BankRequest,
   Step5BankResponse,
@@ -65,20 +66,6 @@ export interface Step3AadhaarUploadRequest {
   otp?: string | number;
 }
 
-export type KycDocumentFlags = {
-  adhar_doc_uploaded?: boolean | 0 | 1 | "0" | "1" | "true" | "false";
-  pan_doc_uploaded?: boolean | 0 | 1 | "0" | "1" | "true" | "false";
-};
-export type KycGetStepDataResponse = GetStepDataResponse & KycDocumentFlags;
-
-export interface Step4PANUploadRequest {
-  phone: string;
-  encrypted_pan: string;
-  name_as_per_pan: string;
-  date_of_birth: string;
-  pan_doc: File;
-}
-
 export interface PlacementSide {
   label: string;
   value: string;
@@ -96,6 +83,9 @@ export interface VerifyPlacementRequest {
   phone: string;
   sponsor_id: string;
   preferred_placement_ba_id: string;
+  ba_id?: string;
+  expansion_token?: string;
+  placement_access_token?: string;
 }
 
 export interface VerifiedPlacement {
@@ -141,6 +131,35 @@ function registrationHeaders(): Record<string, string> {
     "Content-Type": "application/json",
     ...(token ? { "X-Registration-Token": token } : {}),
   };
+}
+
+// Short-lived token for authenticated placement tree access.
+function rememberPlacementAccess(
+  response: VerifyOTPResponse,
+): VerifyOTPResponse {
+  if (typeof window !== "undefined") {
+    const result = response as VerifyOTPResponse & {
+      placement_access_token?: string;
+      status?: boolean;
+    };
+    if (
+      result.status === true &&
+      typeof result.placement_access_token === "string" &&
+      result.placement_access_token.length === 64
+    ) {
+      sessionStorage.setItem(
+        "distributor_placement_access_token",
+        result.placement_access_token,
+      );
+    }
+  }
+  return response;
+}
+
+function getPlacementAccess(): string {
+  return typeof window === "undefined"
+    ? ""
+    : sessionStorage.getItem("distributor_placement_access_token") || "";
 }
 
 // =====================================================
@@ -229,7 +248,7 @@ export const distributorAuthApi = baseApi.injectEndpoints({
     // GET STEP DATA
     // =================================================
 
-    getStepData: builder.query<KycGetStepDataResponse, GetStepDataRequest>({
+    getStepData: builder.query<GetStepDataResponse, GetStepDataRequest>({
       query: ({ step, phone }) => ({
         url: `/distributor/step-data/${step}/${phone}`,
         method: "GET",
@@ -336,6 +355,8 @@ export const distributorAuthApi = baseApi.injectEndpoints({
           body: requestBody,
         };
       },
+      transformResponse: (response: VerifyOTPResponse) =>
+        rememberPlacementAccess(response),
       invalidatesTags: [
         DISTRIBUTOR_TAGS.CHECK_STATUS,
         DISTRIBUTOR_TAGS.CHECK_DISTRIBUTOR,
@@ -362,6 +383,8 @@ export const distributorAuthApi = baseApi.injectEndpoints({
           body: requestBody,
         };
       },
+      transformResponse: (response: VerifyOTPResponse) =>
+        rememberPlacementAccess(response),
       invalidatesTags: [
         DISTRIBUTOR_TAGS.CHECK_STATUS,
         DISTRIBUTOR_TAGS.CHECK_DISTRIBUTOR,
@@ -419,16 +442,27 @@ export const distributorAuthApi = baseApi.injectEndpoints({
       VerifyPlacementResponse,
       VerifyPlacementRequest
     >({
-      query: (data) => ({
-        url: "/distributor/verify-placement",
-        method: "POST",
-        headers: registrationHeaders(),
-        body: {
-          phone: data.phone,
-          sponsor_id: data.sponsor_id,
-          preferred_placement_ba_id: data.preferred_placement_ba_id,
-        },
-      }),
+      query: (data) => {
+        const placementToken =
+          data.placement_access_token || getPlacementAccess();
+        return {
+          url: "/distributor/verify-placement",
+          method: "POST",
+          headers: registrationHeaders(),
+          body: {
+            phone: data.phone,
+            sponsor_id: data.sponsor_id,
+            preferred_placement_ba_id: data.preferred_placement_ba_id,
+            ...(data.ba_id ? { ba_id: data.ba_id } : {}),
+            ...(data.expansion_token
+              ? { expansion_token: data.expansion_token }
+              : {}),
+            ...(placementToken
+              ? { placement_access_token: placementToken }
+              : {}),
+          },
+        };
+      },
     }),
 
     // Continue button: save the verified placement and complete Step 2.
@@ -505,28 +539,35 @@ export const distributorAuthApi = baseApi.injectEndpoints({
     // STEP 4 - PAN
     // =================================================
 
-    step4PAN: builder.mutation<Step4PANResponse, Step4PANUploadRequest>({
+    step4PAN: builder.mutation<Step4PANResponse, Step4PANRequest>({
       query: (data) => {
-        const body = new FormData();
-        body.append("phone", data.phone.trim());
-        body.append("encrypted_pan", data.encrypted_pan.trim().toUpperCase());
-        body.append("name_as_per_pan", data.name_as_per_pan.trim());
-        body.append("date_of_birth", data.date_of_birth.trim());
-        body.append("pan_doc", data.pan_doc, data.pan_doc.name);
-        const headers = registrationHeaders();
-        delete headers["Content-Type"];
-        return { url: "/distributor/step4-pan", method: "POST", headers, body };
+        const cleanPhone = String(data.phone || "").trim();
+        const cleanPan = String(data.encrypted_pan || "")
+          .trim()
+          .toUpperCase();
+        const cleanName = String(data.name_as_per_pan || "").trim();
+        const cleanDOB = String(data.date_of_birth || "").trim();
+
+        const body: Record<string, unknown> = {
+          phone: cleanPhone,
+          encrypted_pan: cleanPan,
+          name_as_per_pan: cleanName,
+          date_of_birth: cleanDOB,
+        };
+
+        if (data.aadhaar_number) {
+          body.aadhaar_number = String(data.aadhaar_number).trim();
+        }
+
+        return { url: "/distributor/step4-pan", method: "POST", body };
       },
-      invalidatesTags: (result, error) =>
-        !error && result?.status === true
-          ? [
-              ...stepChainTags(4),
-              DISTRIBUTOR_TAGS.PAN,
-              DISTRIBUTOR_TAGS.BANK,
-              DISTRIBUTOR_TAGS.SUBMIT,
-              DISTRIBUTOR_TAGS.CHECK_STATUS,
-            ]
-          : [],
+      invalidatesTags: [
+        ...stepChainTags(4),
+        DISTRIBUTOR_TAGS.PAN,
+        DISTRIBUTOR_TAGS.BANK,
+        DISTRIBUTOR_TAGS.SUBMIT,
+        DISTRIBUTOR_TAGS.CHECK_STATUS,
+      ],
     }),
 
     // =================================================
