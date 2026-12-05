@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
 import { ChevronLeft, ChevronRight, Star } from "lucide-react";
 
 import { useGetTestimonialsQuery } from "@/lib/redux/api/testimonialApi";
@@ -163,17 +163,12 @@ function ReviewCard({ review, index }: ReviewCardProps) {
 /* ------------------------------------------------------------------ */
 
 export default function ReviewCarousel() {
+  // Single active index shared by mobile + desktop
   const [index, setIndex] = useState(0);
 
-  /* ---------------------------------------------------------------- */
-  /* Mobile Carousel State                                            */
-  /* ---------------------------------------------------------------- */
-
-  const [mobileActiveIndex, setMobileActiveIndex] = useState(0);
-
-  const mobileScrollRef = useRef<HTMLDivElement | null>(null);
-
-  const mobileScrollRaf = useRef<number | null>(null);
+  /* Mobile swipe refs */
+  const touchStartX = useRef<number | null>(null);
+  const touchStartY = useRef<number | null>(null);
 
   const { data, isLoading, isError } = useGetTestimonialsQuery();
 
@@ -204,34 +199,17 @@ export default function ReviewCarousel() {
   /* Reset index when API data changes                                */
   /* ---------------------------------------------------------------- */
 
-  const [previousReviewCount, setPreviousReviewCount] = useState(reviews.length);
+  const [previousReviewCount, setPreviousReviewCount] = useState(
+    reviews.length
+  );
   if (previousReviewCount !== reviews.length) {
     setPreviousReviewCount(reviews.length);
     setIndex(0);
-    setMobileActiveIndex(0);
   }
-  useEffect(() => {
-    mobileScrollRef.current?.scrollTo({ left: 0 });
-  }, [reviews.length]);
 
   /* ---------------------------------------------------------------- */
-  /* Desktop Pagination                                               */
+  /* Pagination (one review per slide)                                */
   /* ---------------------------------------------------------------- */
-
-  const scrollToMobileIndex = useCallback(
-    (target: number, behavior: ScrollBehavior = "smooth") => {
-      const el = mobileScrollRef.current;
-      if (!el) return;
-      const child = el.children[target] as HTMLElement | undefined;
-      if (!child) return;
-
-      el.scrollTo({
-        left: child.offsetLeft - el.offsetLeft,
-        behavior,
-      });
-    },
-    []
-  );
 
   // One review per slide ensures the text always belongs to the active video.
   const pageCount = reviews.length;
@@ -245,43 +223,42 @@ export default function ReviewCarousel() {
         : (index - 1 + pageCount) % pageCount;
 
     setIndex(nextIndex);
-    setMobileActiveIndex(nextIndex);
-    scrollToMobileIndex(nextIndex, "auto");
     notifyTestimonialChange(reviews[nextIndex].id, "text");
   };
 
   const visible = reviews.slice(index, index + 1);
 
   /* ---------------------------------------------------------------- */
-  /* Mobile Scroll Handlers                                           */
+  /* Mobile Swipe (one-by-one, no horizontal scroll)                  */
   /* ---------------------------------------------------------------- */
 
-  const handleMobileScroll = () => {
-    if (mobileScrollRaf.current !== null) return;
+  const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    const touch = event.touches[0];
 
-    mobileScrollRaf.current = window.requestAnimationFrame(() => {
-      mobileScrollRaf.current = null;
-      const el = mobileScrollRef.current;
-      if (!el || reviews.length === 0) return;
-
-      const firstChild = el.firstElementChild as HTMLElement | null;
-      const childWidth = firstChild?.clientWidth || 1;
-      const gap = parseFloat(getComputedStyle(el).columnGap || "0") || 0;
-      const nextIndex = Math.max(
-        0,
-        Math.min(
-          reviews.length - 1,
-          Math.round(el.scrollLeft / (childWidth + gap))
-        )
-      );
-
-      if (nextIndex !== mobileActiveIndex) {
-        setMobileActiveIndex(nextIndex);
-        setIndex(nextIndex);
-        notifyTestimonialChange(reviews[nextIndex].id, "text");
-      }
-    });
+    touchStartX.current = touch.clientX;
+    touchStartY.current = touch.clientY;
   };
+
+  const handleTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+    if (touchStartX.current === null || touchStartY.current === null) return;
+
+    const touch = event.changedTouches[0];
+
+    const diffX = touchStartX.current - touch.clientX;
+    const diffY = touchStartY.current - touch.clientY;
+
+    touchStartX.current = null;
+    touchStartY.current = null;
+
+    // Only react to clear horizontal swipes
+    if (Math.abs(diffX) < 50 || Math.abs(diffX) < Math.abs(diffY)) return;
+
+    go(diffX > 0 ? "next" : "prev");
+  };
+
+  /* ---------------------------------------------------------------- */
+  /* Sync With Video Carousel                                         */
+  /* ---------------------------------------------------------------- */
 
   // Receive the active video ID and show the corresponding written review.
   useEffect(() => {
@@ -297,22 +274,12 @@ export default function ReviewCarousel() {
       if (targetIndex < 0) return;
 
       setIndex(targetIndex);
-      setMobileActiveIndex(targetIndex);
-      scrollToMobileIndex(targetIndex, "auto");
     };
 
     window.addEventListener(TESTIMONIAL_SYNC_EVENT, handleVideoChange);
     return () =>
       window.removeEventListener(TESTIMONIAL_SYNC_EVENT, handleVideoChange);
-  }, [reviews, scrollToMobileIndex]);
-
-  useEffect(() => {
-    return () => {
-      if (mobileScrollRaf.current !== null) {
-        window.cancelAnimationFrame(mobileScrollRaf.current);
-      }
-    };
-  }, []);
+  }, [reviews]);
 
   /* ---------------------------------------------------------------- */
   /* Loading                                                          */
@@ -384,6 +351,8 @@ export default function ReviewCarousel() {
     );
   }
 
+  const currentReview = reviews[index] ?? reviews[0];
+
   /* ---------------------------------------------------------------- */
   /* Main UI                                                          */
   /* ---------------------------------------------------------------- */
@@ -398,53 +367,45 @@ export default function ReviewCarousel() {
         </div>
 
         {/* ============================================================ */}
-        {/* MOBILE CAROUSEL (dots ke saath)                             */}
+        {/* MOBILE: ONE REVIEW AT A TIME (no scroll, no dots)            */}
         {/* ============================================================ */}
 
         <div className="relative md:hidden">
           <div
-            ref={mobileScrollRef}
-            onScroll={handleMobileScroll}
-            className="
-              -mx-4 flex w-[calc(100%+2rem)] gap-3 overflow-x-auto
-              snap-x snap-mandatory scroll-smooth px-4
-              [-ms-overflow-style:none] [scrollbar-width:none]
-              [&::-webkit-scrollbar]:hidden
-            "
+            className="touch-pan-y"
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
           >
-            {reviews.map((review, i) => (
-              <div
-                key={`${review.id}-${i}`}
-                className="w-full shrink-0 snap-center"
-              >
-                <ReviewCard review={review} index={i} />
-              </div>
-            ))}
+            <ReviewCard
+              key={currentReview.id}
+              review={currentReview}
+              index={index}
+            />
           </div>
 
-          {/* Dots */}
-
           {reviews.length > 1 && (
-            <div className="mt-6 flex items-center justify-center gap-2">
-              {reviews.map((_, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => {
-                    scrollToMobileIndex(i);
-                    setIndex(i);
-                    setMobileActiveIndex(i);
-                    scrollToMobileIndex(i, "auto");
-                    notifyTestimonialChange(reviews[i].id, "text");
-                  }}
-                  aria-label={`Go to review ${i + 1}`}
-                  className={`h-1.5 rounded-full transition-all ${
-                    mobileActiveIndex === i
-                      ? "w-8 bg-black"
-                      : "w-1.5 bg-[#bfc2c5]"
-                  }`}
-                />
-              ))}
+            <div className="mt-5 flex items-center justify-center gap-5">
+              <button
+                type="button"
+                onClick={() => go("prev")}
+                aria-label="Previous review"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#eee] bg-white shadow-md active:scale-95"
+              >
+                <ChevronLeft className="h-4 w-4 text-[#222]" />
+              </button>
+
+              <span className="min-w-[48px] text-center text-[13px] text-[#555]">
+                {index + 1} / {reviews.length}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => go("next")}
+                aria-label="Next review"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#eee] bg-white shadow-md active:scale-95"
+              >
+                <ChevronRight className="h-4 w-4 text-[#222]" />
+              </button>
             </div>
           )}
         </div>
@@ -499,7 +460,6 @@ export default function ReviewCarousel() {
                   type="button"
                   onClick={() => {
                     setIndex(i);
-                    setMobileActiveIndex(i);
                     notifyTestimonialChange(reviews[i].id, "text");
                   }}
                   aria-label={`Go to review ${i + 1}`}

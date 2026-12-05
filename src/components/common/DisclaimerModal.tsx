@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, {
@@ -42,7 +41,7 @@ const CONSENT_ITEMS: ConsentItem[] = [
 ];
 
 const ShieldMark = () => (
-  <div className="mx-auto h-10 w-10 shrink-0 sm:h-12 sm:w-12">
+  <div className="mx-auto h-9 w-9 shrink-0 sm:h-12 sm:w-12">
     <svg
       viewBox="0 0 72 72"
       fill="none"
@@ -69,7 +68,7 @@ const ShieldMark = () => (
 
 const ConsentCheckbox = ({ checked }: { checked: boolean }) => (
   <span
-    className={`mt-[1px] flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-all duration-200 sm:h-[21px] sm:w-[21px] ${
+    className={`mt-[1px] flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[6px] border-2 transition-all duration-200 ${
       checked
         ? "border-[#09254B] bg-[#09254B]"
         : "border-[#09254B] bg-white"
@@ -78,8 +77,8 @@ const ConsentCheckbox = ({ checked }: { checked: boolean }) => (
   >
     {checked && (
       <svg
-        width="12"
-        height="12"
+        width="13"
+        height="13"
         viewBox="0 0 14 14"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
@@ -122,56 +121,40 @@ const Spinner = () => (
 const ConsentCheckboxList = ({
   checkedItems,
   onToggleItem,
-  listRef,
   itemRefs,
 }: {
   checkedItems: boolean[];
   onToggleItem: (index: number) => void;
-  listRef: React.RefObject<HTMLDivElement | null>;
   itemRefs: React.MutableRefObject<(HTMLButtonElement | null)[]>;
 }) => {
   return (
-    <div
-      ref={listRef}
-      className="consent-scroll-area mt-3 w-full overflow-x-hidden overflow-y-auto overscroll-contain rounded-[12px] border border-[#09254B]/15 bg-white/70 p-2 sm:p-2.5"
-      style={{
-        maxHeight: "35vh",
-        minHeight: "130px",
-        scrollbarWidth: "auto",
-        scrollbarColor: "#09254B #E5E7EB",
-        touchAction: "pan-y",
-        overscrollBehavior: "contain",
-        WebkitOverflowScrolling: "touch",
-      }}
-    >
-      <div className="w-full space-y-2">
-        {CONSENT_ITEMS.map((item, index) => {
-          const checked = checkedItems[index];
+    <div className="mt-3 w-full space-y-2">
+      {CONSENT_ITEMS.map((item, index) => {
+        const checked = checkedItems[index];
 
-          return (
-            <button
-              key={item.id}
-              ref={(el) => {
-                itemRefs.current[index] = el;
-              }}
-              type="button"
-              onClick={() => onToggleItem(index)}
-              aria-pressed={checked}
-              className={`flex w-full cursor-pointer items-start gap-3 rounded-[10px] px-2 py-2 text-left transition-all duration-200 sm:px-3 ${
-                checked
-                  ? "bg-white ring-1 ring-[#09254B]/10"
-                  : "bg-white/50 hover:bg-white"
-              }`}
-            >
-              <ConsentCheckbox checked={checked} />
+        return (
+          <button
+            key={item.id}
+            ref={(el) => {
+              itemRefs.current[index] = el;
+            }}
+            type="button"
+            onClick={() => onToggleItem(index)}
+            aria-pressed={checked}
+            className={`flex w-full cursor-pointer items-start gap-3 rounded-[12px] border px-3 py-3 text-left transition-all duration-200 active:scale-[0.99] ${
+              checked
+                ? "border-[#09254B]/30 bg-white shadow-sm"
+                : "border-[#09254B]/10 bg-white/60 hover:bg-white"
+            }`}
+          >
+            <ConsentCheckbox checked={checked} />
 
-              <p className="min-w-0 flex-1 break-words text-[11px] leading-[1.5] text-[#272727] sm:text-[12px] md:text-[13px]">
-                {item.text}
-              </p>
-            </button>
-          );
-        })}
-      </div>
+            <p className="min-w-0 flex-1 break-words text-[13px] leading-[1.5] text-[#272727] md:text-[14px]">
+              {item.text}
+            </p>
+          </button>
+        );
+      })}
     </div>
   );
 };
@@ -182,7 +165,7 @@ const ConsentContent = ({
   onAccept,
   onDecline,
   onToggleItem,
-  listRef,
+  scrollRef,
   itemRefs,
 }: {
   isPending: boolean;
@@ -190,78 +173,108 @@ const ConsentContent = ({
   onAccept: () => void;
   onDecline: () => void;
   onToggleItem: (index: number) => void;
-  listRef: React.RefObject<HTMLDivElement | null>;
+  scrollRef: React.RefObject<HTMLDivElement | null>;
   itemRefs: React.MutableRefObject<(HTMLButtonElement | null)[]>;
 }) => {
   const completedCount = checkedItems.filter(Boolean).length;
+  const progress = (completedCount / CONSENT_ITEMS.length) * 100;
 
   return (
-    <div className="mx-auto flex w-full min-w-0 max-w-[820px] flex-col">
-      <ShieldMark />
+    <div className="flex min-h-0 w-full flex-1 flex-col">
+      {/* HEADER - always visible */}
+      <div className="shrink-0 px-4 pb-3 pt-4 sm:px-6 sm:pt-6 md:px-8">
+        <ShieldMark />
+        <h1
+          id="dialogTitle"
+          className="mt-2 text-center text-[18px] font-semibold leading-tight text-[#09254B] sm:text-[20px] md:text-[22px]"
+        >
+          Disclaimer &amp; Confirmation
+        </h1>
+      </div>
 
-      <h1
-        id="dialogTitle"
-        className="mt-2 text-center text-[17px] font-semibold leading-tight text-[#09254B] sm:text-[19px] md:text-[21px]"
-      >
-        Disclaimer &amp; Confirmation
-      </h1>
-
+      {/* SCROLLABLE CONTENT */}
       <div
-        id="dialogDesc"
-        className="mt-3 w-full space-y-2 text-[11px] leading-[1.5] text-[#272727] sm:text-[12px] md:text-[13px]"
+        ref={scrollRef}
+        className="consent-scroll-area min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain border-y border-[#09254B]/10 px-4 py-3 sm:px-6 md:px-8"
+        style={{
+          scrollbarWidth: "thin",
+          scrollbarColor: "#09254B #E5E7EB",
+          touchAction: "pan-y",
+          WebkitOverflowScrolling: "touch",
+        }}
       >
-        <p>
-          This Consent governs your access to and use of
-          www.indiekonnect.com and any related digital platforms operated by
-          us (collectively, the &quot;Website&quot;), whether you are browsing
-          as a Visitor, registering as a Customer, or registering as an
-          Independent Brand Affiliate/Direct Seller (&quot;Distributor&quot;).
-        </p>
+        <div
+          id="dialogDesc"
+          className="w-full space-y-2 text-[13px] leading-[1.55] text-[#272727] md:text-[14px]"
+        >
+          <p>
+            This Consent governs your access to and use of
+            www.indiekonnect.com and any related digital platforms operated
+            by us (collectively, the &quot;Website&quot;), whether you are
+            browsing as a Visitor, registering as a Customer, or registering
+            as an Independent Brand Affiliate/Direct Seller
+            (&quot;Distributor&quot;).
+          </p>
 
-        <p>
-          By accessing, browsing, or using the Website, creating an account,
-          or clicking &apos;I Agree&apos; / &apos;I Accept&apos;, you confirm
-          that:
+          <p>
+            By accessing, browsing, or using the Website, creating an
+            account, or clicking &apos;I Agree&apos; / &apos;I Accept&apos;,
+            you confirm that:
+          </p>
+        </div>
+
+        <ConsentCheckboxList
+          checkedItems={checkedItems}
+          onToggleItem={onToggleItem}
+          itemRefs={itemRefs}
+        />
+
+        <p className="mt-3 pb-1 text-[13px] leading-[1.55] text-[#272727] md:text-[14px]">
+          If you do not agree with any part of this Consent, please
+          discontinue use of the website immediately.
         </p>
       </div>
 
-      <ConsentCheckboxList
-        checkedItems={checkedItems}
-        onToggleItem={onToggleItem}
-        listRef={listRef}
-        itemRefs={itemRefs}
-      />
+      {/* FOOTER - always visible (buttons never get cut off) */}
+      <div
+        className="shrink-0 bg-[#F1F1F1] px-4 pt-3 sm:px-6 md:px-8"
+        style={{
+          paddingBottom: "max(14px, env(safe-area-inset-bottom))",
+        }}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[12px] font-medium text-[#09254B]">
+            {completedCount} of {CONSENT_ITEMS.length} confirmations completed
+          </span>
+        </div>
 
-      <p className="mt-3 text-[11px] leading-[1.5] text-[#272727] sm:text-[12px] md:text-[13px]">
-        If you do not agree with any part of this Consent, please discontinue
-        use of the website immediately.
-      </p>
+        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#09254B]/10">
+          <div
+            className="h-full rounded-full bg-[#F6B205] transition-all duration-300"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
 
-      <div className="mt-2 text-center">
-        <span className="text-[11px] font-medium text-[#09254B] sm:text-[12px]">
-          {completedCount} of {CONSENT_ITEMS.length} confirmations completed
-        </span>
-      </div>
+        <div className="mt-3 flex w-full flex-row items-center justify-center gap-2.5">
+          <button
+            type="button"
+            onClick={onDecline}
+            disabled={isPending}
+            className="flex h-[48px] flex-1 items-center justify-center rounded-[12px] border border-[#09254B] bg-transparent px-4 text-[14px] font-medium text-[#09254B] transition hover:bg-[#09254B]/5 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 sm:max-w-[160px] sm:flex-none sm:min-w-[130px]"
+          >
+            Decline
+          </button>
 
-      <div className="mt-4 flex w-full flex-col items-center justify-center gap-2.5 sm:flex-row">
-        <button
-          type="button"
-          onClick={onDecline}
-          disabled={isPending}
-          className="flex h-[40px] min-w-[120px] items-center justify-center rounded-[12px] border border-[#09254B] bg-transparent px-5 text-[12px] font-medium text-[#09254B] transition hover:bg-[#09254B]/5 disabled:pointer-events-none disabled:opacity-50"
-        >
-          Decline
-        </button>
-
-        <button
-          type="button"
-          onClick={onAccept}
-          disabled={isPending}
-          className="flex h-[40px] min-w-[120px] items-center justify-center rounded-[12px] bg-[#F6B205] px-5 text-[12px] font-medium text-[#09254B] shadow-[0_6px_15px_rgba(246,178,5,0.18)] transition hover:bg-[#DE9F00] disabled:pointer-events-none disabled:opacity-50"
-        >
-          {isPending ? "Processing..." : "I Agree"}
-          {isPending && <Spinner />}
-        </button>
+          <button
+            type="button"
+            onClick={onAccept}
+            disabled={isPending}
+            className="flex h-[48px] flex-[1.4] items-center justify-center rounded-[12px] bg-[#F6B205] px-4 text-[14px] font-semibold text-[#09254B] shadow-[0_6px_15px_rgba(246,178,5,0.25)] transition hover:bg-[#DE9F00] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 sm:max-w-[200px] sm:flex-none sm:min-w-[150px]"
+          >
+            {isPending ? "Processing..." : "I Agree"}
+            {isPending && <Spinner />}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -279,7 +292,7 @@ const ConsentGate = ({
   const [closing, setClosing] = useState(false);
 
   const modalRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   // Lock background scrolling.
@@ -317,8 +330,7 @@ const ConsentGate = ({
 
     return () => {
       html.style.overflow = oldHtmlStyles.overflow;
-      html.style.overscrollBehavior =
-        oldHtmlStyles.overscrollBehavior;
+      html.style.overscrollBehavior = oldHtmlStyles.overscrollBehavior;
 
       body.style.position = oldBodyStyles.position;
       body.style.top = oldBodyStyles.top;
@@ -331,60 +343,34 @@ const ConsentGate = ({
     };
   }, [visible]);
 
-  // Handle wheel and touch scrolling without background scroll.
+  // Block wheel / touch scrolling outside the modal's scroll area.
   useEffect(() => {
     if (!visible) return;
 
     const handleWheel = (event: WheelEvent) => {
       const target = event.target as Node;
+      const scroller = scrollRef.current;
 
+      // Outside modal -> block background scroll
       if (!modalRef.current?.contains(target)) {
         event.preventDefault();
         return;
       }
 
-      const targetElement =
-        target instanceof Element ? target : null;
-
-      const list = listRef.current;
-      const modal = modalRef.current;
-
-      const listTarget = targetElement?.closest(
-        ".consent-scroll-area"
-      );
-
-      // Scroll the list when mouse is over the list.
-      if (listTarget && list && list.contains(listTarget)) {
-        const atTop = list.scrollTop <= 0;
-        const atBottom =
-          list.scrollTop + list.clientHeight >=
-          list.scrollHeight - 1;
-
-        const scrollingUp = event.deltaY < 0;
-        const scrollingDown = event.deltaY > 0;
-
-        if (
-          (atTop && scrollingUp) ||
-          (atBottom && scrollingDown)
-        ) {
-          event.preventDefault();
-          event.stopPropagation();
-        }
-
-        return;
-      }
-
-      // Scroll modal when mouse is anywhere else inside modal.
-      if (modal) {
+      // Inside modal but not in the scroll area (header/footer):
+      // forward the scroll to the content area.
+      if (scroller && !scroller.contains(target)) {
         event.preventDefault();
-        modal.scrollTop += event.deltaY;
+        scroller.scrollTop += event.deltaY;
       }
     };
 
     const handleTouchMove = (event: TouchEvent) => {
       const target = event.target as Node;
+      const scroller = scrollRef.current;
 
-      if (!modalRef.current?.contains(target)) {
+      // Allow touch scroll only inside the scroll area
+      if (!scroller || !scroller.contains(target)) {
         event.preventDefault();
       }
     };
@@ -454,9 +440,7 @@ const ConsentGate = ({
   const handleAccept = useCallback(() => {
     if (pending) return;
 
-    const nextIndex = checkedItems.findIndex(
-      (checked) => !checked
-    );
+    const nextIndex = checkedItems.findIndex((checked) => !checked);
 
     if (nextIndex === -1) {
       finalizeConsent();
@@ -469,25 +453,22 @@ const ConsentGate = ({
     setCheckedItems(updated);
 
     requestAnimationFrame(() => {
-      const list = listRef.current;
+      const scroller = scrollRef.current;
       const selectedItem = itemRefs.current[nextIndex];
 
-      if (!list || !selectedItem) return;
+      if (!scroller || !selectedItem) return;
 
-      const itemTop = selectedItem.offsetTop - list.offsetTop;
-      const itemBottom = itemTop + selectedItem.offsetHeight;
+      const scrollerRect = scroller.getBoundingClientRect();
+      const itemRect = selectedItem.getBoundingClientRect();
 
-      const visibleTop = list.scrollTop;
-      const visibleBottom = visibleTop + list.clientHeight;
-
-      if (itemBottom > visibleBottom) {
-        list.scrollTo({
-          top: itemBottom - list.clientHeight + 12,
+      if (itemRect.bottom > scrollerRect.bottom) {
+        scroller.scrollBy({
+          top: itemRect.bottom - scrollerRect.bottom + 12,
           behavior: "smooth",
         });
-      } else if (itemTop < visibleTop) {
-        list.scrollTo({
-          top: itemTop - 12,
+      } else if (itemRect.top < scrollerRect.top) {
+        scroller.scrollBy({
+          top: itemRect.top - scrollerRect.top - 12,
           behavior: "smooth",
         });
       }
@@ -521,18 +502,14 @@ const ConsentGate = ({
     if (!visible || !modalRef.current) return;
 
     const element = modalRef.current;
-    const buttons =
-      element.querySelectorAll<HTMLButtonElement>("button");
+    const buttons = element.querySelectorAll<HTMLButtonElement>("button");
 
     const firstButton = buttons[0];
     const lastButton = buttons[buttons.length - 1];
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Tab" && buttons.length > 0) {
-        if (
-          event.shiftKey &&
-          document.activeElement === firstButton
-        ) {
+        if (event.shiftKey && document.activeElement === firstButton) {
           event.preventDefault();
           lastButton?.focus();
         } else if (
@@ -575,14 +552,7 @@ const ConsentGate = ({
         aria-modal="true"
         aria-labelledby="dialogTitle"
         aria-describedby="dialogDesc"
-        className="relative flex h-auto max-h-[90dvh] w-[calc(100vw-24px)] min-w-0 max-w-[800px] flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-[22px] bg-[#F1F1F1] px-4 py-5 shadow-[0_25px_80px_rgba(0,0,0,0.25)] sm:px-6 sm:py-6 md:px-8 md:py-7"
-        style={{
-          scrollbarWidth: "thin",
-          scrollbarColor: "#09254B #E5E7EB",
-          touchAction: "pan-y",
-          overscrollBehavior: "contain",
-          WebkitOverflowScrolling: "touch",
-        }}
+        className="relative flex max-h-[calc(100dvh-24px)] w-full min-w-0 max-w-[800px] flex-col overflow-hidden rounded-[20px] bg-[#F1F1F1] shadow-[0_25px_80px_rgba(0,0,0,0.25)] sm:max-h-[90dvh] sm:rounded-[22px]"
       >
         <ConsentContent
           isPending={pending}
@@ -590,7 +560,7 @@ const ConsentGate = ({
           onAccept={handleAccept}
           onDecline={handleDecline}
           onToggleItem={handleToggleItem}
-          listRef={listRef}
+          scrollRef={scrollRef}
           itemRefs={itemRefs}
         />
       </div>
@@ -602,10 +572,5 @@ export default function DisclaimerModal({
   onConsent,
   onDecline,
 }: DisclaimerModalProps) {
-  return (
-    <ConsentGate
-      onConsent={onConsent}
-      onDecline={onDecline}
-    />
-  );
+  return <ConsentGate onConsent={onConsent} onDecline={onDecline} />;
 }

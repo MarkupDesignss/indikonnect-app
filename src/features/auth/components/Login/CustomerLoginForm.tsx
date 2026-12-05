@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
 import { useDispatch } from "react-redux";
 
 import { PhoneInput } from "@/components/common/PhoneInput";
@@ -69,16 +68,8 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
   const dispatch = useDispatch();
 
   const [phoneNumber, setPhoneNumber] = useState("");
-
   const [error, setError] = useState<string | null>(null);
-
   const [sendOTP, { isLoading }] = useSendOTPMutation();
-
-  // =========================================================
-  // CURRENT APP
-  // =========================================================
-
-  const currentAppType = getAppType();
 
   // =========================================================
   // NORMALIZE PHONE
@@ -87,17 +78,10 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
   const normalizePhone = (value: string): string => {
     const digits = value.replace(/\D/g, "");
 
-    // 10 digit Indian number
-    // 9876543210
-    //      ↓
-    // +919876543210
-    if (digits.length === 10) {
-      return `+91${digits}`;
-    }
+    // 10 digit Indian number -> +919876543210
+    if (digits.length === 10) return `+91${digits}`;
 
-    // 919876543210
-    //      ↓
-    // +919876543210
+    // 919876543210 -> +919876543210
     if (digits.length === 12 && digits.startsWith("91")) {
       return `+${digits}`;
     }
@@ -111,36 +95,24 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
     setError(null);
 
     const rawDigits = phoneNumber.replace(/\D/g, "");
-
     const isValidIndianPhone =
       rawDigits.length === 10 ||
       (rawDigits.length === 12 && rawDigits.startsWith("91"));
 
     if (!isValidIndianPhone) {
       const errorMsg = "Please enter a valid 10-digit phone number";
-
       setError(errorMsg);
-
-      dispatch(
-        showToast({
-          message: errorMsg,
-          type: "error",
-        }),
-      );
-
+      dispatch(showToast({ message: errorMsg, type: "error" }));
       return;
     }
 
     const cleanPhone = normalizePhone(phoneNumber);
 
     try {
-      const result = await sendOTP({
-        phone: cleanPhone,
-      }).unwrap();
+      const result = await sendOTP({ phone: cleanPhone }).unwrap();
 
       if (result.status === true) {
         dispatch(
@@ -150,6 +122,9 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
           }),
         );
 
+        // OTP sent does not mean the customer is logged in. Do not update
+        // ik_active_account here. Header updates it after auth_token is
+        // saved by the OTP verification/login flow.
         onOTPSent?.(cleanPhone, {
           otp: result.otp,
           accountType: result.account_type,
@@ -159,15 +134,8 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
       } else {
         const errorMsg =
           result.message || "Failed to send OTP. Please try again.";
-
         setError(errorMsg);
-
-        dispatch(
-          showToast({
-            message: errorMsg,
-            type: "error",
-          }),
-        );
+        dispatch(showToast({ message: errorMsg, type: "error" }));
       }
     } catch (err: any) {
       const errorMsg =
@@ -176,13 +144,7 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
         "Network error. Please check your connection and try again.";
 
       setError(errorMsg);
-
-      dispatch(
-        showToast({
-          message: errorMsg,
-          type: "error",
-        }),
-      );
+      dispatch(showToast({ message: errorMsg, type: "error" }));
     }
   };
 
@@ -191,11 +153,15 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
   // =========================================================
 
   const handleDistributorLogin = () => {
-    if (currentAppType === "distributor") {
-      window.location.replace(`${getDistributorDomain()}/distributor/login/`);
+    const distributorDomain = getDistributorDomain().replace(/\/+$/, "");
+    const distributorLoginUrl = `${distributorDomain}/distributor/login/`;
+
+    if (getAppType() === "distributor") {
+      window.location.replace(distributorLoginUrl);
       return;
     }
-    window.location.assign(`${getDistributorDomain()}/distributor/login/`);
+
+    window.location.assign(distributorLoginUrl);
   };
 
   // =========================================================
@@ -203,22 +169,10 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
   // =========================================================
 
   const features = [
-    {
-      icon: TrendingUp,
-      label: "Track deliveries in real-time",
-    },
-    {
-      icon: Clock,
-      label: "Reorder in seconds",
-    },
-    {
-      icon: Users,
-      label: "Stay connected to your network",
-    },
-    {
-      icon: Sparkles,
-      label: "Exclusive distributor offers",
-    },
+    { icon: TrendingUp, label: "Track deliveries in real-time" },
+    { icon: Clock, label: "Reorder in seconds" },
+    { icon: Users, label: "Stay connected to your network" },
+    { icon: Sparkles, label: "Exclusive distributor offers" },
   ];
 
   // =========================================================
@@ -239,10 +193,7 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
       }
       className="relative flex min-h-screen items-center justify-center overflow-hidden px-3 py-4 sm:px-4 sm:py-8"
     >
-      {/* =====================================================
-          BACKGROUND
-      ====================================================== */}
-
+      {/* BACKGROUND */}
       <ConstellationBackground
         starColor="#F9C744"
         starCount={55}
@@ -259,26 +210,17 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
         }}
       />
 
-      {/* =====================================================
-          MAIN CARD
-      ====================================================== */}
-
+      {/* MAIN CARD */}
       <div className="relative z-10 mx-auto w-full max-w-4xl">
         <div className="relative overflow-hidden rounded-2xl border border-white/20 bg-white/90 shadow-[0_20px_60px_-15px_rgba(0,0,0,0.6)] backdrop-blur-xl sm:rounded-[28px]">
           {/* TOP GLOW */}
-
           <div className="pointer-events-none absolute inset-x-0 -top-10 flex justify-center">
             <div className="h-40 w-40 rounded-full bg-[radial-gradient(circle,_rgba(249,199,68,0.12)_0%,_rgba(249,199,68,0)_70%)] blur-2xl sm:h-60 sm:w-60" />
           </div>
 
           <div className="relative grid grid-cols-1 lg:grid-cols-5">
-            {/* =================================================
-                LEFT PANEL
-            ================================================== */}
-
+            {/* LEFT PANEL */}
             <div className="relative hidden min-h-[400px] flex-col justify-between overflow-hidden bg-gradient-to-br from-[#0F2038] via-[#06101E] to-[#030810] p-8 lg:col-span-2 lg:flex lg:min-h-[600px] lg:p-10">
-              {/* Background Pattern */}
-
               <div className="absolute inset-0 opacity-[0.03]">
                 <div
                   className="absolute inset-0"
@@ -291,15 +233,12 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
               </div>
 
               <div className="absolute -right-20 -top-20 h-96 w-96 rounded-full bg-[#F9C744]/5 blur-3xl" />
-
               <div className="absolute -bottom-20 -left-20 h-80 w-80 rounded-full bg-[#F9C744]/5 blur-3xl" />
-
               <div className="absolute inset-0 opacity-30">
                 <RouteMotif />
               </div>
 
-              {/* Static Decorative Dots */}
-
+              {/* STATIC DECORATIVE DOTS */}
               <div className="absolute inset-0 opacity-10">
                 {STAR_POINTS.map((point, index) => (
                   <div
@@ -316,27 +255,17 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
 
               <style>{`
                 @keyframes pulse {
-                  0%,
-                  100% {
-                    opacity: 0.2;
-                    transform: scale(1);
-                  }
-
-                  50% {
-                    opacity: 0.8;
-                    transform: scale(1.5);
-                  }
+                  0%, 100% { opacity: 0.2; transform: scale(1); }
+                  50% { opacity: 0.8; transform: scale(1.5); }
                 }
               `}</style>
 
               {/* BRAND */}
-
               <div className="relative z-10">
                 <div className="flex items-center gap-3">
                   <div className="rounded-xl border border-white/10 bg-white/10 p-2.5 backdrop-blur-sm">
                     <Logo width={32} height={32} showText={false} />
                   </div>
-
                   <span className="text-[10px] font-light uppercase tracking-[0.2em] text-white/40">
                     IndieKonnect
                   </span>
@@ -344,7 +273,6 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
               </div>
 
               {/* CENTER CONTENT */}
-
               <div className="relative z-10 py-6">
                 <div className="space-y-6">
                   <div className="h-1 w-12 rounded-full bg-gradient-to-r from-[#F9C744] to-[#E6B33D]" />
@@ -373,7 +301,6 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
                         <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-lg bg-[#F9C744]/10 transition-colors duration-300 group-hover:bg-[#F9C744]/20">
                           <feature.icon className="h-3.5 w-3.5 text-[#F9C744]" />
                         </div>
-
                         <span className="transition-colors duration-300 group-hover:text-white/80">
                           {feature.label}
                         </span>
@@ -384,69 +311,58 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
               </div>
 
               {/* STATS */}
-
               <div className="relative z-10 grid grid-cols-2 gap-4 border-t border-white/5 pt-4 text-xs">
                 <div>
                   <p className="text-lg font-semibold text-white">12K+</p>
-
-                  <p className="text-[10px] text-[#5C6B80]">
-                    Trusted Retailers
-                  </p>
+                  <p className="text-[10px] text-[#5C6B80]">Trusted Retailers</p>
                 </div>
-
                 <div className="border-l border-white/5 pl-4">
                   <p className="flex items-center gap-1 text-lg font-semibold text-white">
                     99.9%
                     <Zap className="h-3 w-3 text-[#F9C744]" />
                   </p>
-
                   <p className="text-[10px] text-[#5C6B80]">Uptime</p>
                 </div>
               </div>
             </div>
 
-            {/* =================================================
-                RIGHT PANEL
-            ================================================== */}
-
+            {/* RIGHT PANEL */}
             <div className="flex flex-col justify-center bg-white/80 p-5 backdrop-blur-sm sm:p-6 md:p-8 lg:col-span-3 lg:p-10">
               {/* MOBILE HEADER */}
-
               <div className="mb-6 text-center lg:hidden">
                 <div className="mb-3 flex justify-center">
                   <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[var(--gold)] via-[var(--gold-dark)] to-[var(--gold-deep)] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.55)]">
                     <Phone className="h-7 w-7 text-[var(--navy)]" />
                   </div>
                 </div>
-
-                <h2 className="text-xl font-bold tracking-tight text-[var(--navy)] sm:text-2xl">
-                  Welcome Back
-                </h2>
-
+                <div className="flex items-center justify-center gap-2">
+                  <h2 className="text-xl font-bold tracking-tight text-[var(--navy)] sm:text-2xl">
+                    Welcome Back
+                  </h2>
+                  <span className="rounded-full border border-[var(--gold)]/30 bg-[#FFFBEF] px-2 py-0.5 text-[10px] font-semibold text-[var(--gold-deep)]">
+                    Customer
+                  </span>
+                </div>
                 <p className="mt-1 text-xs font-medium text-gray-500 sm:text-sm">
                   Enter your phone number to continue
                 </p>
               </div>
 
               {/* DESKTOP HEADER */}
-
               <div className="mb-6 hidden lg:mb-8 lg:block">
                 <div className="mb-1 flex items-center gap-3">
                   <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[var(--gold)] via-[var(--gold-dark)] to-[var(--gold-deep)] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.55)]">
                     <Phone className="h-5 w-5 text-[var(--navy)]" />
                   </div>
-
                   <div>
                     <div className="flex items-center gap-2">
                       <h2 className="text-2xl font-bold tracking-tight text-[var(--navy)]">
                         Welcome Back
                       </h2>
-
                       <span className="hidden rounded-full border border-[var(--gold)]/30 bg-[#FFFBEF] px-2 py-0.5 text-[10px] font-semibold text-[var(--gold-deep)] sm:inline-block">
                         Customer
                       </span>
                     </div>
-
                     <p className="text-sm font-medium text-gray-500">
                       Enter your registered phone number to continue
                     </p>
@@ -455,20 +371,16 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
               </div>
 
               {/* ERROR */}
-
               {error && (
                 <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50/80 p-3 text-xs font-medium text-red-700 backdrop-blur-sm sm:mb-5 sm:gap-3 sm:rounded-2xl sm:p-4 sm:text-sm">
                   <span className="flex-shrink-0 text-base sm:text-lg">❌</span>
-
                   <span className="break-words">{error}</span>
                 </div>
               )}
 
               {/* FORM */}
-
               <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
                 {/* PHONE */}
-
                 <div>
                   <PhoneInput
                     label="Phone Number"
@@ -480,7 +392,6 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
                 </div>
 
                 {/* SEND OTP */}
-
                 <button
                   type="submit"
                   disabled={
@@ -510,7 +421,6 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
                           stroke="currentColor"
                           strokeWidth="4"
                         />
-
                         <path
                           className="opacity-75"
                           fill="currentColor"
@@ -522,40 +432,30 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
                   ) : (
                     <>
                       <span className="relative z-10">Send OTP</span>
-
                       <ArrowRight className="relative z-10 h-3.5 w-3.5 transition-transform group-hover:translate-x-1 sm:h-4 sm:w-4" />
-
                       <div className="absolute inset-0 bg-gradient-to-r from-[#E6B33D] to-[#F9C744] opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
                     </>
                   )}
                 </button>
 
                 {/* SECURITY */}
-
                 <div className="flex items-center justify-center gap-2 pt-1 sm:pt-2">
                   <Shield className="h-3 w-3 text-gray-400 sm:h-3.5 sm:w-3.5" />
-
                   <p className="text-center text-[10px] font-medium text-gray-400 sm:text-xs">
                     Secure · One-time password will be sent via SMS
                   </p>
                 </div>
 
                 {/* BENEFITS */}
-
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1 text-[10px] text-gray-400 sm:gap-4 sm:text-xs">
                   <span>Track deliveries</span>
-
                   <span className="h-3 w-px bg-gray-200" />
-
                   <span>Reorder in seconds</span>
-
                   <span className="h-3 w-px bg-gray-200" />
-
                   <span>Network connected</span>
                 </div>
 
                 {/* DISTRIBUTOR LOGIN */}
-
                 <div className="mt-2 border-t border-gray-100 pt-4 sm:pt-6">
                   <button
                     type="button"
@@ -563,12 +463,9 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
                     className="group flex w-full items-center justify-center gap-2 text-sm font-medium text-gray-500 transition-colors duration-200 hover:text-[var(--gold-deep)]"
                   >
                     <UserCog className="h-4 w-4 text-gray-400 transition-colors duration-200 group-hover:text-[var(--gold-deep)]" />
-
                     <span>Login as Distributor</span>
-
                     <ArrowRight className="h-3.5 w-3.5 -translate-x-2 opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100" />
                   </button>
-
                   <p className="mt-1.5 text-center text-[10px] text-gray-400">
                     Access your distributor dashboard to manage products and
                     commissions
@@ -597,7 +494,6 @@ function RouteMotif() {
         strokeWidth="1.5"
         strokeDasharray="3 8"
       />
-
       <path
         d="M60 60 C 110 90, 130 150, 90 210 S 60 290, 130 280"
         stroke="#F9C744"
@@ -605,91 +501,21 @@ function RouteMotif() {
         strokeWidth="1.5"
         strokeDasharray="3 8"
       />
-
-      <circle
-        className="route-node"
-        style={{
-          animationDelay: "0s",
-        }}
-        cx="40"
-        cy="250"
-        r="4"
-        fill="#F9C744"
-      />
-
-      <circle
-        className="route-node"
-        style={{
-          animationDelay: "0.7s",
-        }}
-        cx="140"
-        cy="90"
-        r="4"
-        fill="#F9C744"
-      />
-
-      <circle
-        className="route-node"
-        style={{
-          animationDelay: "1.4s",
-        }}
-        cx="280"
-        cy="70"
-        r="4"
-        fill="#F9C744"
-      />
-
-      <circle
-        className="route-node"
-        style={{
-          animationDelay: "2.1s",
-        }}
-        cx="90"
-        cy="210"
-        r="4"
-        fill="#F9C744"
-      />
-
-      <circle
-        className="route-node"
-        style={{
-          animationDelay: "1.1s",
-        }}
-        cx="130"
-        cy="280"
-        r="4"
-        fill="#F9C744"
-      />
-
-      <circle
-        className="route-node"
-        style={{
-          animationDelay: "1.8s",
-        }}
-        cx="60"
-        cy="60"
-        r="4"
-        fill="#F9C744"
-      />
-
+      <circle className="route-node" style={{ animationDelay: "0s" }} cx="40" cy="250" r="4" fill="#F9C744" />
+      <circle className="route-node" style={{ animationDelay: "0.7s" }} cx="140" cy="90" r="4" fill="#F9C744" />
+      <circle className="route-node" style={{ animationDelay: "1.4s" }} cx="280" cy="70" r="4" fill="#F9C744" />
+      <circle className="route-node" style={{ animationDelay: "2.1s" }} cx="90" cy="210" r="4" fill="#F9C744" />
+      <circle className="route-node" style={{ animationDelay: "1.1s" }} cx="130" cy="280" r="4" fill="#F9C744" />
+      <circle className="route-node" style={{ animationDelay: "1.8s" }} cx="60" cy="60" r="4" fill="#F9C744" />
       <style>{`
         .route-node {
           animation: routePulse 3s ease-in-out infinite;
           transform-box: fill-box;
           transform-origin: center;
         }
-
         @keyframes routePulse {
-          0%,
-          100% {
-            opacity: 0.3;
-            transform: scale(1);
-          }
-
-          50% {
-            opacity: 1;
-            transform: scale(1.2);
-          }
+          0%, 100% { opacity: 0.3; transform: scale(1); }
+          50% { opacity: 1; transform: scale(1.2); }
         }
       `}</style>
     </svg>

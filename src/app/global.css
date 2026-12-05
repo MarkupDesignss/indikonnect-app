@@ -484,3 +484,24 @@ html {
 .consent-scroll-area::-webkit-scrollbar-thumb:hover {
   background: #164477;
 }
+
+
+
+/* Globally hide all scrollbars but keep scrolling enabled */
+* {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+*::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+
+*::-webkit-scrollbar-thumb,
+*::-webkit-scrollbar-track {
+  display: none !important;
+  background: transparent !important;
+}

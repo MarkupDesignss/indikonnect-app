@@ -52,10 +52,23 @@ import { DealBanner } from "@/features/storefront/components/Home.parts/DealBann
 import { LifestyleBanner } from "@/features/storefront/components/Home.parts/LifestyleBanner";
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
 
-
-
+/* Laptop (lg+) width — same as before: 6 cards in one row */
 export const productCardWidthClass =
   "w-[calc(50%_-_6px)] sm:w-[calc(33.333%_-_10.667px)] md:w-[calc(33.333%_-_13.333px)] lg:w-[calc(16.666%_-_20px)]";
+
+/*
+  Rail item width:
+  - Mobile / tablet (< lg): fixed % width, shrink-0, snap -> horizontal scroll, ~2 cards + small peek of the next
+  - Laptop (lg+): exactly same as before (6 in a row)
+*/
+const railItemClass =
+  "shrink-0 snap-start w-[44%] sm:w-[30%] md:w-[26%] lg:w-[calc(16.666%_-_20px)] lg:shrink";
+
+/* Rail wrapper: one line + horizontal scroll on mobile, wrap grid on lg */
+const railScrollerClass =
+  "flex w-full flex-nowrap items-stretch overflow-x-auto overscroll-x-contain snap-x snap-mandatory scroll-smooth py-1 " +
+  "[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden " + "[&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]" +
+  "lg:mx-auto lg:max-w-[min(100%,1400px)] lg:flex-wrap lg:overflow-visible lg:py-0 lg:snap-none";
 
 function ProductRail({
   products = [],
@@ -86,11 +99,9 @@ function ProductRail({
 
   if (isLoading) {
     return (
-      <div
-        className={`mx-auto flex w-full max-w-[min(100%,1400px)] flex-wrap items-stretch justify-start ${railGapClass}`}
-      >
+      <div className={`${railScrollerClass} ${railGapClass} lg:justify-start`}>
         {Array.from({ length: 6 }).map((_, index) => (
-          <div key={index} className={`${productCardWidthClass} animate-pulse`}>
+          <div key={index} className={`${railItemClass} animate-pulse`}>
             <div className="aspect-[4/5] w-full rounded-2xl bg-gradient-to-br from-[#eceae4] to-[#e1dfd8]" />
             <div className="mt-3 h-3 w-1/2 rounded-full bg-[#e8e6e1]" />
             <div className="mt-2 h-3 w-full rounded-full bg-[#e8e6e1]" />
@@ -134,7 +145,8 @@ function ProductRail({
 
   return (
     <div
-      className={`mx-auto flex w-full max-w-[min(100%,1400px)] flex-wrap items-stretch ${railGapClass} ${isFewProducts ? "justify-center" : "justify-start"}`}
+      className={`${railScrollerClass} ${railGapClass} ${isFewProducts ? "lg:justify-center" : "lg:justify-start"
+        } [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]`}
     >
       {visibleProducts.map((product: any, index: number) => {
         const images = Array.isArray(product?.images) ? product.images : [];
@@ -153,7 +165,7 @@ function ProductRail({
         }
 
         return (
-          <div key={product?.id || index} className={productCardWidthClass}>
+          <div key={product?.id || index} className={railItemClass}>
             <ProductCard
               product={product}
               index={index}
@@ -984,11 +996,16 @@ export default function IndieKonnectHome() {
       className={`${s.page} isolate relative flex w-full min-w-0 flex-col overflow-x-hidden bg-white`}
     >
       <Header />
-
       <section
-        className="relative left-1/2 isolate flow-root w-screen max-w-none -translate-x-1/2 overflow-hidden bg-white"
+        className="relative isolate flow-root w-full max-w-none overflow-hidden bg-white px-3 pt-3
+             sm:left-1/2 sm:w-screen sm:-translate-x-1/2 sm:px-0 sm:pt-0"
       >
-        <div className="relative w-full aspect-[16/7] sm:aspect-[1920/550] lg:aspect-[1920/650]">
+        {/* Mobile: rounded card, banner ratio (poora dikhega) | sm: 1920/550 | lg: 1920/650 */}
+        <div
+          className="relative w-full aspect-[1920/650] overflow-hidden rounded-2xl bg-white shadow-md
+               sm:aspect-[1920/550] sm:rounded-none sm:shadow-none
+               lg:aspect-[1920/650]"
+        >
           <AnimatePresence initial={false}>
             {heroSlides.map((slide, index: number) => {
               const total = heroSlides.length;
@@ -1010,7 +1027,7 @@ export default function IndieKonnectHome() {
                   animate={{ opacity: 1, x: "0%" }}
                   exit={{ opacity: 0, x: diff > 0 ? "-100%" : "100%" }}
                   transition={{ duration: 0.68, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute inset-0 h-full w-full overflow-hidden"
+                  className="absolute inset-0 h-full w-full overflow-hidden rounded-2xl sm:rounded-none"
                   style={{ zIndex: isActive ? 20 : 10 }}
                 >
                   <button
@@ -1040,19 +1057,28 @@ export default function IndieKonnectHome() {
                         playsInline
                         preload={isActive ? "auto" : "metadata"}
                         poster={slide.image || undefined}
-                        className="absolute inset-0 block h-full w-full object-cover object-center"
+                        className="absolute inset-0 block h-full w-full bg-white object-contain object-center sm:object-cover"
                       />
                     ) : (
-                      <img
-                        src={slide.image || getPromoPlaceholderImage()}
-                        alt={slide.alt || "Promotional banner"}
-                        draggable={false}
-                        loading={isActive ? "eager" : "lazy"}
-                        className="absolute inset-0 block h-full w-full select-none object-cover object-center"
-                        onError={(e) => {
-                          e.currentTarget.src = getPromoPlaceholderImage();
-                        }}
-                      />
+                      <picture>
+                        {/* Mobile image (optional) */}
+                        {slide.mobileImage && (
+                          <source
+                            media="(max-width: 639px)"
+                            srcSet={slide.mobileImage}
+                          />
+                        )}
+                        <img
+                          src={slide.image || getPromoPlaceholderImage()}
+                          alt={slide.alt || "Promotional banner"}
+                          draggable={false}
+                          loading={isActive ? "eager" : "lazy"}
+                          className="absolute inset-0 block h-full w-full select-none bg-white object-contain object-center sm:object-cover"
+                          onError={(e) => {
+                            e.currentTarget.src = getPromoPlaceholderImage();
+                          }}
+                        />
+                      </picture>
                     )}
                   </button>
                 </motion.div>
@@ -1090,20 +1116,22 @@ export default function IndieKonnectHome() {
         </div>
 
         {heroSlides.length > 1 && (
-          <div className="flex w-full items-center justify-center gap-1.5 py-2 sm:py-3">
+          <div className="flex w-full items-center justify-center gap-1.5 py-2.5 sm:py-3">
             {heroSlides.map((slide, index: number) => (
               <button
                 key={slide.id}
                 type="button"
                 onClick={() => setHeroIndex(index)}
-                className={`h-[5px] rounded-full transition-all duration-300 ${index === heroIndex ? "w-7 bg-[#071a41]" : "w-[5px] bg-[#cfd3d7]"}`}
+                className={`rounded-full transition-all duration-300 ${index === heroIndex
+                  ? "h-[4px] w-8 bg-[#1f2937] sm:h-[5px] sm:w-7 sm:bg-[#071a41]"
+                  : "h-[4px] w-4 bg-[#d1d5db] sm:h-[5px] sm:w-[5px] sm:bg-[#cfd3d7]"
+                  }`}
                 aria-label={`Go to banner ${index + 1}`}
               />
             ))}
           </div>
         )}
       </section>
-
       <div className="relative isolate flex w-full min-w-0 flex-col overflow-hidden bg-white">
         <ShopByCategory
           categories={categories}
