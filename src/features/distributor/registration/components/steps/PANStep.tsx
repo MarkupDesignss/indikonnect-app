@@ -1,7 +1,21 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { PlusCircle, AlertTriangle, X, Loader2, CheckCircle, IdCard, Lock, Pencil, PhoneCall, Mail, Send } from "lucide-react";
+import {
+  PlusCircle,
+  AlertTriangle,
+  X,
+  Loader2,
+  CheckCircle,
+  IdCard,
+  Lock,
+  Pencil,
+  PhoneCall,
+  Mail,
+  Send,
+  UploadCloud,
+  FileText,
+} from "lucide-react";
 
 import { InfoBox } from "@/features/distributor/registration/components/InfoBox";
 import { FormActions } from "@/features/distributor/registration/components/FormActions";
@@ -16,7 +30,6 @@ import {
 } from "@/lib/redux/api/distributor/distributorauthApis";
 import authApi from "@/lib/redux/api/authApi";
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
-
 
 type CorrectionReason =
   | "wrong_name_at_signup"
@@ -78,6 +91,43 @@ const normalizePhone = (raw: string): string => {
   return tenDigit.length === 10 ? `+91${tenDigit}` : "";
 };
 
+// GET step-data may return flags at the root, step_data, user or profile level.
+const readStepField = (result: any, key: string): any => {
+  const step = result?.step_data ?? result?.data?.step_data;
+  return (
+    result?.[key] ??
+    step?.[key] ??
+    step?.distributor_profile?.[key] ??
+    step?.user?.[key] ??
+    result?.data?.[key] ??
+    result?.data?.distributor_profile?.[key] ??
+    result?.data?.user?.[key]
+  );
+};
+const isServerTrue = (value: unknown): boolean =>
+  value === true || value === 1 || value === "1" || value === "true";
+const isServerFalse = (value: unknown): boolean =>
+  value === false || value === 0 || value === "0" || value === "false";
+
+// Do not treat a masked PAN or a generic success message as identity verification.
+const resolvePANCompletion = (result: any): "verified" | "submitted" | null => {
+  if (result?.status !== true) return null;
+  const verified = readStepField(result, "pan_verified");
+  const submitted = readStepField(result, "pan_submitted");
+  const nextStep = Number(readStepField(result, "next_step"));
+  if (isServerTrue(verified)) return "verified";
+  if (nextStep >= 5 && !isServerFalse(submitted)) return "submitted";
+  return null;
+};
+
+const maskPAN = (value: unknown): string => {
+  const last4 = String(value ?? "")
+    .replace(/[^A-Z0-9]/gi, "")
+    .slice(-4)
+    .toUpperCase();
+  return last4.length === 4 ? "******" + last4 : "";
+};
+
 export const PANStep: React.FC<StepProps> = ({
   data,
   errors,
@@ -107,7 +157,18 @@ export const PANStep: React.FC<StepProps> = ({
   const [isDataLoadedFromAPI, setIsDataLoadedFromAPI] = useState(false);
   const [panLast4, setPanLast4] = useState("");
 
-  const [verifiedAadhaar, setVerifiedAadhaar] = useState("");
+  const [panDoc, setPanDoc] = useState<File | null>(null);
+  const [panDocError, setPanDocError] = useState("");
+  const [panDocUploaded, setPanDocUploaded] = useState(false);
+  const panDocInputRef = useRef<HTMLInputElement>(null);
+  const submittingRef = useRef(false);
+  const advanceAfterSaveRef = useRef(false);
+  const [panCompletion, setPanCompletion] = useState<
+    "verified" | "submitted" | null
+  >(null);
+  const isPANVerified = panCompletion === "verified";
+  const isPANComplete = panCompletion !== null;
+  const hasSavedPAN = isPANComplete || panDocUploaded;
 
   const [lockedName, setLockedName] = useState("");
   const [lockedDOB, setLockedDOB] = useState("");
@@ -120,7 +181,6 @@ export const PANStep: React.FC<StepProps> = ({
 
   const lockedNameRef = useRef("");
   const lockedDOBRef = useRef("");
-  const verifiedAadhaarRef = useRef("");
   const apiNameRef = useRef("");
   const apiDobRef = useRef("");
   const apiEmailRef = useRef("");
@@ -136,9 +196,6 @@ export const PANStep: React.FC<StepProps> = ({
   useEffect(() => {
     lockedDOBRef.current = lockedDOB;
   }, [lockedDOB]);
-  useEffect(() => {
-    verifiedAadhaarRef.current = verifiedAadhaar;
-  }, [verifiedAadhaar]);
   useEffect(() => {
     phoneRef.current = phoneNumber;
   }, [phoneNumber]);
@@ -201,20 +258,6 @@ export const PANStep: React.FC<StepProps> = ({
   ]);
 
   useEffect(() => {
-    const aadhaarFromProps = String(data.aadhaar_number || "").replace(
-      /\D/g,
-      "",
-    );
-    if (aadhaarFromProps.length === 12) {
-      setVerifiedAadhaar(aadhaarFromProps);
-    } else {
-      const aadhaarFromStorage = String(
-        localStorage.getItem("distributor_verified_aadhaar") || "",
-      ).replace(/\D/g, "");
-      if (aadhaarFromStorage.length === 12)
-        setVerifiedAadhaar(aadhaarFromStorage);
-    }
-
     if (data.pan_name_as_per_pan?.trim()) {
       setLockedName(data.pan_name_as_per_pan.trim());
       lockedNameRef.current = data.pan_name_as_per_pan.trim();
@@ -262,10 +305,13 @@ export const PANStep: React.FC<StepProps> = ({
 
     try {
       const response = await getStepData({ step: "4", phone: email }).unwrap();
-      if (!response?.status || !response?.step_data) return null;
+      if (response?.status !== true) return null;
 
-      const userData: any = response.step_data.user || {};
-      const profileData: any = response.step_data.distributor_profile || {};
+      const root = response as any;
+      const savedStep =
+        root.step_data ?? root.data?.step_data ?? root.data ?? {};
+      const userData: any = savedStep.user || {};
+      const profileData: any = savedStep.distributor_profile || {};
 
       if (userData?.email) {
         apiEmailRef.current = String(userData.email).trim();
@@ -316,19 +362,29 @@ export const PANStep: React.FC<StepProps> = ({
         phoneRef.current = apiPhone;
       }
 
-      if (userData.pan_last4) {
-        setPanLast4(userData.pan_last4);
-        onChange({ target: { name: "pan_verified", value: true } } as any);
-        onChange({
-          target: { name: "pan_number", value: userData.pan_last4 },
-        } as any);
-        setIsDataLoadedFromAPI(true);
-        dispatch(
-          showToast({
-            message: "Loaded PAN verification data successfully",
-            type: "success",
-          }),
-        );
+      const completion = resolvePANCompletion(response);
+      const uploaded = isServerTrue(
+        readStepField(response, "pan_doc_uploaded"),
+      );
+      setPanDocUploaded(uploaded);
+      setPanCompletion(completion);
+      if (completion) setPageError("");
+      onChange({
+        target: { name: "pan_verified", value: completion === "verified" },
+      } as any);
+      const masked = maskPAN(readStepField(response, "pan_last4"));
+      setIsDataLoadedFromAPI(!!completion || uploaded);
+      if (completion || uploaded) {
+        setPanLast4(masked);
+        onChange({ target: { name: "pan_number", value: masked } } as any);
+        setPanDoc(null);
+        setPanDocError("");
+        if (panDocInputRef.current) panDocInputRef.current.value = "";
+      } else {
+        setPanLast4("");
+        if (isMaskedPAN(String(data.pan_number || ""))) {
+          onChange({ target: { name: "pan_number", value: "" } } as any);
+        }
       }
 
       return { name: apiName, dob: apiDob };
@@ -398,21 +454,6 @@ export const PANStep: React.FC<StepProps> = ({
     onBackToMobile?.();
   };
 
-  const resolveAadhaarForPayload = (): { value: string; isFull: boolean } => {
-    const fromRef = String(verifiedAadhaarRef.current || "").replace(/\D/g, "");
-    if (fromRef.length === 12) return { value: fromRef, isFull: true };
-    const fromState = String(verifiedAadhaar || "").replace(/\D/g, "");
-    if (fromState.length === 12) return { value: fromState, isFull: true };
-    const fromStorage = String(
-      localStorage.getItem("distributor_verified_aadhaar") || "",
-    ).replace(/\D/g, "");
-    if (fromStorage.length === 12) return { value: fromStorage, isFull: true };
-    const fromProps = String(data.aadhaar_number || "").replace(/\D/g, "");
-    if (fromProps.length === 4 && data.aadhaar_verified)
-      return { value: fromProps, isFull: false };
-    return { value: "", isFull: false };
-  };
-
   const resolvePhoneForPayload = (): string => {
     if (phoneRef.current) return phoneRef.current;
     if (phoneNumber) return phoneNumber;
@@ -453,11 +494,17 @@ export const PANStep: React.FC<StepProps> = ({
     setPageError("");
 
     // Guard: Agar already navigating hai, toh kuch mat karo
-    if (hasNavigatedRef.current || isNavigating) {
+    if (
+      submittingRef.current ||
+      hasNavigatedRef.current ||
+      isNavigating ||
+      isLoadingStepData
+    ) {
       console.log("⏭️ Navigation already in progress, ignoring");
       return;
     }
 
+    if (panDocUploaded || isPANComplete) return;
     const rawPan = String(data.pan_number || "").toUpperCase();
 
     if (isMaskedPAN(rawPan)) {
@@ -560,45 +607,74 @@ export const PANStep: React.FC<StepProps> = ({
       phoneRef.current = finalPhone;
     }
 
-    setIsVerifying(true);
-    const aadhaarResolved = resolveAadhaarForPayload();
+    if (!panDoc) {
+      setPanDocError("Please upload your PAN card PDF.");
+      dispatch(
+        showToast({ message: "PAN card PDF is required", type: "error" }),
+      );
+      return;
+    }
 
-    const payload: any = {
+    setPanDocError("");
+    submittingRef.current = true;
+    setIsVerifying(true);
+    const payload = {
       phone: finalPhone,
       encrypted_pan: cleanPan,
       name_as_per_pan: finalName,
       date_of_birth: finalDOB,
+      pan_doc: panDoc,
     };
-
-    if (aadhaarResolved.isFull && aadhaarResolved.value.length === 12) {
-      payload.aadhaar_number = aadhaarResolved.value;
-    }
 
     try {
       const response = await step4PAN(payload).unwrap();
-      if (response.status) {
-        onChange({ target: { name: "pan_verified", value: true } } as any);
+      const completion = resolvePANCompletion(response);
+      if (response.status === true && completion) {
+        advanceAfterSaveRef.current = true;
+        setPanCompletion(completion);
+        setPanDocUploaded(true);
+        onChange({
+          target: { name: "pan_verified", value: completion === "verified" },
+        } as any);
+        const masked = maskPAN(cleanPan);
+        setPanLast4(masked);
+        onChange({ target: { name: "pan_number", value: masked } } as any);
+        setPanDoc(null);
+        if (panDocInputRef.current) panDocInputRef.current.value = "";
         dispatch(
           showToast({
-            message: response.message || "PAN verified successfully",
+            message:
+              response.message ||
+              (completion === "verified"
+                ? "PAN verified successfully"
+                : "PAN document submitted successfully"),
             type: "success",
           }),
         );
-
-        // ✅ LOCK UI FIRST so user cannot click Continue
-        setIsNavigating(true);
-
-        // ✅ Await API before navigating so UI is in sync
-        await fetchStepData();
-
-        // ✅ Navigate only once, no setTimeout
-        if (!hasNavigatedRef.current) {
-          hasNavigatedRef.current = true;
-          onNext?.();
+        // Navigation is triggered after React commits the completion state.
+      } else if (response.status === true) {
+        if (isServerTrue(readStepField(response, "pan_doc_uploaded"))) {
+          setPanDocUploaded(true);
+          setPanDoc(null);
+          const masked = maskPAN(cleanPan);
+          setPanLast4(masked);
+          onChange({ target: { name: "pan_number", value: masked } } as any);
+          if (panDocInputRef.current) panDocInputRef.current.value = "";
         }
+        setPageError(
+          "PAN document was accepted, but the server has not confirmed completion. Please check your registration status or contact support.",
+        );
       } else {
         const backendErrors = (response as any)?.errors || null;
-        if (backendErrors?.encrypted_pan || backendErrors?.pan_number) {
+        if (backendErrors?.pan_doc) {
+          setPanDocError(
+            String(
+              Array.isArray(backendErrors.pan_doc)
+                ? backendErrors.pan_doc[0]
+                : backendErrors.pan_doc,
+            ),
+          );
+        } else if (backendErrors?.encrypted_pan || backendErrors?.pan_number) {
           const msg = Array.isArray(
             backendErrors.encrypted_pan || backendErrors.pan_number,
           )
@@ -625,7 +701,15 @@ export const PANStep: React.FC<StepProps> = ({
     } catch (error: any) {
       const backendErrors = error?.data?.errors;
       if (backendErrors && typeof backendErrors === "object") {
-        if (backendErrors.encrypted_pan || backendErrors.pan_number) {
+        if (backendErrors.pan_doc) {
+          setPanDocError(
+            String(
+              Array.isArray(backendErrors.pan_doc)
+                ? backendErrors.pan_doc[0]
+                : backendErrors.pan_doc,
+            ),
+          );
+        } else if (backendErrors.encrypted_pan || backendErrors.pan_number) {
           const msg = Array.isArray(
             backendErrors.encrypted_pan || backendErrors.pan_number,
           )
@@ -657,7 +741,7 @@ export const PANStep: React.FC<StepProps> = ({
       );
     } finally {
       setIsVerifying(false);
-      // Don't reset isNavigating so button stays locked
+      submittingRef.current = false;
     }
   };
 
@@ -699,7 +783,9 @@ export const PANStep: React.FC<StepProps> = ({
     } catch (error: unknown) {
       dispatch(
         showToast({
-          message: readCaughtMessage(error, "data", "message") || "Something went wrong",
+          message:
+            readCaughtMessage(error, "data", "message") ||
+            "Something went wrong",
           type: "error",
         }),
       );
@@ -711,36 +797,72 @@ export const PANStep: React.FC<StepProps> = ({
   // ==========================================
   // NEXT (WITH DOUBLE-CLICK GUARD)
   // ==========================================
-  const handleNext = () => {
-    // 🛑 Guard: Agar already navigate ho chuka hai, toh kuch mat karo
-    if (hasNavigatedRef.current || isNavigating) {
-      console.log("⏭️ Navigation already in progress, ignoring click");
+  const handleNext = async () => {
+    if (
+      hasNavigatedRef.current ||
+      isNavigating ||
+      submittingRef.current ||
+      isLoadingStepData
+    )
+      return;
+    if (!isPANComplete) {
+      if (panDocUploaded) {
+        await fetchStepData();
+        return;
+      }
+      await handlePANVerify();
       return;
     }
-
-    // If data was already verified from API, just move forward
-    if (isDataLoadedFromAPI && data.pan_verified) {
-      hasNavigatedRef.current = true;
-      setIsNavigating(true);
-      dispatch(
-        showToast({
-          message: "PAN already verified. Proceeding...",
-          type: "success",
-        }),
+    if (!onNext) return;
+    hasNavigatedRef.current = true;
+    setIsNavigating(true);
+    try {
+      await onNext();
+    } catch (error: unknown) {
+      setPageError(
+        readCaughtMessage(error, "message") ||
+          "Unable to continue. Please try again.",
       );
-      onNext?.();
+    } finally {
+      hasNavigatedRef.current = false;
+      setIsNavigating(false);
+    }
+  };
+
+  useEffect(() => {
+    if (
+      advanceAfterSaveRef.current &&
+      isPANComplete &&
+      !isVerifying &&
+      !isLoadingStepData
+    ) {
+      advanceAfterSaveRef.current = false;
+      void handleNext();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPANComplete, isVerifying, isLoadingStepData]);
+
+  const handlePANFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setPanDocError("");
+    if (
+      !/\.pdf$/i.test(file.name) ||
+      (file.type && file.type !== "application/pdf") ||
+      file.size === 0
+    ) {
+      setPanDoc(null);
+      setPanDocError("Please select a non-empty PDF file.");
+      event.target.value = "";
       return;
     }
+    setPanDoc(file);
+  };
 
-    // If not verified yet, run verify (which will navigate on success)
-    if (!data.pan_verified) {
-      handlePANVerify();
-    } else {
-      // Already verified but not from API (manual verify flow)
-      hasNavigatedRef.current = true;
-      setIsNavigating(true);
-      onNext?.();
-    }
+  const removePANFile = () => {
+    setPanDoc(null);
+    setPanDocError("");
+    if (panDocInputRef.current) panDocInputRef.current.value = "";
   };
 
   const handlePANChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -789,22 +911,23 @@ export const PANStep: React.FC<StepProps> = ({
     data.pan_number?.toUpperCase().replace(/[^A-Z0-9]/g, "") || "";
 
   const isContinueEnabled = () => {
-    if (isNavigating) return false; // Lock while navigating
-    if (isDataLoadedFromAPI && data.pan_verified) return true;
+    if (isNavigating || isVerifying || isLoadingStepData) return false;
+    if (isPANComplete || panDocUploaded) return true;
     return (
-      !!data.pan_number &&
-      cleanPan.length === 10 &&
-      !!String(data.pan_name_as_per_pan || "").trim() &&
-      !!String(data.pan_date_of_birth || "").trim() &&
-      !isVerifying
+      !isMaskedPAN(String(data.pan_number || "")) &&
+      /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(cleanPan) &&
+      String(data.pan_name_as_per_pan || "").trim().length >= 3 &&
+      isValidDOB(String(data.pan_date_of_birth || "")) &&
+      !!panDoc
     );
   };
 
   const getButtonLabel = () => {
     if (isNavigating) return "Loading...";
-    if (isDataLoadedFromAPI && data.pan_verified) return "Continue";
-    if (isVerifying) return "Verifying...";
-    return "Verify PAN";
+    if (isPANComplete) return "Continue";
+    if (panDocUploaded) return "Check status";
+    if (isVerifying) return "Uploading...";
+    return "Upload & Continue";
   };
 
   return (
@@ -840,7 +963,7 @@ export const PANStep: React.FC<StepProps> = ({
                     </h2>
                   </div>
                   <p className="text-xs sm:text-sm text-gray-500 font-medium">
-                    Verify your PAN for tax compliance
+                    Submit your PAN details and document for tax compliance
                   </p>
                   {isLoadingStepData && (
                     <div className="flex items-center justify-start gap-2 mt-2 text-xs sm:text-sm text-gray-500">
@@ -892,14 +1015,14 @@ export const PANStep: React.FC<StepProps> = ({
                       value={data.pan_number || ""}
                       onChange={handlePANChange}
                       placeholder={
-                        isDataLoadedFromAPI ? "*****" + panLast4 : "ABCDE1234F"
+                        hasSavedPAN ? panLast4 || "******XXXX" : "ABCDE1234F"
                       }
                       maxLength={10}
                       className={
                         "w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl sm:rounded-2xl border uppercase tracking-wider font-medium text-sm sm:text-base " +
                         (errors.pan_number || panFieldError
                           ? "border-red-400 ring-2 ring-red-100"
-                          : data.pan_verified
+                          : isPANVerified
                             ? "border-emerald-400 bg-emerald-50/60"
                             : isDataLoadedFromAPI
                               ? "border-blue-400 bg-blue-50/60"
@@ -909,11 +1032,11 @@ export const PANStep: React.FC<StepProps> = ({
                       disabled={
                         isVerifying ||
                         isNavigating ||
-                        data.pan_verified ||
-                        (isDataLoadedFromAPI && data.pan_verified)
+                        hasSavedPAN ||
+                        isLoadingStepData
                       }
                     />
-                    {data.pan_verified && (
+                    {isPANVerified && (
                       <div className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2">
                         <CheckCircle className="w-4 sm:w-5 h-4 sm:h-5 text-emerald-500" />
                       </div>
@@ -925,8 +1048,8 @@ export const PANStep: React.FC<StepProps> = ({
                     </p>
                   )}
                   <p className="text-[10px] sm:text-xs text-gray-400 mt-1 font-medium">
-                    {isDataLoadedFromAPI && data.pan_verified
-                      ? "✓ PAN already verified. Only last 4 characters are visible."
+                    {hasSavedPAN
+                      ? "Only the last 4 characters are displayed."
                       : "Format: ABCDE1234F (5 letters, 4 digits, 1 letter)"}
                   </p>
                 </div>
@@ -959,7 +1082,10 @@ export const PANStep: React.FC<StepProps> = ({
                       onChange={handleNameChange}
                       placeholder="e.g. John Doe"
                       disabled={
-                        isVerifying || isNavigating || data.pan_verified
+                        isVerifying ||
+                        isNavigating ||
+                        hasSavedPAN ||
+                        isLoadingStepData
                       }
                       className={
                         "w-full h-12 sm:h-14 px-3 sm:px-4 rounded-xl sm:rounded-2xl border tracking-wide font-semibold text-sm sm:text-base outline-none transition-all duration-200 " +
@@ -1026,7 +1152,10 @@ export const PANStep: React.FC<StepProps> = ({
                       maxLength={10}
                       inputMode="numeric"
                       disabled={
-                        isVerifying || isNavigating || data.pan_verified
+                        isVerifying ||
+                        isNavigating ||
+                        hasSavedPAN ||
+                        isLoadingStepData
                       }
                       className={
                         "w-full h-12 sm:h-14 px-3 sm:px-4 rounded-xl sm:rounded-2xl border tracking-wider font-semibold text-sm sm:text-base outline-none transition-all duration-200 " +
@@ -1064,6 +1193,101 @@ export const PANStep: React.FC<StepProps> = ({
                   </p>
                 </div>
 
+                {/* PAN document — upload is required for a new submission. */}
+                {!hasSavedPAN && (
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="pan-doc"
+                      className="text-xs sm:text-sm font-semibold text-gray-700 block"
+                    >
+                      Upload PAN Card <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      id="pan-doc"
+                      ref={panDocInputRef}
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      onChange={handlePANFileChange}
+                      disabled={
+                        isVerifying || isNavigating || isLoadingStepData
+                      }
+                      className="sr-only"
+                    />
+                    {panDoc ? (
+                      <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                        <FileText className="w-5 h-5 text-emerald-600 shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-gray-800">
+                            {panDoc.name}
+                          </p>
+                          <p className="text-xs text-gray-500">
+                            {(panDoc.size / 1024).toFixed(1)} KB · PDF
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={removePANFile}
+                          disabled={isVerifying || isNavigating}
+                          aria-label="Remove PAN document"
+                          className="p-2 rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => panDocInputRef.current?.click()}
+                        disabled={
+                          isVerifying || isNavigating || isLoadingStepData
+                        }
+                        className="w-full rounded-xl border-2 border-dashed border-[var(--gold-dark)]/60 bg-[#FFFBEF] p-4 flex flex-col items-center gap-2 text-[var(--navy)] hover:bg-amber-50 disabled:opacity-50"
+                      >
+                        <UploadCloud className="w-6 h-6 text-[var(--gold-deep)]" />
+                        <span className="text-sm font-semibold">
+                          Choose PAN card PDF
+                        </span>
+                        <span className="text-xs text-gray-500">
+                          Accepted format: PDF
+                        </span>
+                      </button>
+                    )}
+                    {panDocError && (
+                      <p
+                        role="alert"
+                        className="text-xs text-red-600 font-medium"
+                      >
+                        {panDocError}
+                      </p>
+                    )}
+                  </div>
+                )}
+                {panDocUploaded && (
+                  <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                    <FileText className="w-5 h-5 text-emerald-600 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-emerald-800">
+                        PAN card already uploaded
+                      </p>
+                      <p className="text-xs text-emerald-700">
+                        Saved on server. No need to upload again.
+                      </p>
+                    </div>
+                    <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
+                  </div>
+                )}
+                {panDocUploaded && !isPANComplete && (
+                  <p className="text-xs text-amber-700">
+                    Document saved. Waiting for the server to confirm the next
+                    step.
+                  </p>
+                )}
+                {panCompletion === "submitted" && (
+                  <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
+                    PAN document submitted. Verification is pending.
+                  </div>
+                )}
+
                 {/* Contact Admin Button */}
                 <button
                   type="button"
@@ -1078,11 +1302,11 @@ export const PANStep: React.FC<StepProps> = ({
                 {isVerifying && (
                   <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-gray-500 font-medium">
                     <Loader2 className="w-3 sm:w-4 h-3 sm:h-4 animate-spin" />
-                    Verifying PAN...
+                    Uploading PAN document...
                   </div>
                 )}
 
-                {data.pan_verified && (
+                {isPANVerified && (
                   <div className="bg-emerald-50/80 backdrop-blur-sm p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-emerald-100 text-xs sm:text-sm text-emerald-700 flex items-center gap-2 sm:gap-2.5 font-medium">
                     <CheckCircle className="w-3.5 sm:w-4 h-3.5 sm:h-4 flex-shrink-0" />
                     <span>
@@ -1098,20 +1322,18 @@ export const PANStep: React.FC<StepProps> = ({
 
                 <FormActions
                   onBack={onBack}
-                  onNext={
-                    isDataLoadedFromAPI && data.pan_verified
-                      ? handleNext
-                      : undefined
-                  }
-                  onSubmit={
-                    !isDataLoadedFromAPI || !data.pan_verified
-                      ? handlePANVerify
-                      : undefined
-                  }
+                  onNext={hasSavedPAN ? handleNext : undefined}
+                  onSubmit={!hasSavedPAN ? handlePANVerify : undefined}
                   isSubmitDisabled={!isContinueEnabled()}
                   isLoading={isVerifying || isNavigating}
                   submitLabel={getButtonLabel()}
-                  nextLabel={isNavigating ? "Loading..." : "Continue →"}
+                  nextLabel={
+                    isNavigating || isLoadingStepData
+                      ? "Loading..."
+                      : isPANComplete
+                        ? "Continue →"
+                        : "Check status"
+                  }
                 />
               </div>
             </div>
@@ -1193,7 +1415,6 @@ export const PANStep: React.FC<StepProps> = ({
                   <option value="both_wrong_at_signup">
                     Both Name &amp; DOB Wrong
                   </option>
-           
                 </select>
               </div>
             </div>

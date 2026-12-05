@@ -28,7 +28,6 @@ import {
 import authApi from "@/lib/redux/api/authApi";
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
 
-
 const theme = {
   font: "'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif",
   gold: "#F9C744",
@@ -41,6 +40,16 @@ const theme = {
 const BLOCKED_STATE = "telangana";
 const BLOCKED_MESSAGE =
   "Telangana users can't register directly. Please contact Admin.";
+
+// Normalize Indian registration phone numbers without accepting email addresses.
+const normalizeRegistrationPhone = (value: unknown): string => {
+  if (typeof value !== "string") return "";
+  const phone = value.trim().replace(/[\s()-]/g, "");
+  if (/^\+91[0-9]{10}$/.test(phone)) return phone;
+  if (/^91[0-9]{10}$/.test(phone)) return `+${phone}`;
+  if (/^0?[0-9]{10}$/.test(phone)) return `+91${phone.slice(-10)}`;
+  return "";
+};
 
 interface LocationInfo {
   state: string | null;
@@ -63,7 +72,7 @@ export const LocationStep: React.FC<StepProps> = ({
   const [isVerifying, setIsVerifying] = useState(false);
   const [locationStatus, setLocationStatus] = useState("");
 
-  const [phoneNumber, setPhoneNumber] = useState("");
+  const apiPhoneRef = useRef<{ email: string; phone: string } | null>(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
 
   // ✅ FIX: Navigation locks to prevent double-clicks
@@ -237,35 +246,27 @@ export const LocationStep: React.FC<StepProps> = ({
   };
 
   // ============================================================
-  // LOAD PHONE
+  // GET lookup uses email; POST uses the mobile returned by GET.
+  // Never use email or an unrelated cached number as a POST phone.
   // ============================================================
-  useEffect(() => {
-    const candidates = [
-      localStorage.getItem("distributor_verified_phone"),
-      localStorage.getItem("distributor_mobile"),
-      localStorage.getItem("distributor_phone"),
-      localStorage.getItem("verified_phone"),
-      localStorage.getItem("phone"),
-    ].filter(Boolean) as string[];
+  const resolveLookupEmail = () =>
+    String(
+      data.email || localStorage.getItem("distributor_email") || "",
+    ).trim();
 
-    const savedPhone = candidates[0] || "";
-    if (savedPhone) {
-      const cleaned = savedPhone.replace(/\s+/g, "").replace(/^0+/, "");
-      const formattedPhone = cleaned.startsWith("+")
-        ? cleaned
-        : `+91${cleaned}`;
-      setPhoneNumber(formattedPhone);
-    } else if (data.email) {
-      setPhoneNumber(data.email);
-    }
-  }, [data.email]);
+  const resolveApiPhone = () => {
+    const saved = apiPhoneRef.current;
+    return saved && saved.email === resolveLookupEmail() ? saved.phone : "";
+  };
 
   // ============================================================
   // FETCH STEP 6 DATA
   // ============================================================
   const fetchStepData = async () => {
-    const email = data.email || localStorage.getItem("distributor_email") || "";
+    const email = resolveLookupEmail();
     if (!email) return;
+
+    apiPhoneRef.current = null;
 
     try {
       const response = await getStepData({ step: "6", phone: email }).unwrap();
@@ -273,6 +274,12 @@ export const LocationStep: React.FC<StepProps> = ({
 
       const userData = response.step_data.user;
       const profileData = response.step_data.distributor_profile;
+
+      // The GET response is the authoritative source for the POST phone.
+      const apiPhone = normalizeRegistrationPhone(
+        (userData as { phone?: unknown } | null | undefined)?.phone,
+      );
+      apiPhoneRef.current = { email, phone: apiPhone };
 
       const hasLocationConsent =
         userData?.location_consent_given === 1 ||
@@ -350,6 +357,7 @@ export const LocationStep: React.FC<StepProps> = ({
   // CLEAR REGISTRATION DATA
   // ============================================================
   const clearAllRegistrationData = () => {
+    apiPhoneRef.current = null;
     const itemsToRemove = [
       "verified_phone",
       "phone_verified",
@@ -566,18 +574,15 @@ export const LocationStep: React.FC<StepProps> = ({
       return;
     }
 
-    const identifier =
-      phoneNumber ||
-      localStorage.getItem("distributor_verified_phone") ||
-      localStorage.getItem("distributor_mobile") ||
-      localStorage.getItem("distributor_phone") ||
-      data.email ||
-      "";
+    if (isLoadingStepData || isVerifying || isCapturing) return;
+
+    const identifier = resolveApiPhone();
 
     if (!identifier) {
       dispatch(
         showToast({
-          message: "Session expired. Please verify your mobile again.",
+          message:
+            "Valid mobile number not found in registration data. Please reload this step or verify your mobile again.",
           type: "error",
         }),
       );

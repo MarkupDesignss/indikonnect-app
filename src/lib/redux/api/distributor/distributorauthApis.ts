@@ -18,9 +18,7 @@ import {
   DistributorLoginResponse,
   VerifyOTPResponse,
   Step2SponsorResponse,
-  Step3AadhaarRequest,
   Step3AadhaarResponse,
-  Step4PANRequest,
   Step4PANResponse,
   Step5BankRequest,
   Step5BankResponse,
@@ -56,6 +54,30 @@ export type SecureVerifyResetOTPResponse = VerifyResetOTPResponse & {
 export type SecureResetPasswordRequest = ResetPasswordRequest & {
   reset_token: string;
 };
+
+// Multipart contract for Step 3. OTP fields are only used if the server requires them.
+export interface Step3AadhaarUploadRequest {
+  phone: string;
+  encrypted_aadhaar: string;
+  aadhaar_consent: 0 | 1 | "0" | "1" | boolean;
+  adhar_doc: File;
+  reference_id?: string | number;
+  otp?: string | number;
+}
+
+export type KycDocumentFlags = {
+  adhar_doc_uploaded?: boolean | 0 | 1 | "0" | "1" | "true" | "false";
+  pan_doc_uploaded?: boolean | 0 | 1 | "0" | "1" | "true" | "false";
+};
+export type KycGetStepDataResponse = GetStepDataResponse & KycDocumentFlags;
+
+export interface Step4PANUploadRequest {
+  phone: string;
+  encrypted_pan: string;
+  name_as_per_pan: string;
+  date_of_birth: string;
+  pan_doc: File;
+}
 
 export interface PlacementSide {
   label: string;
@@ -207,7 +229,7 @@ export const distributorAuthApi = baseApi.injectEndpoints({
     // GET STEP DATA
     // =================================================
 
-    getStepData: builder.query<GetStepDataResponse, GetStepDataRequest>({
+    getStepData: builder.query<KycGetStepDataResponse, GetStepDataRequest>({
       query: ({ step, phone }) => ({
         url: `/distributor/step-data/${step}/${phone}`,
         method: "GET",
@@ -440,63 +462,71 @@ export const distributorAuthApi = baseApi.injectEndpoints({
     // STEP 3 - AADHAAR
     // =================================================
 
-    step3Aadhaar: builder.mutation<Step3AadhaarResponse, Step3AadhaarRequest>({
+    step3Aadhaar: builder.mutation<
+      Step3AadhaarResponse,
+      Step3AadhaarUploadRequest
+    >({
       query: (data) => {
-        const body: Record<string, unknown> = {
-          phone: data.phone,
-          encrypted_aadhaar: data.encrypted_aadhaar,
-          aadhaar_consent: data.aadhaar_consent,
+        const body = new FormData();
+        body.append("phone", data.phone.trim());
+        body.append("encrypted_aadhaar", data.encrypted_aadhaar);
+        body.append(
+          "aadhaar_consent",
+          data.aadhaar_consent === true || String(data.aadhaar_consent) === "1"
+            ? "1"
+            : "0",
+        );
+        body.append("adhar_doc", data.adhar_doc, data.adhar_doc.name);
+        if (data.reference_id != null)
+          body.append("reference_id", String(data.reference_id));
+        if (data.otp != null) body.append("otp", String(data.otp));
+
+        // The browser must generate the multipart boundary itself.
+        const headers = registrationHeaders();
+        delete headers["Content-Type"];
+        return {
+          url: "/distributor/step3-aadhaar",
+          method: "POST",
+          headers,
+          body,
         };
-
-        if (data.reference_id !== undefined && data.reference_id !== null) {
-          body.reference_id = String(data.reference_id);
-        }
-        if (data.otp !== undefined && data.otp !== null) {
-          body.otp = String(data.otp);
-        }
-
-        return { url: "/distributor/step3-aadhaar", method: "POST", body };
       },
-      invalidatesTags: [
-        ...stepChainTags(3),
-        DISTRIBUTOR_TAGS.AADHAAR,
-        DISTRIBUTOR_TAGS.CHECK_STATUS,
-      ],
+      invalidatesTags: (result, error) =>
+        !error && result?.status === true
+          ? [
+              ...stepChainTags(3),
+              DISTRIBUTOR_TAGS.AADHAAR,
+              DISTRIBUTOR_TAGS.CHECK_STATUS,
+            ]
+          : [],
     }),
 
     // =================================================
     // STEP 4 - PAN
     // =================================================
 
-    step4PAN: builder.mutation<Step4PANResponse, Step4PANRequest>({
+    step4PAN: builder.mutation<Step4PANResponse, Step4PANUploadRequest>({
       query: (data) => {
-        const cleanPhone = String(data.phone || "").trim();
-        const cleanPan = String(data.encrypted_pan || "")
-          .trim()
-          .toUpperCase();
-        const cleanName = String(data.name_as_per_pan || "").trim();
-        const cleanDOB = String(data.date_of_birth || "").trim();
-
-        const body: Record<string, unknown> = {
-          phone: cleanPhone,
-          encrypted_pan: cleanPan,
-          name_as_per_pan: cleanName,
-          date_of_birth: cleanDOB,
-        };
-
-        if (data.aadhaar_number) {
-          body.aadhaar_number = String(data.aadhaar_number).trim();
-        }
-
-        return { url: "/distributor/step4-pan", method: "POST", body };
+        const body = new FormData();
+        body.append("phone", data.phone.trim());
+        body.append("encrypted_pan", data.encrypted_pan.trim().toUpperCase());
+        body.append("name_as_per_pan", data.name_as_per_pan.trim());
+        body.append("date_of_birth", data.date_of_birth.trim());
+        body.append("pan_doc", data.pan_doc, data.pan_doc.name);
+        const headers = registrationHeaders();
+        delete headers["Content-Type"];
+        return { url: "/distributor/step4-pan", method: "POST", headers, body };
       },
-      invalidatesTags: [
-        ...stepChainTags(4),
-        DISTRIBUTOR_TAGS.PAN,
-        DISTRIBUTOR_TAGS.BANK,
-        DISTRIBUTOR_TAGS.SUBMIT,
-        DISTRIBUTOR_TAGS.CHECK_STATUS,
-      ],
+      invalidatesTags: (result, error) =>
+        !error && result?.status === true
+          ? [
+              ...stepChainTags(4),
+              DISTRIBUTOR_TAGS.PAN,
+              DISTRIBUTOR_TAGS.BANK,
+              DISTRIBUTOR_TAGS.SUBMIT,
+              DISTRIBUTOR_TAGS.CHECK_STATUS,
+            ]
+          : [],
     }),
 
     // =================================================
