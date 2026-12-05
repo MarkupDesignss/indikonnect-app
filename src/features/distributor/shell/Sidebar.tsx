@@ -98,11 +98,7 @@ const menuGroups: NavGroup[] = [
             icon: Trophy,
             href: "/distributor/rank-information",
           },
-          {
-            label: "Weekly commission",
-            icon: Trophy,
-            href: "/distributor/weekly-commission",
-          },
+     
           {
             label: "Binary tree",
             icon: GitFork,
