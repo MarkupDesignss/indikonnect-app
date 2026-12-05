@@ -29,7 +29,6 @@ import {
 import authApi from "@/lib/redux/api/authApi";
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
 
-
 const theme = {
   font: "'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif",
   gold: "#F9C744",
@@ -39,7 +38,18 @@ const theme = {
   navySoft: "#0B1B2E",
 };
 
-type AadhaarSubStep = "enter_aadhaar" | "enter_otp" | "verified";
+type AadhaarSubStep = "enter_aadhaar" | "enter_otp" | "verified" | "submitted";
+
+// Only the server can authorize moving on without OTP.
+const canProceedWithoutOtp = (result: any): boolean => {
+  const details = result?.data ?? result;
+  return (
+    result?.status === true &&
+    (result?.aadhaar_submitted ?? details?.aadhaar_submitted) === true &&
+    (result?.otp_required ?? details?.otp_required) === false &&
+    Number(result?.next_step ?? details?.next_step) === 4
+  );
+};
 
 const REFERENCE_ID_KEY = "distributor_aadhaar_reference_id";
 const VERIFIED_AADHAAR_KEY = "distributor_verified_aadhaar";
@@ -137,7 +147,7 @@ export const AadhaarStep: React.FC<StepProps> = ({
       return;
     }
 
-     const full = localStorage.getItem(VERIFIED_AADHAAR_KEY) || "";
+    const full = localStorage.getItem(VERIFIED_AADHAAR_KEY) || "";
     const digits = full.replace(/\D/g, "");
     if (digits.length === 12) {
       setAadhaarLast4("****" + digits.slice(-4));
@@ -188,8 +198,7 @@ export const AadhaarStep: React.FC<StepProps> = ({
         const aadhaarLast4Value = userData?.aadhaar_last4;
         const isAadhaarVerified =
           profileData?.aadhaar_verified === true ||
-          profileData?.aadhaar_verified === 1 ||
-          !!aadhaarLast4Value;
+          profileData?.aadhaar_verified === 1;
 
         if (isAadhaarVerified && aadhaarLast4Value) {
           const last4 = String(aadhaarLast4Value);
@@ -215,6 +224,43 @@ export const AadhaarStep: React.FC<StepProps> = ({
             }),
           );
         } else {
+          onChange({
+            target: { name: "aadhaar_verified", value: false },
+          } as any);
+          const savedStep = response.step_data as any;
+          const root = response as any;
+          const savedStatus = {
+            status: response.status,
+            aadhaar_submitted:
+              root.aadhaar_submitted ??
+              savedStep.aadhaar_submitted ??
+              (profileData as any)?.aadhaar_submitted,
+            otp_required:
+              root.otp_required ??
+              savedStep.otp_required ??
+              (profileData as any)?.otp_required,
+            next_step:
+              root.next_step ??
+              savedStep.next_step ??
+              (profileData as any)?.next_step,
+          };
+          if (canProceedWithoutOtp(savedStatus)) {
+            const last4 = String(aadhaarLast4Value || "")
+              .replace(/\D/g, "")
+              .slice(-4);
+            if (last4.length === 4) {
+              const masked = "****" + last4;
+              setAadhaarLast4(masked);
+              onChange({
+                target: { name: "aadhaar_number", value: masked },
+              } as any);
+            }
+            localStorage.removeItem(REFERENCE_ID_KEY);
+            localStorage.removeItem(VERIFIED_AADHAAR_KEY);
+            setReferenceId("");
+            setOtp("");
+            setSubStep("submitted");
+          }
           setIsDataLoadedFromAPI(true);
         }
       }
@@ -371,6 +417,54 @@ export const AadhaarStep: React.FC<StepProps> = ({
       const response = await step3Aadhaar(payload).unwrap();
 
       if (response.status) {
+        // Save-only flow: no reference ID or OTP is expected.
+        if (canProceedWithoutOtp(response)) {
+          const result = response as any;
+          const last4 = String(
+            result.aadhaar_last4 ?? result.data?.aadhaar_last4 ?? cleanNumber,
+          )
+            .replace(/\D/g, "")
+            .slice(-4);
+          const masked = last4.length === 4 ? "****" + last4 : "";
+
+          localStorage.removeItem(REFERENCE_ID_KEY);
+          localStorage.removeItem(VERIFIED_AADHAAR_KEY);
+          setReferenceId("");
+          setOtp("");
+          setOtpError("");
+          setAadhaarLast4(masked);
+          setSubStep("submitted");
+          onChange({
+            target: { name: "aadhaar_verified", value: false },
+          } as any);
+          if (masked) {
+            onChange({
+              target: { name: "aadhaar_number", value: masked },
+            } as any);
+          }
+
+          dispatch(
+            showToast({
+              message:
+                response.message || "Aadhaar details saved successfully.",
+              type: "success",
+            }),
+          );
+
+          if (!hasNavigatedRef.current && onNext) {
+            hasNavigatedRef.current = true;
+            setIsNavigating(true);
+            try {
+              await onNext();
+            } finally {
+              // Unlock if the parent keeps this step mounted.
+              hasNavigatedRef.current = false;
+              setIsNavigating(false);
+            }
+          }
+          return;
+        }
+
         const refId = String(
           (response as any)?.reference_id ??
             (response as any)?.data?.reference_id ??
@@ -474,7 +568,11 @@ export const AadhaarStep: React.FC<StepProps> = ({
 
       const response = await step3Aadhaar(payload).unwrap();
 
-      if (response.status) {
+      if (
+        response.status &&
+        ((response as any).aadhaar_verified ??
+          (response as any).data?.aadhaar_verified) !== false
+      ) {
         localStorage.setItem(VERIFIED_AADHAAR_KEY, cleanNumber);
         localStorage.setItem(NAME_KEY, nameAsPerPan);
         localStorage.setItem(DOB_KEY, dateOfBirth);
@@ -528,9 +626,23 @@ export const AadhaarStep: React.FC<StepProps> = ({
   // ==========================================
   // HANDLE CONTINUE (WITH DOUBLE-CLICK GUARD)
   // ==========================================
-  const handleContinue = () => {
+  const handleContinue = async () => {
     // 🛑 Guard: Prevent navigation if already in progress
     if (hasNavigatedRef.current || isNavigating) {
+      return;
+    }
+
+    // A server-authorized saved submission can continue without claiming verification.
+    if (subStep === "submitted") {
+      if (!onNext) return;
+      hasNavigatedRef.current = true;
+      setIsNavigating(true);
+      try {
+        await onNext();
+      } finally {
+        hasNavigatedRef.current = false;
+        setIsNavigating(false);
+      }
       return;
     }
 
@@ -651,8 +763,8 @@ export const AadhaarStep: React.FC<StepProps> = ({
 
   const isContinueEnabled = () => {
     if (isNavigating) return false; // Lock while navigating
-    if (data.aadhaar_verified) return true;
-    if (isAadhaarFromAPI) return true;
+    if (data.aadhaar_verified || subStep === "submitted") return true;
+    if (isAadhaarFromAPI) return false;
 
     if (subStep === "enter_otp") {
       return otp.replace(/\D/g, "").length === 6 && !isVerifying;
@@ -670,14 +782,15 @@ export const AadhaarStep: React.FC<StepProps> = ({
 
   const getButtonLabel = () => {
     if (isNavigating) return "Loading...";
-    if (data.aadhaar_verified) return "Continue";
+    if (data.aadhaar_verified || subStep === "submitted") return "Continue";
     if (isSendingOtp) return "Sending OTP...";
     if (isVerifying) return "Verifying OTP...";
     if (subStep === "enter_otp") return "Verify OTP";
-    return "Send OTP";
+    return "Continue";
   };
 
-  const shouldShowContinue = data.aadhaar_verified === true;
+  const shouldShowContinue =
+    data.aadhaar_verified === true || subStep === "submitted";
   const hasError =
     (errors.aadhaar_number || aadhaarError) &&
     !isAadhaarFromAPI &&
@@ -933,7 +1046,9 @@ export const AadhaarStep: React.FC<StepProps> = ({
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-[10px] sm:text-xs font-semibold text-emerald-600 uppercase tracking-wide">
-              Verified Aadhaar
+              {data.aadhaar_verified
+                ? "Verified Aadhaar"
+                : "Aadhaar Details Submitted"}
             </div>
             <div className="text-sm sm:text-base font-bold text-emerald-800 tracking-wider">
               {maskedForDisplay}
@@ -945,7 +1060,9 @@ export const AadhaarStep: React.FC<StepProps> = ({
         <div className="bg-emerald-50/80 backdrop-blur-sm p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-emerald-100 text-xs sm:text-sm text-emerald-700 flex items-center gap-2 sm:gap-2.5 font-medium">
           <CheckCircle className="w-3.5 sm:w-4 h-3.5 sm:h-4 flex-shrink-0" />
           <span>
-            Aadhaar verified successfully
+            {data.aadhaar_verified
+              ? "Aadhaar verified successfully"
+              : "Aadhaar details saved. Verification pending."}
             {isDataLoadedFromAPI && (
               <span className="ml-1 sm:ml-2 text-[10px] sm:text-xs text-blue-600">
                 (loaded from saved data)
@@ -1053,7 +1170,7 @@ export const AadhaarStep: React.FC<StepProps> = ({
                       Loading your Aadhaar data...
                     </div>
                   )}
-                  {isDataLoadedFromAPI && (
+                  {isDataLoadedFromAPI && data.aadhaar_verified && (
                     <div className="mt-2 text-[10px] sm:text-xs font-semibold text-emerald-600 bg-emerald-50 py-1 px-2 sm:px-3 rounded-full inline-block">
                       ✓ Aadhaar already verified
                     </div>
@@ -1073,9 +1190,8 @@ export const AadhaarStep: React.FC<StepProps> = ({
               </div>
 
               <InfoBox type="info" title="Why this is needed">
-                Aadhaar verification is mandatory for distributor registration.
-                An OTP will be sent to your Aadhaar-linked mobile number for
-                verification.
+                Submit your Aadhaar details for distributor registration. If
+                verification by OTP is required, you will be asked to enter it.
               </InfoBox>
 
               {shouldShowContinue
