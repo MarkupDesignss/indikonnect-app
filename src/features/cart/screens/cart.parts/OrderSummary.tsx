@@ -24,6 +24,8 @@ interface OrderSummaryProps {
   summaryData?: CheckoutSummaryData;
   /** Pass the summary query's isLoading/isFetching value here. */
   isLoadingSummary?: boolean;
+  /** Optional: true only when a valid delivery address is selected. */
+  hasDeliveryAddress?: boolean;
   fallbackSubtotal: number;
   fallbackSavings: number;
   itemCount: number;
@@ -66,7 +68,6 @@ const getTaxRate = (value: unknown): number => {
   const parsed = Number(value.replace(/[^\d.]/g, ""));
   return Number.isFinite(parsed) ? parsed : 0;
 };
-
 
 function getInclusiveTax(grossValue: number, rate: number) {
   if (grossValue <= 0 || rate <= 0) {
@@ -117,9 +118,14 @@ function buildDisplaySummary(summaryData: CheckoutSummaryData) {
   const sourceSubtotal = toAmount(source.subtotal);
 
   const productTaxSource = source.product_tax_breakdown;
-  const productEntries: Array<[string, AnyRecord]> = Array.isArray(productTaxSource)
-    ? productTaxSource.map((item: AnyRecord, index: number) => [String(index), item])
-    : Object.entries(productTaxSource ?? {}) as Array<[string, AnyRecord]>;
+  const productEntries: Array<[string, AnyRecord]> = Array.isArray(
+    productTaxSource,
+  )
+    ? productTaxSource.map((item: AnyRecord, index: number) => [
+        String(index),
+        item,
+      ])
+    : (Object.entries(productTaxSource ?? {}) as Array<[string, AnyRecord]>);
 
   // Recalculate GST from each product's displayed gross price and API rate.
   // An API tax_amount may contain a differently calculated value, so it is
@@ -190,7 +196,10 @@ function buildDisplaySummary(summaryData: CheckoutSummaryData) {
       category.category ?? category.tax_category ?? category.tax_name ?? "",
     ).toLowerCase();
     const categoryRate = getTaxRate(
-      category.rate ?? category.tax_rate ?? category.gst_rate ?? category.tax_percentage,
+      category.rate ??
+        category.tax_rate ??
+        category.gst_rate ??
+        category.tax_percentage,
     );
 
     const matchingProducts = normalizedProductEntries
@@ -200,7 +209,9 @@ function buildDisplaySummary(summaryData: CheckoutSummaryData) {
         ).toLowerCase();
         const productRate = getTaxRate(product.tax_rate ?? product.rate);
         return (
-          (categoryName && productCategory && categoryName === productCategory) ||
+          (categoryName &&
+            productCategory &&
+            categoryName === productCategory) ||
           (categoryRate > 0 && productRate === categoryRate)
         );
       })
@@ -245,7 +256,9 @@ function buildDisplaySummary(summaryData: CheckoutSummaryData) {
       category.taxable_amount ?? category.taxable_value,
     );
     const grossValue =
-      explicitGross !== null && explicitGross !== undefined && explicitGross !== ""
+      explicitGross !== null &&
+      explicitGross !== undefined &&
+      explicitGross !== ""
         ? toAmount(explicitGross)
         : sourceCategories.length === 1 && sourceSubtotal > 0
           ? sourceSubtotal
@@ -310,14 +323,15 @@ function buildDisplaySummary(summaryData: CheckoutSummaryData) {
         return {
           ...row,
           taxable_value:
-            toAmount(matchedProduct?.taxable_value) || toAmount(row.taxable_value),
+            toAmount(matchedProduct?.taxable_value) ||
+            toAmount(row.taxable_value),
           taxable_amount:
-            toAmount(matchedProduct?.taxable_value) || toAmount(row.taxable_amount),
+            toAmount(matchedProduct?.taxable_value) ||
+            toAmount(row.taxable_amount),
           tax_rate: matchedProduct?.tax_rate ?? row.tax_rate,
-          tax_amount:
-            matchedProduct
-              ? toAmount(matchedProduct.tax_amount)
-              : toAmount(row.tax_amount),
+          tax_amount: matchedProduct
+            ? toAmount(matchedProduct.tax_amount)
+            : toAmount(row.tax_amount),
         };
       })
     : source.tax_breakdown;
@@ -332,17 +346,25 @@ function buildDisplaySummary(summaryData: CheckoutSummaryData) {
         grand_total: toAmount(source.summary.grand_total),
         tax_breakdown: Array.isArray(source.summary.tax_breakdown)
           ? source.summary.tax_breakdown.map((row: AnyRecord) => {
-              const match = normalizedTaxBreakdown?.find(
+              const match = (
+                Array.isArray(normalizedTaxBreakdown)
+                  ? normalizedTaxBreakdown
+                  : []
+              ).find(
                 (item: AnyRecord) =>
                   String(item.product_name ?? "").toLowerCase() ===
                   String(row.product_name ?? "").toLowerCase(),
               );
               return {
                 ...row,
-                taxable_value: toAmount(match?.taxable_value) || toAmount(row.taxable_value),
-                taxable_amount: toAmount(match?.taxable_amount) || toAmount(row.taxable_amount),
+                taxable_value:
+                  toAmount(match?.taxable_value) || toAmount(row.taxable_value),
+                taxable_amount:
+                  toAmount(match?.taxable_amount) ||
+                  toAmount(row.taxable_amount),
                 tax_rate: match?.tax_rate ?? row.tax_rate,
-                tax_amount: toAmount(match?.tax_amount) || toAmount(row.tax_amount),
+                tax_amount:
+                  toAmount(match?.tax_amount) || toAmount(row.tax_amount),
               };
             })
           : source.summary.tax_breakdown,
@@ -375,58 +397,13 @@ function buildDisplaySummary(summaryData: CheckoutSummaryData) {
   };
 }
 
-function SummaryLoadingState({ itemCount }: { itemCount: number }) {
-  return (
-    <section
-      className="rounded-xl border border-[#E5E5E5] bg-white p-4 sm:p-5"
-      aria-busy="true"
-      aria-live="polite"
-    >
-      <div className="mb-5 flex items-center justify-between gap-3">
-        <h2 className="text-[17px] font-semibold text-[#171717]">Cart Summary</h2>
-        <span className="rounded-full bg-[#F4F4F4] px-2.5 py-1 text-[10px] font-medium text-[#777]">
-          {itemCount} {itemCount === 1 ? "item" : "items"}
-        </span>
-      </div>
-
-      <div className="space-y-4">
-        {["subtotal", "shipping", "service", "tax", "total"].map((key) => (
-          <div
-            key={key}
-            className="flex animate-pulse items-center justify-between gap-4"
-          >
-            <span className="h-3 w-28 rounded bg-[#EEEEEE]" />
-            <span
-              className={`h-3 rounded bg-[#EEEEEE] ${
-                key === "total" ? "w-24" : "w-16"
-              }`}
-            />
-          </div>
-        ))}
-      </div>
-
-      <div className="my-5 h-px bg-[#EBEBEB]" />
-      <div className="mb-4 flex items-center justify-between animate-pulse">
-        <span className="h-4 w-24 rounded bg-[#EEEEEE]" />
-        <span className="h-6 w-28 rounded bg-[#EEEEEE]" />
-      </div>
-      <div className="flex h-[46px] w-full items-center justify-center gap-2 rounded-md bg-[#171717] text-[12px] font-semibold text-white">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        Loading order summary...
-      </div>
-      <p className="mt-3 text-center text-[10px] text-[#999]">
-        Please wait while the latest prices and taxes are loaded.
-      </p>
-    </section>
-  );
-}
-
 export function OrderSummary(props: OrderSummaryProps) {
   const router = useRouter();
 
   const {
     summaryData,
     isLoadingSummary = false,
+    hasDeliveryAddress,
     fallbackSubtotal,
     fallbackSavings,
     itemCount,
@@ -438,29 +415,32 @@ export function OrderSummary(props: OrderSummaryProps) {
     checkoutButtonLabel,
   } = props;
 
+  // Never require a checkout quote just to render cart prices.
   const rawSummary = summaryData as AnyRecord | undefined;
+  const isValidAmount = (value: unknown): boolean => {
+    if (typeof value === "number") return Number.isFinite(value);
+    if (typeof value !== "string") return false;
+    const normalized = value.replace(/[₹,\s]/g, "");
+    return normalized.length > 0 && Number.isFinite(Number(normalized));
+  };
   const hasLoadedRequiredAmounts =
-    !!summaryData &&
-    rawSummary?.subtotal !== null &&
-    rawSummary?.subtotal !== undefined &&
-    rawSummary?.grand_total !== null &&
-    rawSummary?.grand_total !== undefined &&
-    Number.isFinite(Number(rawSummary.subtotal)) &&
-    Number.isFinite(Number(rawSummary.grand_total));
+    isValidAmount(rawSummary?.subtotal) &&
+    isValidAmount(rawSummary?.grand_total);
 
-  // Do not reveal fallback/partially fetched amounts while checkout data loads.
-  if (isLoadingSummary || !hasLoadedRequiredAmounts) {
-    return <SummaryLoadingState itemCount={itemCount} />;
-  }
+  // An explicit missing address invalidates any previous delivery quote.
+  const quote =
+    summaryData && hasLoadedRequiredAmounts && hasDeliveryAddress !== false
+      ? buildDisplaySummary(summaryData)
+      : undefined;
+  const displaySummary = quote?.displaySummary;
+  const hasQuote = !!quote;
+  const isFinalQuote = hasQuote && !isLoadingSummary;
+  const isUpdatingQuote =
+    isLoadingSummary && (hasDeliveryAddress === true || hasQuote);
+  const needsAddress = hasDeliveryAddress === false;
+  const awaitingQuote = !isFinalQuote;
 
-  const {
-    displaySummary,
-    effectiveTaxTotal,
-    taxableSubtotal,
-    updatedGrandTotal,
-  } = buildDisplaySummary(summaryData);
-
-  const ignitePreview = rawSummary?.ignite_cv_preview;
+  const ignitePreview = hasQuote ? rawSummary?.ignite_cv_preview : undefined;
   const rawPreviewCV =
     ignitePreview?.total_cv ??
     ignitePreview?.summary?.total_cv ??
@@ -476,21 +456,29 @@ export function OrderSummary(props: OrderSummaryProps) {
       ? "Proceed to CV Allocation"
       : "Proceed to Payment";
 
-  const resolvedCheckoutButtonLabel =
-    checkoutButtonLabel || calculatedCheckoutButtonLabel;
+  const resolvedCheckoutButtonLabel = awaitingQuote
+    ? "Proceed to Checkout"
+    : checkoutButtonLabel || calculatedCheckoutButtonLabel;
+
+  // Without an address, allow the existing parent checkout flow to open
+  // address selection. Once an address is selected, require a fresh quote.
+  // The parent must still validate address, stock and quote before payment.
+  const checkoutBlocked =
+    itemCount <= 0 ||
+    isCheckingStock ||
+    unavailableCount > 0 ||
+    (hasDeliveryAddress === true && !isFinalQuote) ||
+    (hasQuote && isLoadingSummary);
 
   const handleProceedCheckout = () => {
-    if (isCheckingStock || unavailableCount > 0 || isLoadingSummary) return;
+    if (checkoutBlocked) return;
     onCheckout();
   };
 
-  // Show product value after removing GST included in the API subtotal.
-  // Fallback is retained for compatibility, but summaryData is required above.
-  const subtotal =
-    Number.isFinite(taxableSubtotal) && taxableSubtotal >= 0
-      ? taxableSubtotal
-      : toAmount(displaySummary.subtotal ?? fallbackSubtotal);
-  const couponDiscount = toAmount(displaySummary.coupon_discount ?? 0);
+  // Fallback subtotal comes from cart items, not the address-dependent API.
+  // Do not claim it excludes GST unless the tax breakdown is available.
+  const subtotal = quote?.taxableSubtotal ?? toAmount(fallbackSubtotal);
+  const couponDiscount = toAmount(displaySummary?.coupon_discount ?? 0);
 
   const shippingCharge = toAmount(
     rawSummary?.shipping_cost ??
@@ -507,7 +495,7 @@ export function OrderSummary(props: OrderSummaryProps) {
       0,
   );
 
-  const totalTax = effectiveTaxTotal;
+  const totalTax = quote?.effectiveTaxTotal ?? 0;
   const rawApiRoundOff =
     rawSummary?.round_off ??
     rawSummary?.roundoff ??
@@ -517,20 +505,16 @@ export function OrderSummary(props: OrderSummaryProps) {
     rawApiRoundOff !== undefined &&
     rawApiRoundOff !== "";
   const totalBeforeRoundOff = roundMoney(
-    subtotal -
-      couponDiscount +
-      totalTax +
-      shippingCharge +
-      serviceCharge,
+    subtotal - couponDiscount + totalTax + shippingCharge + serviceCharge,
   );
   // Prefer the API's explicit round-off. Otherwise reconcile the displayed
   // lines to the API grand total without changing the amount sent to payment.
   const roundOff = roundMoney(
     hasApiRoundOff
       ? toAmount(rawApiRoundOff)
-      : updatedGrandTotal - totalBeforeRoundOff,
+      : (quote?.updatedGrandTotal ?? totalBeforeRoundOff) - totalBeforeRoundOff,
   );
-  const grandTotal = updatedGrandTotal;
+  const grandTotal = quote?.updatedGrandTotal ?? subtotal;
   const roundOffLabel =
     roundOff > 0
       ? `+${formatPrice(roundOff)}`
@@ -539,8 +523,23 @@ export function OrderSummary(props: OrderSummaryProps) {
         : formatPrice(0);
 
   const hasCommission = isDistributor && totalCommission > 0;
-  const hasShipping = Number.isFinite(shippingCharge) && shippingCharge > 0;
-  const hasService = Number.isFinite(serviceCharge) && serviceCharge > 0;
+  const hasShipping = shippingCharge > 0;
+  const hasService = serviceCharge > 0;
+  const shippingKnown =
+    isFinalQuote &&
+    isValidAmount(
+      rawSummary?.shipping_cost ??
+        rawSummary?.shipping_charge ??
+        rawSummary?.delivery_charge ??
+        rawSummary?.shipping,
+    );
+  const serviceKnown =
+    isFinalQuote &&
+    isValidAmount(
+      rawSummary?.service_charge ??
+        rawSummary?.serviceCharge ??
+        rawSummary?.service_fee,
+    );
 
   return (
     <section className="rounded-xl border border-[#E5E5E5] bg-white p-4 sm:p-5">
@@ -560,7 +559,9 @@ export function OrderSummary(props: OrderSummaryProps) {
       {/* PRICE BREAKDOWN */}
       <div className="space-y-2 text-[12px]">
         <div className="flex items-center justify-between gap-4">
-          <span className="text-[#777]">Subtotal (Excl. GST)</span>
+          <span className="text-[#777]">
+            {hasQuote ? "Subtotal (Excl. GST)" : "Cart Subtotal"}
+          </span>
           <span className="font-medium text-[#282828]">
             {formatPrice(subtotal)}
           </span>
@@ -570,8 +571,8 @@ export function OrderSummary(props: OrderSummaryProps) {
           <div className="flex items-center justify-between gap-4">
             <span className="text-[#777]">
               Discount
-              {displaySummary.coupon?.code
-                ? ` (${displaySummary.coupon.code})`
+              {displaySummary?.coupon?.code
+                ? ` (${displaySummary?.coupon?.code})`
                 : ""}
             </span>
             <span className="font-semibold text-[#28815C]">
@@ -587,10 +588,18 @@ export function OrderSummary(props: OrderSummaryProps) {
           </span>
           <span
             className={`font-medium ${
-              hasShipping ? "text-[#282828]" : "text-[#28815C]"
+              !shippingKnown
+                ? "text-[#777] text-right"
+                : hasShipping
+                  ? "text-[#282828]"
+                  : "text-[#28815C]"
             }`}
           >
-            {hasShipping ? formatPrice(shippingCharge) : "FREE"}
+            {!shippingKnown
+              ? "Calculated at checkout"
+              : hasShipping
+                ? formatPrice(shippingCharge)
+                : "FREE"}
           </span>
         </div>
 
@@ -601,20 +610,30 @@ export function OrderSummary(props: OrderSummaryProps) {
           </span>
           <span
             className={`font-medium ${
-              hasService ? "text-[#282828]" : "text-[#28815C]"
+              !serviceKnown
+                ? "text-[#777] text-right"
+                : hasService
+                  ? "text-[#282828]"
+                  : "text-[#28815C]"
             }`}
           >
-            {hasService ? formatPrice(serviceCharge) : "FREE"}
+            {!serviceKnown
+              ? "Calculated at checkout"
+              : hasService
+                ? formatPrice(serviceCharge)
+                : "FREE"}
           </span>
         </div>
 
         <div className="flex items-center justify-between gap-4">
           <span className="flex items-center gap-1 text-[#777]">
             GST / Taxes
-            <TaxBreakdownPopup summaryData={displaySummary} />
+            {displaySummary && (
+              <TaxBreakdownPopup summaryData={displaySummary} />
+            )}
           </span>
           <span className="font-medium text-[#282828]">
-            {formatPrice(totalTax)}
+            {hasQuote ? formatPrice(totalTax) : "Pending"}
           </span>
         </div>
 
@@ -625,7 +644,7 @@ export function OrderSummary(props: OrderSummaryProps) {
               roundOff === 0 ? "text-[#777]" : "text-[#282828]"
             }`}
           >
-            {roundOffLabel}
+            {hasQuote ? roundOffLabel : "Pending"}
           </span>
         </div>
 
@@ -656,15 +675,41 @@ export function OrderSummary(props: OrderSummaryProps) {
       {/* TOTAL PAYABLE */}
       <div className="mb-4 flex items-end justify-between gap-3">
         <div>
-          <p className="text-[13px] font-semibold text-[#222]">Total payable</p>
+          <p className="text-[13px] font-semibold text-[#222]">
+            {isFinalQuote ? "Total payable" : "Estimated total"}
+          </p>
           <p className="mt-1 text-[10px] text-[#999]">
-            Including GST, shipping, service &amp; round off
+            {isFinalQuote
+              ? "Including GST, shipping, service & round off"
+              : hasQuote
+                ? "Previous quote; final amount may change"
+                : "Based on cart prices; final charges pending"}
           </p>
         </div>
         <p className="text-[22px] font-semibold tracking-[-0.04em] text-[#111]">
           {formatPrice(grandTotal)}
         </p>
       </div>
+
+      {awaitingQuote && itemCount > 0 && (
+        <div
+          role="status"
+          className="mb-4 flex items-start gap-2 rounded-lg border border-[#E5E5E5] bg-[#FAFAFA] p-3 text-[11px] leading-4 text-[#666]"
+        >
+          {isUpdatingQuote && !needsAddress && (
+            <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" />
+          )}
+          <span>
+            {needsAddress
+              ? "Add a delivery address to calculate final charges."
+              : isUpdatingQuote
+                ? "Updating final charges. Your cart prices are still available."
+                : hasDeliveryAddress === true
+                  ? "Final charges are unavailable. Refresh the quote before checkout."
+                  : "Final charges will be confirmed during checkout."}
+          </span>
+        </div>
+      )}
 
       {unavailableCount > 0 && (
         <div className="mb-4 flex items-start gap-2 rounded-lg border border-[#F1C8C4] bg-[#FFF2F1] p-3">
@@ -684,7 +729,7 @@ export function OrderSummary(props: OrderSummaryProps) {
       <button
         type="button"
         onClick={handleProceedCheckout}
-        disabled={isCheckingStock || unavailableCount > 0 || isLoadingSummary}
+        disabled={checkoutBlocked}
         aria-busy={isCheckingStock}
         aria-label={resolvedCheckoutButtonLabel}
         className="flex h-[46px] w-full items-center justify-center gap-2 rounded-md bg-[#171717] px-4 text-[12px] font-semibold text-white transition hover:bg-[#373737] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
