@@ -42,18 +42,16 @@ const theme = {
   navySoft: "#0B1B2E",
 };
 
-// A bare BA ID may be resolved by the API to a tracking-centre ID.
-// If the user explicitly enters a suffix, require an exact match.
+// Main accounts may be returned with or without the -001 suffix.
+// Never strip -002, -003 or other actual tracking-centre identifiers.
+function mainBaId(value: string): string {
+  return value.trim().toUpperCase().replace(/-001$/, "");
+}
+
 function matchesVerifiedBaId(entered: string, returned: string): boolean {
-  const input = entered.trim().toUpperCase();
-  const canonical = returned.trim().toUpperCase();
-  if (!input || !canonical) return false;
-  if (input === canonical) return true;
-  return (
-    !input.includes("-") &&
-    /^.+-\d{3}$/.test(canonical) &&
-    canonical.slice(0, -4) === input
-  );
+  const input = mainBaId(entered);
+  const canonical = mainBaId(returned);
+  return !!input && !!canonical && input === canonical;
 }
 
 function sponsorDisplayName(response: VerifySponsorResponse): string {
@@ -190,7 +188,8 @@ export const SponsorStep: React.FC<StepProps> = ({
   const savedSelection = useRef({ centre: "", leg: "" });
   const [sponsorError, setSponsorError] = useState("");
   const [validationAttempted, setValidationAttempted] = useState(false);
-  const [isDataLoadedFromAPI, setIsDataLoadedFromAPI] = useState(false);
+  // Sponsor entry is controlled locally, not by saved registration data.
+  const [sponsorInput, setSponsorInput] = useState("");
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [isNavigating, setIsNavigating] = useState(false);
   const [operation, setOperation] = useState<
@@ -206,8 +205,8 @@ export const SponsorStep: React.FC<StepProps> = ({
   const [verifyPlacement] = useVerifyDistributorPlacementMutation();
   const [completeStep2] = useStep2SponsorMutation();
 
-  const sponsorId = (data.sponsor_id || "").trim();
-  const preferredId = preferredBaId.trim();
+  const sponsorId = mainBaId(sponsorInput);
+  const preferredId = mainBaId(preferredBaId);
   const sponsorValid =
     !!verifiedSponsor &&
     verifiedSponsor.request.phone === phoneNumber &&
@@ -262,6 +261,13 @@ export const SponsorStep: React.FC<StepProps> = ({
     const load = async () => {
       setHydrating(true);
       clearSponsor();
+      setSponsorInput("");
+      setIsSponsorAutoFilled(false);
+      setBaId("");
+      setBaIdValid(false);
+      setBaIdError("");
+      setBaIdValidationAttempted(false);
+      updateField("sponsor_id", "");
       const savedPhone =
         normalizeSponsorPhone(
           localStorage.getItem("distributor_verified_phone"),
@@ -281,12 +287,7 @@ export const SponsorStep: React.FC<StepProps> = ({
           phone: email,
         }).unwrap();
         if (!active || !response.status || !response.step_data?.user) return;
-        const user = response.step_data
-          .user as typeof response.step_data.user & {
-          preferred_placement_ba_id?: string;
-          placement_tracking_centre?: string;
-          placement_leg?: string;
-        };
+        const user = response.step_data.user;
         if (user.phone) {
           const phone = normalizeSponsorPhone(user.phone);
           if (phone) {
@@ -295,16 +296,7 @@ export const SponsorStep: React.FC<StepProps> = ({
             localStorage.setItem("distributor_mobile", phone);
           }
         }
-        if (user.sponsor_id) {
-          const id = String(user.sponsor_id);
-          updateField("sponsor_id", id);
-          setPreferredBaId(String(user.preferred_placement_ba_id || ""));
-          savedSelection.current = {
-            centre: String(user.placement_tracking_centre || ""),
-            leg: String(user.placement_leg || ""),
-          };
-          setIsDataLoadedFromAPI(true);
-        }
+        // Read only the verified phone. Do not restore saved sponsor or placement.
       } catch {
         // A missing saved step must not block fresh registration.
       } finally {
@@ -385,6 +377,7 @@ export const SponsorStep: React.FC<StepProps> = ({
     if (isSponsorAutoFilled) {
       clearSponsor();
       setIsSponsorAutoFilled(false);
+      setSponsorInput("");
       updateField("sponsor_id", "");
       setPreferredBaId("");
     }
@@ -414,10 +407,10 @@ export const SponsorStep: React.FC<StepProps> = ({
           response?.message || "No sponsor found for this BA ID.",
         );
       }
-      const id = String(response.sponsor_id);
+      const id = mainBaId(String(response.sponsor_id));
+      setSponsorInput(id);
       updateField("sponsor_id", id);
       setPreferredBaId("");
-      setIsDataLoadedFromAPI(false);
       setIsSponsorAutoFilled(true);
       setBaIdValid(true);
       toast(`BA ID verified. Sponsor auto-filled: ${id}`, "success");
@@ -428,6 +421,7 @@ export const SponsorStep: React.FC<StepProps> = ({
       );
       setBaIdError(message);
       if (isSponsorAutoFilled) {
+        setSponsorInput("");
         updateField("sponsor_id", "");
         setPreferredBaId("");
       }
@@ -444,14 +438,15 @@ export const SponsorStep: React.FC<StepProps> = ({
     if (busy) return;
     clearSponsor();
     setIsSponsorAutoFilled(false);
-    setIsDataLoadedFromAPI(false);
-    onChange(e);
+    const value = e.target.value.replace(/-001$/i, "");
+    setSponsorInput(value);
+    updateField("sponsor_id", value);
   };
 
   const handlePreferredChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (busy) return;
     clearPlacement();
-    setPreferredBaId(e.target.value);
+    setPreferredBaId(e.target.value.replace(/-001$/i, ""));
   };
 
   // Step 2.1: verify sponsor without submitting the registration step.
@@ -651,8 +646,8 @@ export const SponsorStep: React.FC<StepProps> = ({
     try {
       const response = await completeStep2({
         phone: phoneNumber,
-        sponsor_id: verified.sponsor_id,
-        preferred_placement_ba_id: verified.preferred_placement_ba_id,
+        sponsor_id: mainBaId(verified.sponsor_id),
+        preferred_placement_ba_id: mainBaId(verified.preferred_placement_ba_id),
         placement_tracking_centre: selectedCentre.value,
         placement_leg: selectedSide.value,
       }).unwrap();
@@ -730,12 +725,7 @@ export const SponsorStep: React.FC<StepProps> = ({
                   {isLoadingStepData && (
                     <div className="flex items-center justify-start gap-2 mt-2 text-xs sm:text-sm text-gray-500">
                       <Loader2 className="w-3 sm:w-4 h-3 sm:h-4 animate-spin" />
-                      Loading your sponsor data...
-                    </div>
-                  )}
-                  {isDataLoadedFromAPI && (
-                    <div className="mt-2 text-[10px] sm:text-xs font-semibold text-blue-600 bg-blue-50 py-1 px-2 sm:px-3 rounded-full inline-block">
-                      Existing data loaded — please reverify
+                      Loading your registration phone...
                     </div>
                   )}
                 </div>
@@ -854,15 +844,13 @@ export const SponsorStep: React.FC<StepProps> = ({
 
                       <Input
                         name="sponsor_id"
-                        value={data.sponsor_id || ""}
+                        value={sponsorInput}
                         onChange={handleSponsorChange}
                         error={errors.sponsor_id}
                         placeholder={
-                          isDataLoadedFromAPI
-                            ? "Loaded from saved data"
-                            : isSponsorAutoFilled
-                              ? "Auto-filled from BA ID"
-                              : "Enter your sponsor's distributor ID"
+                          isSponsorAutoFilled
+                            ? "Auto-filled from BA ID"
+                            : "Enter your sponsor's distributor ID"
                         }
                         required
                         disabled={isSponsorInputDisabled}
@@ -871,9 +859,7 @@ export const SponsorStep: React.FC<StepProps> = ({
                             ? "border-emerald-400 bg-emerald-50/60"
                             : validationAttempted && !sponsorValid
                               ? "border-red-400 bg-red-50/60"
-                              : isDataLoadedFromAPI
-                                ? "border-blue-400 bg-blue-50/60"
-                                : ""
+                              : ""
                         } ${isSponsorInputDisabled ? "cursor-not-allowed opacity-90" : ""}`}
                       />
 
@@ -991,7 +977,8 @@ export const SponsorStep: React.FC<StepProps> = ({
                           verified successfully
                         </div>
                         <p className="text-sm text-gray-700">
-                          Placement BA ID: {verified.preferred_placement_ba_id}
+                          Placement BA ID:{" "}
+                          {mainBaId(verified.preferred_placement_ba_id)}
                         </p>
                         <p className="text-sm text-gray-700">
                           Distributor Name:{" "}
@@ -1021,7 +1008,10 @@ export const SponsorStep: React.FC<StepProps> = ({
                             <option value="">Select tracking centre</option>
                             {centres.map((centre) => (
                               <option key={centre.value} value={centre.value}>
-                                {centre.label} — {centre.ba_id}
+                                {centre.label} —{" "}
+                                {centre.value === "001"
+                                  ? mainBaId(centre.ba_id)
+                                  : centre.ba_id}
                               </option>
                             ))}
                           </select>
