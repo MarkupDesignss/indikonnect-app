@@ -79,6 +79,49 @@ export interface TrackingCentre {
   placement_sides: PlacementSide[];
 }
 
+// Step 2 APIs expect the verified Indian mobile number with +91,
+// matching the phone format saved by distributor registration.
+// Idempotent: normalizing an already-normalized number keeps it unchanged.
+export function normalizeSponsorPhone(value: unknown): string {
+  const raw = String(value ?? "").trim();
+  if (!raw || !/^\+?[\d\s()-]+$/.test(raw)) return "";
+
+  const compact = raw.replace(/[\s()-]/g, "");
+  if (/^\+91\d{10}$/.test(compact)) return compact;
+  if (/^91\d{10}$/.test(compact)) return `+${compact}`;
+  if (/^0\d{10}$/.test(compact)) return `+91${compact.slice(1)}`;
+  if (/^\d{10}$/.test(compact)) return `+91${compact}`;
+  return "";
+}
+
+export interface VerifySponsorRequest {
+  phone: string;
+  sponsor_id: string;
+}
+
+export interface VerifiedSponsor {
+  fullname_masked?: string | null;
+  sponsor_id?: string;
+  distributor_id?: string;
+  sponsor_name?: string | null;
+  distributor_name?: string | null;
+  encrypted_name?: string | null;
+  encrypted_sponsor_name?: string | null;
+  masked_name?: string | null;
+  masked_sponsor_name?: string | null;
+  name?: string | null;
+  full_name?: string | null;
+  expansion_token?: string;
+  placement_access_token?: string;
+}
+
+export interface VerifySponsorResponse extends VerifiedSponsor {
+  status?: boolean | string;
+  success?: boolean;
+  message?: string;
+  data?: VerifiedSponsor;
+}
+
 export interface VerifyPlacementRequest {
   phone: string;
   sponsor_id: string;
@@ -89,15 +132,24 @@ export interface VerifyPlacementRequest {
 }
 
 export interface VerifiedPlacement {
+  // Sponsor's masked name, not the preferred placement distributor's name.
+  fullname_masked?: string | null;
   sponsor_id: string;
   preferred_placement_ba_id: string;
+  // Name of the verified preferred placement distributor.
   distributor_name: string | null;
+  encrypted_name?: string | null;
+  masked_name?: string | null;
+  preferred_placement_name?: string | null;
+  is_in_sponsor_network?: boolean;
+  placement_availability?: string;
   tracking_centres: TrackingCentre[];
 }
 
 export interface VerifyPlacementResponse {
   status: boolean;
   message: string;
+  retryable?: boolean;
   data?: VerifiedPlacement;
 }
 
@@ -250,7 +302,7 @@ export const distributorAuthApi = baseApi.injectEndpoints({
 
     getStepData: builder.query<GetStepDataResponse, GetStepDataRequest>({
       query: ({ step, phone }) => ({
-        url: `/distributor/step-data/${step}/${phone}`,
+        url: `/distributor/step-data/${step}/${encodeURIComponent(phone)}`,
         method: "GET",
       }),
       providesTags: (_result, _error, { step }) => [
@@ -436,7 +488,23 @@ export const distributorAuthApi = baseApi.injectEndpoints({
     // STEP 2 - SPONSOR
     // =================================================
 
-    // Verify button: read available tracking centres and placement sides.
+    // Step 2.1 — verify sponsor independently before choosing placement.
+    verifySponsor: builder.mutation<
+      VerifySponsorResponse,
+      VerifySponsorRequest
+    >({
+      query: (data) => ({
+        url: "/distributor/verify-sponsor",
+        method: "POST",
+        headers: registrationHeaders(),
+        body: {
+          phone: normalizeSponsorPhone(data.phone),
+          sponsor_id: data.sponsor_id.trim(),
+        },
+      }),
+    }),
+
+    // Step 2.2 — verify placement and read available tracking centres and sides.
     // Verification does not save registration or invalidate completed steps.
     verifyDistributorPlacement: builder.mutation<
       VerifyPlacementResponse,
@@ -450,8 +518,8 @@ export const distributorAuthApi = baseApi.injectEndpoints({
           method: "POST",
           headers: registrationHeaders(),
           body: {
-            phone: data.phone,
-            sponsor_id: data.sponsor_id,
+            phone: normalizeSponsorPhone(data.phone),
+            sponsor_id: data.sponsor_id.trim(),
             preferred_placement_ba_id: data.preferred_placement_ba_id,
             ...(data.ba_id ? { ba_id: data.ba_id } : {}),
             ...(data.expansion_token
@@ -475,8 +543,7 @@ export const distributorAuthApi = baseApi.injectEndpoints({
         method: "POST",
         headers: registrationHeaders(),
         body: {
-          // Step 2 requires the verified phone with the leading +.
-          phone: data.phone.startsWith("+") ? data.phone : `+${data.phone}`,
+          phone: normalizeSponsorPhone(data.phone),
           sponsor_id: data.sponsor_id,
           preferred_placement_ba_id: data.preferred_placement_ba_id,
           placement_tracking_centre: data.placement_tracking_centre,
@@ -733,6 +800,7 @@ export const {
   useVerifyPhoneOTPMutation,
   useVerifyEmailOTPMutation,
   useStep1PersonalMutation,
+  useVerifySponsorMutation,
   useVerifyDistributorPlacementMutation,
   useStep2SponsorMutation,
   useStep3AadhaarMutation,

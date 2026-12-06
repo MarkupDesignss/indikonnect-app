@@ -2,7 +2,15 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { PlusCircle, AlertTriangle, X, Loader2, CheckCircle, Users, BadgeCheck } from "lucide-react";
+import {
+  PlusCircle,
+  AlertTriangle,
+  X,
+  Loader2,
+  CheckCircle,
+  Users,
+  BadgeCheck,
+} from "lucide-react";
 import { Input } from "@/components/common/Input";
 import { InfoBox } from "@/features/distributor/registration/components/InfoBox";
 import { FormActions } from "@/features/distributor/registration/components/FormActions";
@@ -13,30 +21,133 @@ import {
   useLazyGetStepDataQuery,
   useCheckDistributorMutation,
   distributorAuthApi,
+  useVerifySponsorMutation,
   useVerifyDistributorPlacementMutation,
+  normalizeSponsorPhone,
+  type VerifySponsorRequest,
+  type VerifySponsorResponse,
   useStep2SponsorMutation,
   type VerifiedPlacement,
   type VerifyPlacementRequest,
+  type VerifyPlacementResponse,
 } from "@/lib/redux/api/distributor/distributorauthApis";
 import authApi from "@/lib/redux/api/authApi";
 
 const theme = {
   font: "'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif",
-  gold: "#F9C744", goldDark: "#E6B33D", goldDeep: "#C9922A",
-  navy: "#06101E", navySoft: "#0B1B2E",
+  gold: "#F9C744",
+  goldDark: "#E6B33D",
+  goldDeep: "#C9922A",
+  navy: "#06101E",
+  navySoft: "#0B1B2E",
 };
 
-// API expects the verified phone without the leading +.
-function normalizePhone(value: unknown): string {
-  const digits = String(value ?? "").replace(/\D/g, "").replace(/^0+/, "");
-  return digits.length === 10 ? `91${digits}` : digits;
+// A bare BA ID may be resolved by the API to a tracking-centre ID.
+// If the user explicitly enters a suffix, require an exact match.
+function matchesVerifiedBaId(entered: string, returned: string): boolean {
+  const input = entered.trim().toUpperCase();
+  const canonical = returned.trim().toUpperCase();
+  if (!input || !canonical) return false;
+  if (input === canonical) return true;
+  return (
+    !input.includes("-") &&
+    /^.+-\d{3}$/.test(canonical) &&
+    canonical.slice(0, -4) === input
+  );
+}
+
+function sponsorDisplayName(response: VerifySponsorResponse): string {
+  const d = response.data;
+  return String(
+    d?.fullname_masked ||
+      response.fullname_masked ||
+      d?.masked_sponsor_name ||
+      d?.masked_name ||
+      d?.encrypted_sponsor_name ||
+      d?.encrypted_name ||
+      response.masked_sponsor_name ||
+      response.masked_name ||
+      response.encrypted_sponsor_name ||
+      response.encrypted_name ||
+      d?.sponsor_name ||
+      d?.distributor_name ||
+      d?.name ||
+      d?.full_name ||
+      response.sponsor_name ||
+      response.distributor_name ||
+      response.name ||
+      response.full_name ||
+      "",
+  );
 }
 
 function errorMessage(error: unknown, fallback: string): string {
-  const e = error as { data?: { message?: string; error?: string; errors?: Record<string, string[] | string> }; message?: string } | undefined;
+  const e = error as
+    | {
+        data?: {
+          message?: string;
+          error?: string;
+          errors?: Record<string, string[] | string>;
+        };
+        message?: string;
+      }
+    | undefined;
   const fields = e?.data?.errors;
   const first = fields && Object.values(fields)[0];
-  return (Array.isArray(first) ? first[0] : first) || e?.data?.message || e?.data?.error || e?.message || fallback;
+  return (
+    (Array.isArray(first) ? first[0] : first) ||
+    e?.data?.message ||
+    e?.data?.error ||
+    e?.message ||
+    fallback
+  );
+}
+
+// Only an explicit boolean flag from the verify-placement response permits retry.
+const PLACEMENT_RETRY_DELAYS = [1000, 2000, 4000] as const;
+
+function isRetryablePlacementError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const body = (error as { data?: unknown }).data;
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    (body as { retryable?: unknown }).retryable === true
+  );
+}
+
+async function verifyPlacementWithRetry(
+  call: () => Promise<VerifyPlacementResponse>,
+  onRetry: (attempt: number) => void,
+  isActive: () => boolean,
+  wait: (ms: number) => Promise<void> = (ms) =>
+    new Promise<void>((resolve) => setTimeout(resolve, ms)),
+): Promise<VerifyPlacementResponse> {
+  for (let attempt = 0; ; attempt++) {
+    if (!isActive()) throw new Error("Placement verification cancelled.");
+    try {
+      const response = await call();
+      // Stop immediately on success, non-retryable failure or exhausted retries.
+      if (
+        response.status === true ||
+        response.retryable !== true ||
+        attempt >= PLACEMENT_RETRY_DELAYS.length
+      ) {
+        return response;
+      }
+    } catch (error) {
+      // RTK Query .unwrap() rejects non-2xx responses; inspect their JSON body.
+      if (
+        !isRetryablePlacementError(error) ||
+        attempt >= PLACEMENT_RETRY_DELAYS.length
+      ) {
+        throw error;
+      }
+    }
+    if (!isActive()) throw new Error("Placement verification cancelled.");
+    onRetry(attempt + 1);
+    await wait(PLACEMENT_RETRY_DELAYS[attempt]!);
+  }
 }
 
 export const SponsorStep: React.FC<StepProps> = ({
@@ -49,6 +160,22 @@ export const SponsorStep: React.FC<StepProps> = ({
 }) => {
   const dispatch = useAppDispatch();
   const [phoneNumber, setPhoneNumber] = useState("");
+  const [subStep, setSubStep] = useState<1 | 2>(1);
+  const [verifiedSponsor, setVerifiedSponsor] = useState<{
+    request: VerifySponsorRequest;
+    name: string;
+    expansionToken?: string;
+    placementAccessToken?: string;
+  } | null>(null);
+  const [placementError, setPlacementError] = useState("");
+  const [placementRetryAttempt, setPlacementRetryAttempt] = useState(0);
+  const placementActiveRef = useRef(true);
+  useEffect(() => {
+    placementActiveRef.current = true;
+    return () => {
+      placementActiveRef.current = false;
+    };
+  }, []);
   const [baId, setBaId] = useState("");
   const [baIdValid, setBaIdValid] = useState(false);
   const [baIdError, setBaIdError] = useState("");
@@ -67,7 +194,7 @@ export const SponsorStep: React.FC<StepProps> = ({
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [isNavigating, setIsNavigating] = useState(false);
   const [operation, setOperation] = useState<
-    "check" | "verify" | "save" | null
+    "check" | "verify-sponsor" | "verify-placement" | "save" | null
   >(null);
   const operationRef = useRef(false);
   const hasNavigatedRef = useRef(false);
@@ -75,18 +202,24 @@ export const SponsorStep: React.FC<StepProps> = ({
   const [checkDistributor] = useCheckDistributorMutation();
   const [getStepData, { isLoading: isLoadingStepData }] =
     useLazyGetStepDataQuery();
+  const [verifySponsor] = useVerifySponsorMutation();
   const [verifyPlacement] = useVerifyDistributorPlacementMutation();
   const [completeStep2] = useStep2SponsorMutation();
 
   const sponsorId = (data.sponsor_id || "").trim();
   const preferredId = preferredBaId.trim();
   const sponsorValid =
+    !!verifiedSponsor &&
+    verifiedSponsor.request.phone === phoneNumber &&
+    verifiedSponsor.request.sponsor_id === sponsorId;
+  const placementValid =
+    sponsorValid &&
     !!verified &&
     !!verifiedRequest &&
     verifiedRequest.phone === phoneNumber &&
     verifiedRequest.sponsor_id === sponsorId &&
     verifiedRequest.preferred_placement_ba_id === preferredId;
-  const centres = sponsorValid ? verified?.tracking_centres || [] : [];
+  const centres = placementValid ? verified?.tracking_centres || [] : [];
   const selectedCentre = centres.find(
     (centre) => centre.value === trackingCentre,
   );
@@ -94,7 +227,8 @@ export const SponsorStep: React.FC<StepProps> = ({
   const selectedSide = sides.find((side) => side.value === placementLeg);
   const busy = !!operation || isNavigating || hydrating || isLoadingStepData;
   const baIdLoading = operation === "check";
-  const sponsorLoading = operation === "verify";
+  const sponsorLoading = operation === "verify-sponsor";
+  const placementLoading = operation === "verify-placement";
   const isSubmitting = operation === "save";
 
   const updateField = (name: string, value: string) => {
@@ -110,21 +244,33 @@ export const SponsorStep: React.FC<StepProps> = ({
     setVerifiedRequest(null);
     setTrackingCentre("");
     setPlacementLeg("");
+    setPlacementError("");
+    savedSelection.current = { centre: "", leg: "" };
+  };
+
+  const clearSponsor = () => {
+    setVerifiedSponsor(null);
     setValidationAttempted(false);
     setSponsorError("");
-    savedSelection.current = { centre: "", leg: "" };
+    setSubStep(1);
+    clearPlacement();
+    setPreferredBaId("");
   };
 
   useEffect(() => {
     let active = true;
     const load = async () => {
       setHydrating(true);
+      clearSponsor();
       const savedPhone =
-        localStorage.getItem("distributor_verified_phone") ||
-        localStorage.getItem("distributor_mobile") ||
-        "";
-      setPhoneNumber(normalizePhone(savedPhone));
-      setPreferredBaId((previous) => previous || data.sponsor_id || "");
+        normalizeSponsorPhone(
+          localStorage.getItem("distributor_verified_phone"),
+        ) || normalizeSponsorPhone(localStorage.getItem("distributor_mobile"));
+      setPhoneNumber(savedPhone);
+      if (savedPhone) {
+        localStorage.setItem("distributor_verified_phone", savedPhone);
+        localStorage.setItem("distributor_mobile", savedPhone);
+      }
       const email =
         data.email || localStorage.getItem("distributor_email") || "";
       try {
@@ -142,15 +288,17 @@ export const SponsorStep: React.FC<StepProps> = ({
           placement_leg?: string;
         };
         if (user.phone) {
-          const phone = normalizePhone(user.phone);
-          setPhoneNumber(phone);
-          localStorage.setItem("distributor_verified_phone", `+${phone}`);
-          localStorage.setItem("distributor_mobile", `+${phone}`);
+          const phone = normalizeSponsorPhone(user.phone);
+          if (phone) {
+            setPhoneNumber(phone);
+            localStorage.setItem("distributor_verified_phone", phone);
+            localStorage.setItem("distributor_mobile", phone);
+          }
         }
         if (user.sponsor_id) {
           const id = String(user.sponsor_id);
           updateField("sponsor_id", id);
-          setPreferredBaId(String(user.preferred_placement_ba_id || id));
+          setPreferredBaId(String(user.preferred_placement_ba_id || ""));
           savedSelection.current = {
             centre: String(user.placement_tracking_centre || ""),
             leg: String(user.placement_leg || ""),
@@ -196,6 +344,8 @@ export const SponsorStep: React.FC<StepProps> = ({
       "distributor_email",
     ];
     itemsToRemove.forEach((item) => localStorage.removeItem(item));
+    sessionStorage.removeItem("distributor_placement_access_token");
+    clearSponsorRelatedLocalStorage();
     try {
       dispatch(distributorAuthApi.util.resetApiState());
       dispatch(authApi.util.resetApiState());
@@ -233,7 +383,7 @@ export const SponsorStep: React.FC<StepProps> = ({
     setBaIdValid(false);
     setBaIdValidationAttempted(false);
     if (isSponsorAutoFilled) {
-      clearPlacement();
+      clearSponsor();
       setIsSponsorAutoFilled(false);
       updateField("sponsor_id", "");
       setPreferredBaId("");
@@ -247,7 +397,7 @@ export const SponsorStep: React.FC<StepProps> = ({
     setBaIdError("");
     setBaIdValid(false);
     setBaIdValidationAttempted(false);
-    clearPlacement();
+    clearSponsor();
     try {
       const response = await checkDistributor({
         distributor_id: baId.trim(),
@@ -266,7 +416,7 @@ export const SponsorStep: React.FC<StepProps> = ({
       }
       const id = String(response.sponsor_id);
       updateField("sponsor_id", id);
-      setPreferredBaId(id);
+      setPreferredBaId("");
       setIsDataLoadedFromAPI(false);
       setIsSponsorAutoFilled(true);
       setBaIdValid(true);
@@ -292,9 +442,7 @@ export const SponsorStep: React.FC<StepProps> = ({
 
   const handleSponsorChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (busy) return;
-    clearPlacement();
-    if (!preferredBaId.trim() || preferredId === sponsorId)
-      setPreferredBaId(e.target.value);
+    clearSponsor();
     setIsSponsorAutoFilled(false);
     setIsDataLoadedFromAPI(false);
     onChange(e);
@@ -306,13 +454,71 @@ export const SponsorStep: React.FC<StepProps> = ({
     setPreferredBaId(e.target.value);
   };
 
-  // VERIFY ONLY: never save Step 2 or navigate here.
+  // Step 2.1: verify sponsor without submitting the registration step.
+  const handleVerifySponsor = async () => {
+    if (busy || operationRef.current || !phoneNumber || !sponsorId) return;
+    operationRef.current = true;
+    setOperation("verify-sponsor");
+    setSponsorError("");
+    setVerifiedSponsor(null);
+    // Existing saved placement can be reverified only after sponsor succeeds.
+    const previous = {
+      centre: trackingCentre || savedSelection.current.centre,
+      leg: placementLeg || savedSelection.current.leg,
+    };
+    clearPlacement();
+    savedSelection.current = previous;
+    updateField("sponsor_name", "");
+    const request: VerifySponsorRequest = {
+      phone: phoneNumber,
+      sponsor_id: sponsorId,
+    };
+    try {
+      const response = await verifySponsor(request).unwrap();
+      if (!(
+        response.status === true ||
+        response.status === "success" ||
+        response.success === true
+      )) {
+        throw new Error(response.message || "Sponsor verification failed.");
+      }
+      const returnedId = response.data?.sponsor_id || response.sponsor_id;
+      if (returnedId && !matchesVerifiedBaId(sponsorId, returnedId)) {
+        throw new Error("The verified Sponsor ID does not match your entry.");
+      }
+      const name = sponsorDisplayName(response);
+      setVerifiedSponsor({
+        request,
+        name,
+        expansionToken:
+          response.data?.expansion_token || response.expansion_token,
+        placementAccessToken:
+          response.data?.placement_access_token ||
+          response.placement_access_token,
+      });
+      updateField("sponsor_name", name);
+      toast(response.message || "Sponsor verified successfully.", "success");
+    } catch (error) {
+      const message = errorMessage(
+        error,
+        "Unable to verify sponsor. Please try again.",
+      );
+      setSponsorError(message);
+      toast(message, "error");
+    } finally {
+      setValidationAttempted(true);
+      setOperation(null);
+      operationRef.current = false;
+    }
+  };
+
+  // Step 2.2: verify the manually entered preferred placement BA ID.
   const handleVerify = async () => {
     if (busy || operationRef.current || hasNavigatedRef.current) return;
-    if (!phoneNumber || !sponsorId || !preferredId) {
+    if (!sponsorValid || !phoneNumber || !sponsorId || !preferredId) {
       const message =
         "Verified phone, Sponsor ID and Preferred Placement BA ID are required.";
-      setSponsorError(message);
+      setPlacementError(message);
       toast(message, "error");
       return;
     }
@@ -320,29 +526,69 @@ export const SponsorStep: React.FC<StepProps> = ({
       phone: phoneNumber,
       sponsor_id: sponsorId,
       preferred_placement_ba_id: preferredId,
+      ...(verifiedSponsor?.expansionToken
+        ? { expansion_token: verifiedSponsor.expansionToken }
+        : {}),
+      ...(verifiedSponsor?.placementAccessToken
+        ? { placement_access_token: verifiedSponsor.placementAccessToken }
+        : {}),
+      ...(baIdValid && baId.trim() ? { ba_id: baId.trim() } : {}),
     };
     operationRef.current = true;
-    setOperation("verify");
+    setOperation("verify-placement");
+    setPlacementRetryAttempt(0);
     const previous = {
       centre: trackingCentre || savedSelection.current.centre,
       leg: placementLeg || savedSelection.current.leg,
     };
     clearPlacement();
     try {
-      const response = await verifyPlacement(request).unwrap();
+      const response = await verifyPlacementWithRetry(
+        () => verifyPlacement(request).unwrap(),
+        setPlacementRetryAttempt,
+        () => placementActiveRef.current,
+      );
+      if (!placementActiveRef.current) return;
       const result = response.data;
-      if (
-        response.status !== true ||
-        !result ||
-        !result.sponsor_id ||
-        !result.preferred_placement_ba_id ||
-        !Array.isArray(result.tracking_centres)
-      ) {
+      if (response.status !== true) {
         throw new Error(response.message || "Placement verification failed.");
+      }
+      // A successful HTTP/API response must still contain valid placement data.
+      // Never use a success message as a frontend validation error.
+      if (
+        !result ||
+        typeof result.sponsor_id !== "string" ||
+        typeof result.preferred_placement_ba_id !== "string" ||
+        !result.sponsor_id.trim() ||
+        !result.preferred_placement_ba_id.trim() ||
+        !Array.isArray(result.tracking_centres) ||
+        result.tracking_centres.some(
+          (centre) =>
+            !centre ||
+            typeof centre.value !== "string" ||
+            !Array.isArray(centre.placement_sides),
+        )
+      ) {
+        throw new Error(
+          "The server returned incomplete placement details. Please verify again.",
+        );
+      }
+      if (!matchesVerifiedBaId(request.sponsor_id, result.sponsor_id)) {
+        throw new Error("The verified Sponsor ID does not match your entry.");
+      }
+      if (
+        !matchesVerifiedBaId(
+          request.preferred_placement_ba_id,
+          result.preferred_placement_ba_id,
+        )
+      ) {
+        throw new Error(
+          "The verified Preferred Placement BA ID does not match your entry.",
+        );
       }
       setVerified(result);
       setVerifiedRequest(request);
-      updateField("sponsor_name", result.distributor_name || result.sponsor_id);
+      // Keep sponsor_name from Step 2.1; placement name belongs to Step 2.2.
       const previousCentre = result.tracking_centres.find(
         (centre) => centre.value === previous.centre,
       );
@@ -360,15 +606,18 @@ export const SponsorStep: React.FC<StepProps> = ({
         "success",
       );
     } catch (error) {
+      if (!placementActiveRef.current) return;
       const message = errorMessage(
         error,
         "Placement verification failed. Please try again.",
       );
-      setSponsorError(message);
+      setPlacementError(message);
       toast(message, "error");
     } finally {
-      setValidationAttempted(true);
-      setOperation(null);
+      if (placementActiveRef.current) {
+        setPlacementRetryAttempt(0);
+        setOperation(null);
+      }
       operationRef.current = false;
     }
   };
@@ -377,11 +626,16 @@ export const SponsorStep: React.FC<StepProps> = ({
     !busy &&
     !!phoneNumber &&
     sponsorValid &&
-    !!selectedCentre &&
-    !!selectedSide;
+    (subStep === 1 || (placementValid && !!selectedCentre && !!selectedSide));
 
   // FINAL SAVE: only successful step2-sponsor response can advance to Step 3.
   const handleNext = async () => {
+    if (operationRef.current || !isContinueEnabled() || hasNavigatedRef.current)
+      return;
+    if (subStep === 1) {
+      setSubStep(2);
+      return;
+    }
     if (
       operationRef.current ||
       hasNavigatedRef.current ||
@@ -393,7 +647,7 @@ export const SponsorStep: React.FC<StepProps> = ({
       return;
     operationRef.current = true;
     setOperation("save");
-    setSponsorError("");
+    setPlacementError("");
     try {
       const response = await completeStep2({
         phone: phoneNumber,
@@ -419,7 +673,7 @@ export const SponsorStep: React.FC<StepProps> = ({
         error,
         "Unable to complete Step 2. Please try again.",
       );
-      setSponsorError(message);
+      setPlacementError(message);
       toast(message, "error");
     } finally {
       setOperation(null);
@@ -463,11 +717,15 @@ export const SponsorStep: React.FC<StepProps> = ({
                       <Users className="w-4 sm:w-5 h-4 sm:h-5 text-[var(--navy)]" />
                     </div>
                     <h2 className="text-lg sm:text-2xl font-bold tracking-tight text-[var(--navy)]">
-                      Sponsor Information
+                      {subStep === 1
+                        ? "Sponsor Verification"
+                        : "Preferred Placement"}
                     </h2>
                   </div>
                   <p className="text-xs sm:text-sm text-gray-500 font-medium">
-                    Identify who introduced you to the network
+                    {subStep === 1
+                      ? "Identify who introduced you to the network"
+                      : "Choose your preferred position in the sponsor network"}
                   </p>
                   {isLoadingStepData && (
                     <div className="flex items-center justify-start gap-2 mt-2 text-xs sm:text-sm text-gray-500">
@@ -477,7 +735,7 @@ export const SponsorStep: React.FC<StepProps> = ({
                   )}
                   {isDataLoadedFromAPI && (
                     <div className="mt-2 text-[10px] sm:text-xs font-semibold text-blue-600 bg-blue-50 py-1 px-2 sm:px-3 rounded-full inline-block">
-                      Existing data loaded — please verify placement
+                      Existing data loaded — please reverify
                     </div>
                   )}
                 </div>
@@ -494,244 +752,333 @@ export const SponsorStep: React.FC<StepProps> = ({
                 </button>
               </div>
 
+              <div
+                className="grid grid-cols-2 gap-2"
+                aria-label="Step 2 progress"
+              >
+                {([1, 2] as const).map((step) => (
+                  <button
+                    key={step}
+                    type="button"
+                    disabled={busy || (step === 2 && !sponsorValid)}
+                    onClick={() => setSubStep(step)}
+                    aria-current={subStep === step ? "step" : undefined}
+                    className={`rounded-xl border p-3 text-left text-xs font-semibold transition-colors disabled:opacity-50 ${subStep === step ? "border-[var(--gold)] bg-[#FFFBEF] text-[var(--navy)]" : "border-gray-200 bg-white text-gray-600"}`}
+                  >
+                    <span className="block text-sm">Step 2.{step}</span>
+                    {step === 1
+                      ? "Sponsor Verification"
+                      : "Preferred Placement"}
+                    {((step === 1 && sponsorValid) ||
+                      (step === 2 && placementValid)) && (
+                      <CheckCircle className="mt-1 h-4 w-4 text-emerald-600" />
+                    )}
+                  </button>
+                ))}
+              </div>
               <InfoBox type="info" title="Why this is needed">
-                Verify your sponsor and preferred placement, then select an
-                available tracking centre and placement side.
+                {subStep === 1
+                  ? "Verify your sponsor before selecting a placement."
+                  : "Enter a preferred BA ID within your sponsor network, verify it, and select an available tracking centre and placement side."}
               </InfoBox>
 
               <div className="space-y-3 sm:space-y-4">
-                {/* BA ID (OPTIONAL) */}
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <label className="text-sm font-medium text-gray-700">
-                      BA ID
-                    </label>
-                    <span className="text-[10px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
-                      OPTIONAL
-                    </span>
-                  </div>
+                {subStep === 1 && (
+                  <>
+                    {/* BA ID (OPTIONAL) */}
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <label className="text-sm font-medium text-gray-700">
+                          BA ID
+                        </label>
+                        <span className="text-[10px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
+                          OPTIONAL
+                        </span>
+                      </div>
 
-                  <div className="flex gap-2">
-                    <div className="flex-1">
+                      <div className="flex gap-2">
+                        <div className="flex-1">
+                          <Input
+                            name="ba_id"
+                            value={baId}
+                            onChange={handleBaIdChange}
+                            error={baIdError}
+                            placeholder="Enter your BA ID"
+                            disabled={busy}
+                            className={`w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 transition-all duration-200 text-sm sm:text-base ${
+                              baIdValid
+                                ? "border-emerald-400 bg-emerald-50/60"
+                                : baIdValidationAttempted && !baIdValid
+                                  ? "border-red-400 bg-red-50/60"
+                                  : ""
+                            }`}
+                          />
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleCheckBaId}
+                          disabled={isCheckButtonDisabled}
+                          className="h-12 sm:h-14 px-3 sm:px-5 rounded-xl font-semibold text-sm sm:text-base bg-[var(--navy)] text-white hover:bg-[var(--navy-soft)] disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center gap-2 whitespace-nowrap"
+                        >
+                          {baIdLoading ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>Checking...</span>
+                            </>
+                          ) : isSponsorAutoFilled && baIdValid ? (
+                            <>
+                              <CheckCircle className="w-4 h-4" />
+                              <span>Checked</span>
+                            </>
+                          ) : (
+                            <>
+                              <BadgeCheck className="w-4 h-4" />
+                              <span>Check</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* SPONSOR ID (MANDATORY) */}
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <label className="text-sm font-medium text-gray-700">
+                          Sponsor ID
+                        </label>
+                        <span className="text-[10px] font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
+                          REQUIRED
+                        </span>
+                      </div>
+
                       <Input
-                        name="ba_id"
-                        value={baId}
-                        onChange={handleBaIdChange}
-                        error={baIdError}
-                        placeholder="Enter your BA ID"
-                        disabled={busy}
+                        name="sponsor_id"
+                        value={data.sponsor_id || ""}
+                        onChange={handleSponsorChange}
+                        error={errors.sponsor_id}
+                        placeholder={
+                          isDataLoadedFromAPI
+                            ? "Loaded from saved data"
+                            : isSponsorAutoFilled
+                              ? "Auto-filled from BA ID"
+                              : "Enter your sponsor's distributor ID"
+                        }
+                        required
+                        disabled={isSponsorInputDisabled}
                         className={`w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 transition-all duration-200 text-sm sm:text-base ${
-                          baIdValid
+                          sponsorValid
                             ? "border-emerald-400 bg-emerald-50/60"
-                            : baIdValidationAttempted && !baIdValid
+                            : validationAttempted && !sponsorValid
                               ? "border-red-400 bg-red-50/60"
-                              : ""
-                        }`}
+                              : isDataLoadedFromAPI
+                                ? "border-blue-400 bg-blue-50/60"
+                                : ""
+                        } ${isSponsorInputDisabled ? "cursor-not-allowed opacity-90" : ""}`}
                       />
+
+                      {!phoneNumber && (
+                        <div className="bg-amber-50/80 p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-amber-200 text-xs sm:text-sm text-amber-700 flex items-center gap-2 sm:gap-2.5 font-medium">
+                          <span className="text-base sm:text-lg flex-shrink-0">
+                            ⚠️
+                          </span>
+                          <span>
+                            Phone number not found. Please go back and verify
+                            your mobile.
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <button
                       type="button"
-                      onClick={handleCheckBaId}
-                      disabled={isCheckButtonDisabled}
-                      className="h-12 sm:h-14 px-3 sm:px-5 rounded-xl font-semibold text-sm sm:text-base bg-[var(--navy)] text-white hover:bg-[var(--navy-soft)] disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center gap-2 whitespace-nowrap"
+                      onClick={handleVerifySponsor}
+                      disabled={busy || !phoneNumber || !sponsorId}
+                      className="w-full h-12 rounded-xl font-semibold bg-[var(--navy)] text-white hover:bg-[var(--navy-soft)] disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
                     >
-                      {baIdLoading ? (
+                      {sponsorLoading ? (
                         <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>Checking...</span>
+                          <Loader2 className="w-4 h-4 animate-spin" /> Verifying
+                          sponsor...
                         </>
-                      ) : isSponsorAutoFilled && baIdValid ? (
+                      ) : sponsorValid ? (
                         <>
-                          <CheckCircle className="w-4 h-4" />
-                          <span>Checked</span>
+                          <CheckCircle className="w-4 h-4" /> Sponsor verified —
+                          verify again
                         </>
                       ) : (
                         <>
-                          <BadgeCheck className="w-4 h-4" />
-                          <span>Check</span>
+                          <BadgeCheck className="w-4 h-4" /> Verify Sponsor
                         </>
                       )}
                     </button>
-                  </div>
-                </div>
-
-                {/* SPONSOR ID (MANDATORY) */}
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <label className="text-sm font-medium text-gray-700">
-                      Sponsor ID
-                    </label>
-                    <span className="text-[10px] font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
-                      REQUIRED
-                    </span>
-                  </div>
-
-                  <Input
-                    name="sponsor_id"
-                    value={data.sponsor_id || ""}
-                    onChange={handleSponsorChange}
-                    error={errors.sponsor_id}
-                    placeholder={
-                      isDataLoadedFromAPI
-                        ? "Loaded from saved data"
-                        : isSponsorAutoFilled
-                          ? "Auto-filled from BA ID"
-                          : "Enter your sponsor's distributor ID"
-                    }
-                    required
-                    disabled={isSponsorInputDisabled}
-                    className={`w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 transition-all duration-200 text-sm sm:text-base ${
-                      sponsorValid
-                        ? "border-emerald-400 bg-emerald-50/60"
-                        : validationAttempted && !sponsorValid
-                          ? "border-red-400 bg-red-50/60"
-                          : isDataLoadedFromAPI
-                            ? "border-blue-400 bg-blue-50/60"
-                            : ""
-                    } ${isSponsorInputDisabled ? "cursor-not-allowed opacity-90" : ""}`}
-                  />
-
-                  {!phoneNumber && (
-                    <div className="bg-amber-50/80 p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-amber-200 text-xs sm:text-sm text-amber-700 flex items-center gap-2 sm:gap-2.5 font-medium">
-                      <span className="text-base sm:text-lg flex-shrink-0">
-                        ⚠️
-                      </span>
-                      <span>
-                        Phone number not found. Please go back and verify your
-                        mobile.
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {/* PREFERRED PLACEMENT BA ID */}
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-gray-700">
-                    Preferred Placement BA ID{" "}
-                    <span className="text-red-600">*</span>
-                  </label>
-                  <Input
-                    name="preferred_placement_ba_id"
-                    value={preferredBaId}
-                    onChange={handlePreferredChange}
-                    placeholder="Enter preferred placement BA ID"
-                    required
-                    disabled={busy}
-                    className="w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleVerify}
-                    disabled={
-                      busy || !phoneNumber || !sponsorId || !preferredId
-                    }
-                    className="w-full h-12 rounded-xl font-semibold bg-[var(--navy)] text-white hover:bg-[var(--navy-soft)] disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
-                  >
-                    {sponsorLoading ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />{" "}
-                        Verifying...
-                      </>
-                    ) : sponsorValid ? (
-                      <>
-                        <CheckCircle className="w-4 h-4" /> Verified — verify
-                        again
-                      </>
-                    ) : (
-                      <>
-                        <BadgeCheck className="w-4 h-4" /> Verify
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                {sponsorValid && verified && (
-                  <div className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4">
-                    <div className="flex items-center gap-2 text-sm font-semibold text-emerald-700">
-                      <CheckCircle className="w-4 h-4" /> Distributor verified
-                      successfully
-                    </div>
-                    {verified.distributor_name && (
-                      <p className="text-sm text-gray-700">
-                        Distributor Name: {verified.distributor_name}
-                      </p>
-                    )}
-                    <div className="space-y-1">
-                      <label
-                        htmlFor="placement_tracking_centre"
-                        className="text-sm font-medium text-gray-700"
-                      >
-                        Tracking Centre <span className="text-red-600">*</span>
-                      </label>
-                      <select
-                        id="placement_tracking_centre"
-                        name="placement_tracking_centre"
-                        value={trackingCentre}
-                        disabled={busy || !centres.length}
-                        onChange={(e) => {
-                          setTrackingCentre(e.target.value);
-                          setPlacementLeg("");
-                          setSponsorError("");
-                        }}
-                        className={selectClass}
-                      >
-                        <option value="">Select tracking centre</option>
-                        {centres.map((centre) => (
-                          <option key={centre.value} value={centre.value}>
-                            {centre.label} — {centre.ba_id}
-                          </option>
-                        ))}
-                      </select>
-                      {!centres.length && (
-                        <p className="text-sm text-amber-700">
-                          No tracking centres available.
+                    {sponsorValid && verifiedSponsor && (
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-1">
+                        <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700">
+                          <CheckCircle className="w-4 h-4" /> Sponsor verified
+                          successfully
                         </p>
-                      )}
-                    </div>
-                    <div className="space-y-1">
-                      <label
-                        htmlFor="placement_leg"
-                        className="text-sm font-medium text-gray-700"
-                      >
-                        Placement Side <span className="text-red-600">*</span>
-                      </label>
-                      <select
-                        id="placement_leg"
-                        name="placement_leg"
-                        value={placementLeg}
-                        disabled={busy || !selectedCentre || !sides.length}
-                        onChange={(e) => {
-                          setPlacementLeg(e.target.value);
-                          setSponsorError("");
-                        }}
-                        className={selectClass}
-                      >
-                        <option value="">Select placement side</option>
-                        {sides.map((side) => (
-                          <option key={side.value} value={side.value}>
-                            {side.label}
-                          </option>
-                        ))}
-                      </select>
-                      {selectedCentre && !sides.length && (
-                        <p className="text-sm text-amber-700">
-                          No placement sides available for this tracking centre.
+                        <p className="text-sm text-gray-700">
+                          Sponsor ID: {sponsorId}
                         </p>
-                      )}
-                    </div>
-                  </div>
+                        {verifiedSponsor.name && (
+                          <p className="text-sm text-gray-700">
+                            Sponsor Name: {verifiedSponsor.name}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </>
                 )}
+                {subStep === 2 && sponsorValid && (
+                  <>
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                      <p className="flex items-center gap-2 font-semibold">
+                        <CheckCircle className="w-4 h-4" /> Verified Sponsor:{" "}
+                        {sponsorId}
+                      </p>
+                      {verifiedSponsor?.name && (
+                        <p className="mt-1">{verifiedSponsor.name}</p>
+                      )}
+                    </div>
+                    {/* PREFERRED PLACEMENT BA ID */}
+                    <div className="space-y-2">
+                      <label className="text-sm font-medium text-gray-700">
+                        Preferred Placement BA ID{" "}
+                        <span className="text-red-600">*</span>
+                      </label>
+                      <Input
+                        name="preferred_placement_ba_id"
+                        value={preferredBaId}
+                        onChange={handlePreferredChange}
+                        placeholder="Enter preferred placement BA ID"
+                        required
+                        disabled={busy}
+                        className="w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleVerify}
+                        disabled={
+                          busy || !phoneNumber || !sponsorValid || !preferredId
+                        }
+                        className="w-full h-12 rounded-xl font-semibold bg-[var(--navy)] text-white hover:bg-[var(--navy-soft)] disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
+                      >
+                        {placementLoading ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />{" "}
+                            {placementRetryAttempt > 0
+                              ? `Retrying (${placementRetryAttempt}/${PLACEMENT_RETRY_DELAYS.length})...`
+                              : "Verifying..."}
+                          </>
+                        ) : placementValid ? (
+                          <>
+                            <CheckCircle className="w-4 h-4" /> Verified —
+                            verify again
+                          </>
+                        ) : (
+                          <>
+                            <BadgeCheck className="w-4 h-4" /> Verify Placement
+                          </>
+                        )}
+                      </button>
+                    </div>
 
-                {sponsorError && (
+                    {placementValid && verified && (
+                      <div className="space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4">
+                        <div className="flex items-center gap-2 text-sm font-semibold text-emerald-700">
+                          <CheckCircle className="w-4 h-4" /> Distributor
+                          verified successfully
+                        </div>
+                        <p className="text-sm text-gray-700">
+                          Placement BA ID: {verified.preferred_placement_ba_id}
+                        </p>
+                        <p className="text-sm text-gray-700">
+                          Distributor Name:{" "}
+                          {verified.distributor_name?.trim() ||
+                            "Name unavailable"}
+                        </p>
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="placement_tracking_centre"
+                            className="text-sm font-medium text-gray-700"
+                          >
+                            Tracking Centre{" "}
+                            <span className="text-red-600">*</span>
+                          </label>
+                          <select
+                            id="placement_tracking_centre"
+                            name="placement_tracking_centre"
+                            value={trackingCentre}
+                            disabled={busy || !centres.length}
+                            onChange={(e) => {
+                              setTrackingCentre(e.target.value);
+                              setPlacementLeg("");
+                              setPlacementError("");
+                            }}
+                            className={selectClass}
+                          >
+                            <option value="">Select tracking centre</option>
+                            {centres.map((centre) => (
+                              <option key={centre.value} value={centre.value}>
+                                {centre.label} — {centre.ba_id}
+                              </option>
+                            ))}
+                          </select>
+                          {!centres.length && (
+                            <p className="text-sm text-amber-700">
+                              No tracking centres available.
+                            </p>
+                          )}
+                        </div>
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="placement_leg"
+                            className="text-sm font-medium text-gray-700"
+                          >
+                            Placement Side{" "}
+                            <span className="text-red-600">*</span>
+                          </label>
+                          <select
+                            id="placement_leg"
+                            name="placement_leg"
+                            value={placementLeg}
+                            disabled={busy || !selectedCentre || !sides.length}
+                            onChange={(e) => {
+                              setPlacementLeg(e.target.value);
+                              setPlacementError("");
+                            }}
+                            className={selectClass}
+                          >
+                            <option value="">Select placement side</option>
+                            {sides.map((side) => (
+                              <option key={side.value} value={side.value}>
+                                {side.label}
+                              </option>
+                            ))}
+                          </select>
+                          {selectedCentre && !sides.length && (
+                            <p className="text-sm text-amber-700">
+                              No placement sides available for this tracking
+                              centre.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+                {(subStep === 1 ? sponsorError : placementError) && (
                   <p role="alert" className="text-sm text-red-600">
-                    {sponsorError}
+                    {subStep === 1 ? sponsorError : placementError}
                   </p>
                 )}
 
                 <FormActions
                   onBack={() => {
-                    if (!busy && !operationRef.current) onBack?.();
+                    if (busy || operationRef.current) return;
+                    if (subStep === 2) setSubStep(1);
+                    else onBack?.();
                   }}
                   onNext={handleNext}
                   isNextDisabled={!isContinueEnabled()}
@@ -741,7 +1088,9 @@ export const SponsorStep: React.FC<StepProps> = ({
                       ? "Loading next step..."
                       : isSubmitting
                         ? "Saving..."
-                        : "Continue →"
+                        : subStep === 1
+                          ? "Continue to Step 2.2 →"
+                          : "Continue →"
                   }
                 />
               </div>
