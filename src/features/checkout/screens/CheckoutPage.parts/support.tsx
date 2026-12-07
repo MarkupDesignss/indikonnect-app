@@ -3,7 +3,6 @@
 import { SiAxisbank, SiHdfcbank, SiRazorpay } from "react-icons/si";
 import { type HdfcApiResult } from "@/lib/redux/api/checkoutApi";
 
-
 export interface CheckoutSummaryItem {
   product_id: number;
   allowed_purchsed?: number | string | boolean | null;
@@ -34,10 +33,8 @@ export interface CheckoutSummaryItem {
   igst: number;
   total_tax: number;
   line_total: number;
-
   commission_value?: string | number | null;
   commission_total?: string | number | null;
-
   primary_image?: string;
   images?: {
     id: number;
@@ -48,21 +45,18 @@ export interface CheckoutSummaryItem {
   }[];
 }
 
-
 export interface CheckoutSummaryData {
   checkout_type?: "cart" | "buy_now";
   subtotal: number;
   coupon_discount: number;
   subtotal_after_discount: number;
   total_tax: number;
-  shipping_cost: number;         // ✅ Shipping charge
-  service_charge?: number;       // ✅ Service charge (NEW — separate field)
+  shipping_cost: number;
+  service_charge?: number;
   subtotal_after_discount_and_tax: number;
   grand_total: number;
   items: CheckoutSummaryItem[];
-
   total_commission?: string | number | null;
-
   product_tax_breakdown?: Record<string, any>;
   tax_by_category?: {
     category: string;
@@ -75,6 +69,8 @@ export interface CheckoutSummaryData {
     is_gst: boolean;
   }[];
   tax_breakdown?: any[];
+  ignite_cv_preview?: any;
+  ignite_cv_preview_error?: string | null;
 }
 
 export interface RazorpayOrderData {
@@ -85,13 +81,13 @@ export interface RazorpayOrderData {
   razorpayKey: string;
 }
 
-
 export type PaymentGatewayId =
-  "freecharge-axis" | "hdfc-ie" | "hdfc-sg" | "razorpay-axis";
-
+  | "freecharge-axis"
+  | "hdfc-ie"
+  | "hdfc-sg"
+  | "razorpay-axis";
 
 export type PaymentGatewayKind = "razorpay" | "hdfc" | "axispg";
-
 
 export interface PaymentGatewayOption {
   id: PaymentGatewayId;
@@ -102,8 +98,8 @@ export interface PaymentGatewayOption {
   kind: PaymentGatewayKind;
   icon: "axis" | "hdfc" | "razorpay";
   tag?: string;
+  disabled?: boolean;
 }
-
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants
@@ -111,11 +107,6 @@ export interface PaymentGatewayOption {
 
 export const INK = "#111827";
 
-
-// The backend returns the signed Axis PG fields in `axispg_checkout`.
-// Freecharge uses separate checkout hosts for sandbox and production.
-// Set NEXT_PUBLIC_AXISPG_ENV=production in the production build after the
-// production merchant credentials have been enabled.
 export const AXISPG_ENDPOINTS = {
   sandbox: "https://sandbox-axispg.freecharge.in/payment/v1/checkout",
   production: "https://secure-axispg.freecharge.in/payment/v1/checkout",
@@ -126,26 +117,14 @@ export const AXISPG_ENV =
     ? "production"
     : "sandbox";
 
-export const AXISPG_CHECKOUT_URL =
-  AXISPG_ENDPOINTS[AXISPG_ENV];
-
+export const AXISPG_CHECKOUT_URL = AXISPG_ENDPOINTS[AXISPG_ENV];
 
 export type AxisPgPaymentTarget = {
   window: Window;
 };
 
-
+// Razorpay is intentionally first and is the default selected gateway.
 export const PAYMENT_GATEWAY_OPTIONS: PaymentGatewayOption[] = [
-  {
-    id: "freecharge-axis",
-    settingKey: "Freecharge(Axis)",
-    title: "Freecharge",
-    description: "Pay securely via Freecharge checkout gateway.",
-    paymentGateway: "axispg",
-    kind: "axispg",
-    icon: "axis",
-    tag: "Axis",
-  },
   {
     id: "razorpay-axis",
     settingKey: "Razorpay (Axis)",
@@ -157,6 +136,17 @@ export const PAYMENT_GATEWAY_OPTIONS: PaymentGatewayOption[] = [
     tag: "Axis",
   },
   {
+    id: "freecharge-axis",
+    settingKey: "Freecharge(Axis)",
+    title: "Freecharge",
+    description: "Pay securely via Freecharge checkout gateway.",
+    paymentGateway: "axispg",
+    kind: "axispg",
+    icon: "axis",
+    tag: "Axis",
+    disabled: true,
+  },
+  {
     id: "hdfc-ie",
     settingKey: "HDFC_IE",
     title: "HDFC Bank",
@@ -165,7 +155,7 @@ export const PAYMENT_GATEWAY_OPTIONS: PaymentGatewayOption[] = [
     kind: "hdfc",
     icon: "hdfc",
     tag: "India",
-    disabled: true, // Add a flag to indicate it's disabled
+    disabled: true,
   },
   {
     id: "hdfc-sg",
@@ -176,7 +166,7 @@ export const PAYMENT_GATEWAY_OPTIONS: PaymentGatewayOption[] = [
     kind: "hdfc",
     icon: "hdfc",
     tag: "Singapore",
-    disabled: true, // Add a flag to indicate it's disabled
+    disabled: true,
   },
 ];
 
@@ -184,17 +174,11 @@ export const PAYMENT_GATEWAY_OPTIONS: PaymentGatewayOption[] = [
 // Utility helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * Open the payment tab synchronously from the Place Order / Retry click.
- * This avoids popup blockers after the checkout API request has completed.
- */
 export function openAxisPgPaymentTab(): AxisPgPaymentTarget | null {
   const paymentWindow = window.open("", "_blank");
-
   if (!paymentWindow) return null;
 
   try {
-    // Do not let the external payment page access the checkout window.
     paymentWindow.opener = null;
     paymentWindow.document.title = "Secure Freecharge Payment";
 
@@ -204,14 +188,15 @@ export function openAxisPgPaymentTab(): AxisPgPaymentTarget | null {
       "display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;font:500 16px Arial,sans-serif;color:#173e2b;background:#f7faf8;text-align:center";
     paymentWindow.document.body.replaceChildren(message);
   } catch {
-    // The payment tab can still be targeted even if its temporary message fails.
+    // The payment tab can still be targeted if the temporary message fails.
   }
 
   return { window: paymentWindow };
 }
 
-
-export function closeAxisPgPaymentTab(target: AxisPgPaymentTarget | null): void {
+export function closeAxisPgPaymentTab(
+  target: AxisPgPaymentTarget | null
+): void {
   if (!target) return;
 
   try {
@@ -221,10 +206,8 @@ export function closeAxisPgPaymentTab(target: AxisPgPaymentTarget | null): void 
   }
 }
 
-
-
 export function getAxisPgFields(
-  checkoutPayload: unknown,
+  checkoutPayload: unknown
 ): Array<{ name: string; value: string }> {
   const parseObject = (value: unknown): Record<string, any> | null => {
     let parsed = value;
@@ -240,7 +223,11 @@ export function getAxisPgFields(
       }
     }
 
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed)
+    ) {
       return null;
     }
 
@@ -248,14 +235,10 @@ export function getAxisPgFields(
   };
 
   const root = parseObject(checkoutPayload);
-
   if (!root) {
     throw new Error("Invalid Freecharge checkout response.");
   }
 
-  // APIs may return the signed fields directly or wrap them in `payload`,
-  // `data`, or `axispg_checkout`. Inspect known wrappers without changing
-  // either signed value.
   const candidates: unknown[] = [
     root,
     root.payload,
@@ -270,11 +253,19 @@ export function getAxisPgFields(
     if (!source) continue;
 
     const clientId = String(
-      source.clientId ?? source.client_id ?? root.clientId ?? root.client_id ?? "",
+      source.clientId ??
+        source.client_id ??
+        root.clientId ??
+        root.client_id ??
+        ""
     ).trim();
 
     const encData = String(
-      source.encData ?? source.enc_data ?? root.encData ?? root.enc_data ?? "",
+      source.encData ??
+        source.enc_data ??
+        root.encData ??
+        root.enc_data ??
+        ""
     ).trim();
 
     if (clientId && encData) {
@@ -286,33 +277,36 @@ export function getAxisPgFields(
   }
 
   throw new Error(
-    "Freecharge checkout details are incomplete. The API must return both clientId and encData.",
+    "Freecharge checkout details are incomplete. The API must return both clientId and encData."
   );
 }
-
 
 export const formatPrice = (value: any): string => {
   const amount = Number(value || 0);
 
-  return `${amount.toLocaleString("en-IN", {
+  return amount.toLocaleString("en-IN", {
     maximumFractionDigits: 0,
-  })}`;
+  });
 };
 
-
 export const formatPoints = (value: number): string =>
-  Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  Number(value || 0).toLocaleString("en-IN", {
+    maximumFractionDigits: 2,
+  });
 
-
-export const getErrorMessage = (error: any, fallback: string): string =>
+export const getErrorMessage = (
+  error: any,
+  fallback: string
+): string =>
   error?.data?.message ||
   error?.error?.data?.message ||
   error?.data?.error ||
   error?.message ||
   fallback;
 
-
-export const pickCommissionValue = (source: any): number | null => {
+export const pickCommissionValue = (
+  source: any
+): number | null => {
   if (!source || typeof source !== "object") return null;
 
   const candidates = [
@@ -327,83 +321,126 @@ export const pickCommissionValue = (source: any): number | null => {
     source.variant?.commission,
   ];
 
-  for (const c of candidates) {
-    if (c === null || c === undefined || c === "") continue;
-    const n = Number(c);
-    if (Number.isFinite(n) && n > 0) return n;
+  for (const candidate of candidates) {
+    if (
+      candidate === null ||
+      candidate === undefined ||
+      candidate === ""
+    ) {
+      continue;
+    }
+
+    const numeric = Number(candidate);
+    if (Number.isFinite(numeric) && numeric > 0) return numeric;
   }
 
   return null;
 };
 
-
-// The backend intentionally names this field `allowed_purchsed`.
-// Only an explicit 1 / true permits bypassing stock checks.
-export const allowsPurchaseWithoutStock = (value: unknown): boolean =>
-  value === true || value === 1 || value === "1";
-
+export const allowsPurchaseWithoutStock = (
+  value: unknown
+): boolean => value === true || value === 1 || value === "1";
 
 export const findSummaryBreakdown = (
   summaryData: CheckoutSummaryData | undefined,
   productId: number,
-  variantId?: number | null,
+  variantId?: number | null
 ): any | undefined => {
-  const entries = Object.values(summaryData?.product_tax_breakdown || {});
-  return entries.find((entry: any) =>
-    Number(entry?.product_id) === Number(productId) &&
-    (variantId == null || Number(entry?.variant_id || 0) === Number(variantId || 0)),
-  ) ?? entries.find((entry: any) => Number(entry?.product_id) === Number(productId));
-};
+  const entries = Object.values(
+    summaryData?.product_tax_breakdown || {}
+  );
 
+  return (
+    entries.find(
+      (entry: any) =>
+        Number(entry?.product_id) === Number(productId) &&
+        (variantId == null ||
+          Number(entry?.variant_id || 0) === Number(variantId || 0))
+    ) ??
+    entries.find(
+      (entry: any) =>
+        Number(entry?.product_id) === Number(productId)
+    )
+  );
+};
 
 export const isStockBypassEnabled = (
   summaryData: CheckoutSummaryData | undefined,
   productId: number,
   cartItems: any[] = [],
-  variantId?: number | null,
+  variantId?: number | null
 ): boolean => {
-  const breakdown = findSummaryBreakdown(summaryData, productId, variantId);
-  if (breakdown?.allowed_purchsed !== undefined && breakdown?.allowed_purchsed !== null) {
-    return allowsPurchaseWithoutStock(breakdown.allowed_purchsed);
+  const breakdown = findSummaryBreakdown(
+    summaryData,
+    productId,
+    variantId
+  );
+
+  if (
+    breakdown?.allowed_purchsed !== undefined &&
+    breakdown?.allowed_purchsed !== null
+  ) {
+    return allowsPurchaseWithoutStock(
+      breakdown.allowed_purchsed
+    );
   }
-  const summaryItem = summaryData?.items?.find((item) =>
-    Number(item.product_id) === Number(productId) &&
-    (variantId == null || Number(item.variant_id || 0) === Number(variantId || 0)),
-  );
-  const itemFlag = summaryItem?.allowed_purchsed ?? summaryItem?.product?.allowed_purchsed;
-  if (itemFlag !== undefined && itemFlag !== null) return allowsPurchaseWithoutStock(itemFlag);
 
-  const cartLine = cartItems.find((item: any) =>
-    Number(item?.product_id) === Number(productId) &&
-    (variantId == null || Number(item?.variant_id || 0) === Number(variantId || 0)),
+  const summaryItem = summaryData?.items?.find(
+    (item) =>
+      Number(item.product_id) === Number(productId) &&
+      (variantId == null ||
+        Number(item.variant_id || 0) === Number(variantId || 0))
   );
-  return allowsPurchaseWithoutStock(cartLine?.allowed_purchsed ?? cartLine?.product?.allowed_purchsed);
+
+  const itemFlag =
+    summaryItem?.allowed_purchsed ??
+    summaryItem?.product?.allowed_purchsed;
+
+  if (itemFlag !== undefined && itemFlag !== null) {
+    return allowsPurchaseWithoutStock(itemFlag);
+  }
+
+  const cartLine = cartItems.find(
+    (item: any) =>
+      Number(item?.product_id) === Number(productId) &&
+      (variantId == null ||
+        Number(item?.variant_id || 0) === Number(variantId || 0))
+  );
+
+  return allowsPurchaseWithoutStock(
+    cartLine?.allowed_purchsed ??
+      cartLine?.product?.allowed_purchsed
+  );
 };
-
 
 export const normalizeSummaryItems = (
   summaryData?: CheckoutSummaryData,
-  cartLines?: any[],
+  cartLines?: any[]
 ): CheckoutSummaryItem[] => {
   if (!summaryData) return [];
 
   const breakdown = summaryData.product_tax_breakdown || {};
 
-  const findBreakdownForProduct = (productId: number) => {
-    return Object.values(breakdown).find(
-      (b: any) => Number(b?.product_id) === Number(productId),
+  const findBreakdownForProduct = (productId: number) =>
+    Object.values(breakdown).find(
+      (item: any) =>
+        Number(item?.product_id) === Number(productId)
     ) as any;
-  };
 
   const findCartLineForProduct = (productId: number) => {
     if (!Array.isArray(cartLines)) return undefined;
-    return cartLines.find((l) => Number(l?.product_id) === Number(productId));
+
+    return cartLines.find(
+      (line) => Number(line?.product_id) === Number(productId)
+    );
   };
 
-  if (Array.isArray(summaryData.items) && summaryData.items.length > 0) {
+  if (
+    Array.isArray(summaryData.items) &&
+    summaryData.items.length > 0
+  ) {
     return summaryData.items.map((raw: any) => {
       const productId = Number(raw?.product_id);
-
       const breakdownItem = findBreakdownForProduct(productId);
       const cartLine = findCartLineForProduct(productId);
 
@@ -413,9 +450,10 @@ export const normalizeSummaryItems = (
         pickCommissionValue(cartLine);
 
       const quantity = Number(raw?.quantity || 1);
-
       const commissionTotal =
-        commissionValue !== null ? commissionValue * quantity : null;
+        commissionValue !== null
+          ? commissionValue * quantity
+          : null;
 
       return {
         ...raw,
@@ -437,12 +475,14 @@ export const normalizeSummaryItems = (
     const cartLine = findCartLineForProduct(productId);
 
     const commissionValue =
-      pickCommissionValue(product) ?? pickCommissionValue(cartLine);
+      pickCommissionValue(product) ??
+      pickCommissionValue(cartLine);
 
     const quantity = Number(product.quantity || 1);
-
     const commissionTotal =
-      commissionValue !== null ? commissionValue * quantity : null;
+      commissionValue !== null
+        ? commissionValue * quantity
+        : null;
 
     return {
       product_id: product.product_id ?? 0,
@@ -451,15 +491,22 @@ export const normalizeSummaryItems = (
         cartLine?.product?.allowed_purchsed ??
         cartLine?.allowed_purchsed ??
         0,
-      cart_item_id: product.cart_item_id ?? product.cart_item?.id ?? null,
+      cart_item_id:
+        product.cart_item_id ??
+        product.cart_item?.id ??
+        null,
       cartItemId: product.cartItemId ?? null,
       cart_item: product.cart_item ?? null,
-      variant_id: product.variant_id ?? product.variant?.id ?? null,
+      variant_id:
+        product.variant_id ??
+        product.variant?.id ??
+        null,
       variant: product.variant ?? null,
       product: product.product ?? null,
       stock_quantity: product.stock_quantity ?? null,
       available_stock: product.available_stock ?? null,
-      variant_stock_quantity: product.variant_stock_quantity ?? null,
+      variant_stock_quantity:
+        product.variant_stock_quantity ?? null,
       max_stock: product.max_stock ?? null,
       product_name: product.product_name,
       product_code: product.product_code,
@@ -472,7 +519,9 @@ export const normalizeSummaryItems = (
       sgst: 0,
       igst: 0,
       total_tax: product.tax_amount || 0,
-      line_total: product.line_total_after_tax || product.unit_price * quantity,
+      line_total:
+        product.line_total_after_tax ||
+        product.unit_price * quantity,
       commission_value: commissionValue,
       commission_total: commissionTotal,
       primary_image: product.primary_image,
@@ -481,18 +530,21 @@ export const normalizeSummaryItems = (
   });
 };
 
-
 export const getItemImage = (item: {
   primary_image?: string;
-  images?: { image_url: string; is_primary: boolean }[];
+  images?: {
+    image_url: string;
+    is_primary: boolean;
+  }[];
 }) =>
   item.primary_image ||
-  item.images?.find((img) => img.is_primary)?.image_url ||
+  item.images?.find((image) => image.is_primary)?.image_url ||
   item.images?.[0]?.image_url ||
   null;
 
-
-export const getInitialGatewayId = (value: unknown): PaymentGatewayId => {
+export const getInitialGatewayId = (
+  value: unknown
+): PaymentGatewayId => {
   const code = String(value || "")
     .trim()
     .toUpperCase()
@@ -500,16 +552,20 @@ export const getInitialGatewayId = (value: unknown): PaymentGatewayId => {
 
   if (code === "HDFC_IE") return "hdfc-ie";
   if (code === "HDFC_SG" || code === "HDFC") return "hdfc-sg";
-  // Freecharge uses the separate Axis PG checkout flow, not Razorpay.
-  if (code.includes("FREECHARGE") || code.includes("AXISPG")) {
+
+  if (
+    code.includes("FREECHARGE") ||
+    code.includes("AXISPG")
+  ) {
     return "freecharge-axis";
   }
+
   if (code.includes("RAZORPAY")) return "razorpay-axis";
   if (code.includes("AXIS")) return "razorpay-axis";
 
-  return "freecharge-axis";
+  // Razorpay is the requested default selection.
+  return "razorpay-axis";
 };
-
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Sub-components
@@ -523,16 +579,30 @@ export function GatewayBrandIcon({
   className?: string;
 }) {
   if (icon === "hdfc") {
-    return <SiHdfcbank aria-hidden="true" className={className} />;
+    return (
+      <SiHdfcbank
+        aria-hidden="true"
+        className={className}
+      />
+    );
   }
 
   if (icon === "razorpay") {
-    return <SiRazorpay aria-hidden="true" className={className} />;
+    return (
+      <SiRazorpay
+        aria-hidden="true"
+        className={className}
+      />
+    );
   }
 
-  return <SiAxisbank aria-hidden="true" className={className} />;
+  return (
+    <SiAxisbank
+      aria-hidden="true"
+      className={className}
+    />
+  );
 }
-
 
 export function CheckoutSkeleton() {
   return (
@@ -543,14 +613,15 @@ export function CheckoutSkeleton() {
   );
 }
 
-
 // ─────────────────────────────────────────────────────────────────────────────
-// Helpers
+// HDFC helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function getSafeHdfcUrl(value: unknown): string {
   if (typeof value !== "string" || !value.trim()) {
-    throw new Error("HDFC payment URL is unavailable. Please try again.");
+    throw new Error(
+      "HDFC payment URL is unavailable. Please try again."
+    );
   }
 
   const url = new URL(value);
@@ -559,13 +630,18 @@ export function getSafeHdfcUrl(value: unknown): string {
     url.protocol !== "https:" ||
     url.hostname !== "smartgateway.hdfc.bank.in"
   ) {
-    throw new Error("Unexpected HDFC payment destination.");
+    throw new Error(
+      "Unexpected HDFC payment destination."
+    );
   }
 
   return url.href;
 }
 
-
-export function unwrapHdfc(result: HdfcApiResult): HdfcApiResult {
-  return result.data && typeof result.data === "object" ? result.data : result;
+export function unwrapHdfc(
+  result: HdfcApiResult
+): HdfcApiResult {
+  return result.data && typeof result.data === "object"
+    ? result.data
+    : result;
 }

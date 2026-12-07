@@ -288,7 +288,7 @@ export default function ProductPurchasePanel({
                   {product.commissionValue.toLocaleString("en-IN", {
                     maximumFractionDigits: 2,
                   })}{" "}
-                  pts
+                  CV
                   <span className="ml-2 text-[12px] font-medium text-emerald-700">
                     per unit
                   </span>

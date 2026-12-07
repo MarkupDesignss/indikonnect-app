@@ -490,7 +490,7 @@ export default function ProductComboTab({
                       </span>
 
                       <span className="whitespace-nowrap text-[12px] font-bold text-emerald-800">
-                        {formatINR(item.commission)} pts
+                        {formatINR(item.commission)} CV
 
                         <span className="ml-1 text-[9px] font-medium">
                           /unit

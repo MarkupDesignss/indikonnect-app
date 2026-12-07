@@ -701,10 +701,10 @@ export function CartSummary({
           <div className="mt-1 flex items-center justify-between rounded-lg bg-[#ECF9F1] px-2 py-1.5">
             <span className="flex items-center gap-1 text-[11.5px] font-semibold text-[#16845B]">
               <BadgePercent className="h-3 w-3" />
-              Total CV (Commission Points)
+              Total CV (Commission Value)
             </span>
             <span className="text-[12px] font-bold text-[#16845B]">
-              {formatPoints(totalCommission)} pts
+              {formatPoints(totalCommission)} CV
             </span>
           </div>
         )}

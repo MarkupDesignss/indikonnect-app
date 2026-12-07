@@ -198,7 +198,7 @@ export const formatPoints = (value: number): string =>
   `${Number(value || 0).toLocaleString("en-IN", {
     maximumFractionDigits: 2,
     minimumFractionDigits: 0,
-  })} pts`;
+  })} CV`;
 
 export const formatAttributeName = (value: string): string =>
   value.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());

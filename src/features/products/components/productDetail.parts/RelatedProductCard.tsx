@@ -225,7 +225,7 @@ export default function RelatedProductCard({
                 {item.commissionValue.toLocaleString("en-IN", {
                   maximumFractionDigits: 2,
                 })}{" "}
-                pts
+                CV
                 <span className="ml-1 text-[9px] font-medium">/unit</span>
               </span>
             </div>

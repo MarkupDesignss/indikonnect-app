@@ -4,7 +4,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { Poppins } from "next/font/google";
-import { AlertTriangle, Check, ChevronRight, CreditCard, Loader2, LockKeyhole, MapPin, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  ChevronRight,
+  CreditCard,
+  Loader2,
+  LockKeyhole,
+  MapPin,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  Trash2,
+  X,
+} from "lucide-react";
 
 import { useDispatch } from "react-redux";
 import { showToast } from "@/lib/slices/toastSlice";
@@ -17,7 +30,11 @@ import {
   useSetDefaultAddressMutation,
 } from "@/lib/redux/api/addressApi";
 
-import { useGetCheckoutSummaryQuery, usePlaceOrderMutation, useInitiateHdfcPaymentMutation } from "@/lib/redux/api/checkoutApi";
+import {
+  useGetCheckoutSummaryQuery,
+  usePlaceOrderMutation,
+  useInitiateHdfcPaymentMutation,
+} from "@/lib/redux/api/checkoutApi";
 
 import {
   useLazyGetCartQuery,
@@ -33,6 +50,12 @@ import AddressFormModal from "@/features/checkout/screens/AddressFormModal";
 
 import { useRetryOrderMutation } from "@/lib/redux/api/order/orderApi";
 import { useGetUserProfileQuery } from "@/lib/redux/api/authApi";
+
+import BVAllocationModal, {
+  type BVAllocationSelection,
+  type IgniteCVPreviewInput,
+} from "@/features/cart/screens/cart.parts/BVAllocationModal";
+
 import {
   AXISPG_ENDPOINTS,
   AxisPgPaymentTarget,
@@ -54,11 +77,15 @@ import {
   openAxisPgPaymentTab,
   unwrapHdfc,
 } from "@/features/checkout/screens/CheckoutPage.parts/support";
+
 import { CartSummary } from "@/features/checkout/screens/CheckoutPage.parts/CartSummary";
 import { PlaceOrderButton } from "@/features/checkout/screens/CheckoutPage.parts/PlaceOrderButton";
 import { DeleteConfirmModal } from "@/features/checkout/screens/CheckoutPage.parts/DeleteConfirmModal";
 import CheckoutProgress from "@/features/cart/screens/cart.parts/CheckoutProgress";
 
+/* =========================================================
+   ADDRESS TYPES
+========================================================= */
 
 export interface Address {
   id: number;
@@ -99,14 +126,19 @@ export interface AddressFormData {
   type?: string;
 }
 
+/* =========================================================
+   PAYMENT CONFIGURATION
+========================================================= */
 
 const AXISPG_ENVIRONMENT =
-  String(process.env.NEXT_PUBLIC_AXISPG_ENV || "sandbox").trim().toLowerCase() ===
-    "production"
+  String(process.env.NEXT_PUBLIC_AXISPG_ENV || "sandbox")
+    .trim()
+    .toLowerCase() === "production"
     ? "production"
     : "sandbox";
 
-const AXISPG_CHECKOUT_ENDPOINT = AXISPG_ENDPOINTS[AXISPG_ENVIRONMENT];
+const AXISPG_CHECKOUT_ENDPOINT =
+  AXISPG_ENDPOINTS[AXISPG_ENVIRONMENT];
 
 const poppins = Poppins({
   subsets: ["latin"],
@@ -114,24 +146,21 @@ const poppins = Poppins({
   display: "swap",
 });
 
-/**
- * Send the signed Freecharge checkout fields returned by the backend to Axis PG.
- * The backend generates the encrypted `encData`; the frontend only forwards it.
- */
+/* =========================================================
+   FREECHARGE FORM
+========================================================= */
+
 function submitFreechargeForm(
   checkoutPayload: unknown,
-  target: AxisPgPaymentTarget,
+  target: AxisPgPaymentTarget
 ): void {
   if (target.window.closed) {
     throw new Error(
-      "The Freecharge payment tab was closed. Please click Place Order again.",
+      "The Freecharge payment tab was closed. Please click Place Order again."
     );
   }
 
-  // Shared helper safely handles direct and supported nested API response shapes.
-  // It does not generate, decode, or modify the signed/encrypted encData value.
   const fields = getAxisPgFields(checkoutPayload);
-
   const paymentDocument = target.window.document;
   const form = paymentDocument.createElement("form");
 
@@ -154,9 +183,9 @@ function submitFreechargeForm(
   form.submit();
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Address selector modal
-// ─────────────────────────────────────────────────────────────────────────────
+/* =========================================================
+   ADDRESS SELECTOR MODAL
+========================================================= */
 
 function AddressSelectorModal({
   isOpen,
@@ -212,22 +241,27 @@ function AddressSelectorModal({
               <div
                 key={address.id}
                 onClick={() => !isDeleting && onSelect(address)}
-                className={`relative rounded-xl border p-4 transition-all duration-200 ${isDeleting
-                  ? "pointer-events-none opacity-50"
-                  : "cursor-pointer"
-                  } ${isSelected
+                className={`relative rounded-xl border p-4 transition-all duration-200 ${
+                  isDeleting
+                    ? "pointer-events-none opacity-50"
+                    : "cursor-pointer"
+                } ${
+                  isSelected
                     ? "border-[#16845B] bg-[#F5FBF6] shadow-sm ring-1 ring-[#16845B]"
                     : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50"
-                  }`}
+                }`}
               >
                 <div className="flex items-start gap-3">
                   <div
-                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${isSelected
-                      ? "border-[#16845B] bg-[#16845B]"
-                      : "border-gray-300"
-                      }`}
+                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${
+                      isSelected
+                        ? "border-[#16845B] bg-[#16845B]"
+                        : "border-gray-300"
+                    }`}
                   >
-                    {isSelected && <Check className="h-3.5 w-3.5 text-white" />}
+                    {isSelected && (
+                      <Check className="h-3.5 w-3.5 text-white" />
+                    )}
                   </div>
 
                   <div className="flex-1">
@@ -265,9 +299,11 @@ function AddressSelectorModal({
                             {address.post_office}
                           </>
                         )}
+
                         {address.post_office && address.billing_post_office && (
                           <span className="mx-1">·</span>
                         )}
+
                         {address.billing_post_office && (
                           <>
                             <span className="font-medium text-gray-600">
@@ -344,9 +380,9 @@ function AddressSelectorModal({
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Main Page Component
-// ─────────────────────────────────────────────────────────────────────────────
+/* =========================================================
+   MAIN CHECKOUT PAGE
+========================================================= */
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -361,21 +397,27 @@ export default function CheckoutPage() {
 
   const isDirectCheckout =
     requestedCheckoutType === "buy_now" ||
-    (requestedCheckoutType !== "cart" && productId > 0 && quantity > 0);
+    (requestedCheckoutType !== "cart" &&
+      productId > 0 &&
+      quantity > 0);
 
   const checkoutType: "cart" | "buy_now" = isDirectCheckout
     ? "buy_now"
     : "cart";
 
   const retryOrderReference = String(
-    searchParams.get("order_reference") || "",
+    searchParams.get("order_reference") || ""
   ).trim();
 
-  const retryGatewayParam = String(searchParams.get("gateway") || "")
+  const retryGatewayParam = String(
+    searchParams.get("gateway") || ""
+  )
     .trim()
     .toLowerCase();
 
-  const retryPaymentStatus = String(searchParams.get("payment_status") || "")
+  const retryPaymentStatus = String(
+    searchParams.get("payment_status") || ""
+  )
     .trim()
     .toLowerCase();
 
@@ -383,46 +425,54 @@ export default function CheckoutPage() {
     searchParams.get("cancelled") === "true" &&
     searchParams.get("show_repay") === "true" &&
     Boolean(retryOrderReference) &&
-    ["pending", "failed", "cancelled", "unpaid"].includes(retryPaymentStatus);
+    ["pending", "failed", "cancelled", "unpaid"].includes(
+      retryPaymentStatus
+    );
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // State
-  // ───────────────────────────────────────────────────────────────────────────
+  /* =======================================================
+     STATE
+  ======================================================= */
 
   const [selectedDeliveryAddress, setSelectedDeliveryAddress] =
     useState<Address | null>(null);
 
   const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
   const [isSelectorModalOpen, setIsSelectorModalOpen] = useState(false);
-
   const [editingAddress, setEditingAddress] = useState<Address | null>(null);
-  const [deletingAddressId, setDeletingAddressId] = useState<number | null>(
-    null,
-  );
-
+  const [deletingAddressId, setDeletingAddressId] = useState<number | null>(null);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const [addressToDelete, setAddressToDelete] = useState<Address | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-
   const [cartLines, setCartLines] = useState<any[]>([]);
   const [cartUserType, setCartUserType] = useState("");
   const [checkoutNotice, setCheckoutNotice] = useState("");
 
-  const [unavailableProductIds, setUnavailableProductIds] = useState<
-    Set<number>
-  >(new Set());
+  const [unavailableProductIds, setUnavailableProductIds] =
+    useState<Set<number>>(new Set());
 
+  // Razorpay is first in the support options and selected by default.
   const [selectedGatewayId, setSelectedGatewayId] =
-    useState<PaymentGatewayId>("freecharge-axis");
+    useState<PaymentGatewayId>("razorpay-axis");
 
   const [hasManuallySelectedGateway, setHasManuallySelectedGateway] =
     useState(false);
 
+  // Mandatory CV allocation for distributor Buy Now checkout.
+  const [isBuyNowCVModalOpen, setIsBuyNowCVModalOpen] = useState(false);
+  const [buyNowCVAllocationHandled, setBuyNowCVAllocationHandled] =
+    useState(false);
+  const [buyNowCVPrompted, setBuyNowCVPrompted] = useState(false);
+
   const paymentActionInProgress = useRef(false);
   const orderCreatedRef = useRef(false);
 
-  const [orderCreatedForCheckout, setOrderCreatedForCheckout] = useState(false);
+  const [orderCreatedForCheckout, setOrderCreatedForCheckout] =
+    useState(false);
+
+  /* =======================================================
+     API HOOKS
+  ======================================================= */
 
   const {
     data: addressesData,
@@ -430,17 +480,22 @@ export default function CheckoutPage() {
     refetch: refetchAddresses,
   } = useGetAddressesQuery();
 
-  const [createAddress, { isLoading: isCreating }] = useCreateAddressMutation();
-  const [updateAddress, { isLoading: isUpdating }] = useUpdateAddressMutation();
-  const [deleteAddress, { isLoading: isDeleting }] = useDeleteAddressMutation();
+  const [createAddress, { isLoading: isCreating }] =
+    useCreateAddressMutation();
+  const [updateAddress, { isLoading: isUpdating }] =
+    useUpdateAddressMutation();
+  const [deleteAddress, { isLoading: isDeleting }] =
+    useDeleteAddressMutation();
   const [setDefaultAddress] = useSetDefaultAddressMutation();
 
   const [placeOrder] = usePlaceOrderMutation();
   const [initiateHdfcPayment] = useInitiateHdfcPaymentMutation();
   const [retryOrder] = useRetryOrderMutation();
 
-  const { data: paymentGatewaySettings, isLoading: isLoadingGatewaySettings } =
-    useGetPaymentGatewaySettingsQuery();
+  const {
+    data: paymentGatewaySettings,
+    isLoading: isLoadingGatewaySettings,
+  } = useGetPaymentGatewaySettingsQuery();
 
   const [triggerGetCart] = useLazyGetCartQuery();
   const [checkCartStock] = useCheckCartStockMutation();
@@ -449,12 +504,20 @@ export default function CheckoutPage() {
   const selectedGateway = useMemo(
     () =>
       PAYMENT_GATEWAY_OPTIONS.find(
-        (option) => option.id === selectedGatewayId,
+        (option) => option.id === selectedGatewayId
       ) || PAYMENT_GATEWAY_OPTIONS[0],
-    [selectedGatewayId],
+    [selectedGatewayId]
   );
 
-  const { data: checkoutProfile } = useGetUserProfileQuery();
+  const {
+    data: checkoutProfile,
+    isLoading: isLoadingCheckoutProfile,
+    isFetching: isFetchingCheckoutProfile,
+  } = useGetUserProfileQuery();
+
+  /* =======================================================
+     PROFILE ROLE
+  ======================================================= */
 
   const profileUserRole = useMemo(() => {
     const profile: any = checkoutProfile;
@@ -472,10 +535,17 @@ export default function CheckoutPage() {
 
     const accountType = candidates
       .map((value) => String(value ?? "").trim().toLowerCase())
-      .find((value) => value === "distributor" || value === "customer");
+      .find(
+        (value) =>
+          value === "distributor" || value === "customer"
+      );
 
     return accountType || "customer";
   }, [checkoutProfile, cartUserType]);
+
+  /* =======================================================
+     PAYMENT RETRY FLOW
+  ======================================================= */
 
   useEffect(() => {
     if (isRetryPaymentFlow) {
@@ -484,34 +554,44 @@ export default function CheckoutPage() {
     }
   }, [isRetryPaymentFlow]);
 
+  /* =======================================================
+     PAYMENT GATEWAY INITIALIZATION
+
+     Normal checkout defaults to Razorpay. Only retry mode uses
+     the gateway encoded in the retry URL.
+  ======================================================= */
+
   useEffect(() => {
-    if (isLoadingGatewaySettings || hasManuallySelectedGateway) {
+    if (
+      isLoadingGatewaySettings ||
+      hasManuallySelectedGateway ||
+      !isRetryPaymentFlow ||
+      !retryGatewayParam
+    ) {
       return;
     }
 
-    const configuredGateway = (paymentGatewaySettings as any)?.active_gateway;
-    const configuredGatewayId = getInitialGatewayId(configuredGateway);
+    if (retryGatewayParam.includes("hdfc")) {
+      const configuredGateway = (paymentGatewaySettings as any)
+        ?.active_gateway;
+      const configuredGatewayId = getInitialGatewayId(configuredGateway);
 
-    if (isRetryPaymentFlow && retryGatewayParam) {
-      if (retryGatewayParam.includes("hdfc")) {
-        setSelectedGatewayId(
-          configuredGatewayId === "hdfc-ie" || configuredGatewayId === "hdfc-sg"
-            ? configuredGatewayId
-            : getInitialGatewayId(retryGatewayParam),
-        );
-        return;
-      }
+      setSelectedGatewayId(
+        configuredGatewayId === "hdfc-ie" ||
+          configuredGatewayId === "hdfc-sg"
+          ? configuredGatewayId
+          : getInitialGatewayId(retryGatewayParam)
+      );
 
-      if (
-        retryGatewayParam.includes("razorpay") ||
-        retryGatewayParam.includes("axis")
-      ) {
-        setSelectedGatewayId(getInitialGatewayId(retryGatewayParam));
-        return;
-      }
+      return;
     }
 
-    setSelectedGatewayId(configuredGatewayId);
+    if (
+      retryGatewayParam.includes("razorpay") ||
+      retryGatewayParam.includes("axis")
+    ) {
+      setSelectedGatewayId(getInitialGatewayId(retryGatewayParam));
+    }
   }, [
     paymentGatewaySettings,
     isLoadingGatewaySettings,
@@ -520,20 +600,26 @@ export default function CheckoutPage() {
     retryGatewayParam,
   ]);
 
-  const addresses: Address[] = Array.isArray((addressesData as any)?.data)
+  /* =======================================================
+     ADDRESSES
+  ======================================================= */
+
+  const addresses: Address[] = Array.isArray(
+    (addressesData as any)?.data
+  )
     ? (addressesData as any).data
     : [];
 
   const deliveryAddresses = addresses.filter(
-    (address) => address?.is_delivery === true,
+    (address) => address?.is_delivery === true
   );
 
   const availableDeliveryAddresses =
     deliveryAddresses.length > 0 ? deliveryAddresses : addresses;
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // Auto-select default delivery address
-  // ───────────────────────────────────────────────────────────────────────────
+  /* =======================================================
+     AUTO-SELECT DEFAULT DELIVERY ADDRESS
+  ======================================================= */
 
   useEffect(() => {
     if (!availableDeliveryAddresses.length) {
@@ -544,18 +630,18 @@ export default function CheckoutPage() {
     setSelectedDeliveryAddress((current) => {
       if (current?.id) {
         const stillExists = availableDeliveryAddresses.find(
-          (address) => address?.id === current.id,
+          (address) => address?.id === current.id
         );
         if (stillExists) return stillExists;
       }
 
       const defaultAddress = availableDeliveryAddresses.find(
-        (address) => address?.is_default === true,
+        (address) => address?.is_default === true
       );
       if (defaultAddress) return defaultAddress;
 
       const deliveryAddress = availableDeliveryAddresses.find(
-        (address) => address?.is_delivery === true,
+        (address) => address?.is_delivery === true
       );
       if (deliveryAddress) return deliveryAddress;
 
@@ -563,11 +649,12 @@ export default function CheckoutPage() {
     });
   }, [availableDeliveryAddresses]);
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // Checkout summary
-  // ───────────────────────────────────────────────────────────────────────────
+  /* =======================================================
+     CHECKOUT SUMMARY
+  ======================================================= */
 
   const selectedDeliveryAddressId = selectedDeliveryAddress?.id;
+
   const checkoutSummaryParams = useMemo(
     () => ({
       ...(selectedDeliveryAddressId
@@ -575,10 +662,10 @@ export default function CheckoutPage() {
         : {}),
       ...(isDirectCheckout
         ? {
-          product_id: productId,
-          quantity,
-          ...(variantId > 0 ? { variant_id: variantId } : {}),
-        }
+            product_id: productId,
+            quantity,
+            ...(variantId > 0 ? { variant_id: variantId } : {}),
+          }
         : {}),
     }),
     [
@@ -587,7 +674,7 @@ export default function CheckoutPage() {
       productId,
       quantity,
       variantId,
-    ],
+    ]
   );
 
   const {
@@ -603,14 +690,117 @@ export default function CheckoutPage() {
 
   const displayCheckoutType: "cart" | "buy_now" =
     summaryData?.checkout_type === "buy_now" ||
-      summaryData?.checkout_type === "cart"
+    summaryData?.checkout_type === "cart"
       ? summaryData.checkout_type
       : checkoutType;
 
-  const getCheckoutTypeFromSummary = (response: any): "cart" | "buy_now" => {
-    const apiType = response?.data?.checkout_type ?? response?.checkout_type;
-    return apiType === "buy_now" || apiType === "cart" ? apiType : checkoutType;
+  const getCheckoutTypeFromSummary = (
+    response: any
+  ): "cart" | "buy_now" => {
+    const apiType =
+      response?.data?.checkout_type ??
+      response?.checkout_type;
+
+    return apiType === "buy_now" || apiType === "cart"
+      ? apiType
+      : checkoutType;
   };
+
+  /* =======================================================
+     BUY NOW CV PREVIEW
+  ======================================================= */
+
+  const buyNowCVPreviewRaw =
+    (summaryData as any)?.ignite_cv_preview ??
+    (checkoutSummaryResponse as any)?.data?.ignite_cv_preview ??
+    (checkoutSummaryResponse as any)?.ignite_cv_preview ??
+    null;
+
+  const buyNowCVPreview =
+    buyNowCVPreviewRaw as IgniteCVPreviewInput;
+
+  const buyNowCVPreviewErrorRaw =
+    (summaryData as any)?.ignite_cv_preview_error ??
+    (checkoutSummaryResponse as any)?.data?.ignite_cv_preview_error ??
+    (checkoutSummaryResponse as any)?.ignite_cv_preview_error ??
+    null;
+
+  const buyNowCVPreviewError =
+    typeof buyNowCVPreviewErrorRaw === "string"
+      ? buyNowCVPreviewErrorRaw
+      : null;
+
+  const isDistributorBuyNowCheckout =
+    !isRetryPaymentFlow &&
+    (isDirectCheckout || displayCheckoutType === "buy_now") &&
+    profileUserRole === "distributor";
+
+  /* =======================================================
+     COMPULSORY BUY NOW CV ALLOCATION
+  ======================================================= */
+
+  useEffect(() => {
+    if (
+      !isDistributorBuyNowCheckout ||
+      buyNowCVPrompted ||
+      buyNowCVAllocationHandled
+    ) {
+      return;
+    }
+
+    if (
+      isLoadingCheckoutProfile ||
+      isFetchingCheckoutProfile ||
+      isLoadingCheckoutSummary ||
+      isFetchingCheckoutSummary
+    ) {
+      return;
+    }
+
+    setBuyNowCVPrompted(true);
+    setIsBuyNowCVModalOpen(true);
+  }, [
+    isDistributorBuyNowCheckout,
+    buyNowCVPrompted,
+    buyNowCVAllocationHandled,
+    isLoadingCheckoutProfile,
+    isFetchingCheckoutProfile,
+    isLoadingCheckoutSummary,
+    isFetchingCheckoutSummary,
+  ]);
+
+  const handleBuyNowCVContinue = (
+    allocations: BVAllocationSelection[]
+  ): boolean => {
+    // Empty callback data is rejected. There is no skip path.
+    if (!Array.isArray(allocations) || allocations.length === 0) {
+      dispatch(
+        showToast({
+          message:
+            "CV allocation is mandatory. Please complete it before placing your order.",
+          type: "error",
+        })
+      );
+      return false;
+    }
+
+    setBuyNowCVAllocationHandled(true);
+    setIsBuyNowCVModalOpen(false);
+
+    dispatch(
+      showToast({
+        message:
+          "CV allocation saved successfully. Now you can place your order.",
+        type: "success",
+      })
+    );
+
+    return true;
+  };
+
+  /* =======================================================
+     REFRESH CHECKOUT SUMMARY ON FOCUS
+  ======================================================= */
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -628,6 +818,10 @@ export default function CheckoutPage() {
     };
   }, [refetchCheckoutSummary]);
 
+  /* =======================================================
+     CART STOCK CHECK
+  ======================================================= */
+
   useEffect(() => {
     let cancelled = false;
 
@@ -642,16 +836,29 @@ export default function CheckoutPage() {
         const cartResp = await triggerGetCart().unwrap();
         if (cancelled) return;
 
-        const items: any[] = Array.isArray((cartResp as any)?.data?.items)
+        const items: any[] = Array.isArray(
+          (cartResp as any)?.data?.items
+        )
           ? (cartResp as any).data.items
           : [];
+
         setCartLines(items);
+
         setCartUserType(
-          String((cartResp as any)?.user_type ?? (cartResp as any)?.data?.user_type ?? ""),
+          String(
+            (cartResp as any)?.user_type ??
+              (cartResp as any)?.data?.user_type ??
+              ""
+          )
         );
 
         const normalItems = items.filter((item) =>
-          !isStockBypassEnabled(summaryData, Number(item.product_id), items, item.variant_id),
+          !isStockBypassEnabled(
+            summaryData,
+            Number(item.product_id),
+            items,
+            item.variant_id
+          )
         );
 
         if (normalItems.length === 0) {
@@ -668,15 +875,21 @@ export default function CheckoutPage() {
         const stockItems: any[] = Array.isArray(stockRes?.data?.items)
           ? stockRes.data.items
           : [];
+
         const unavailable = new Set<number>();
 
         for (const item of normalItems) {
-          const match = stockItems.find((stock: any) =>
-            Number(stock.product_id) === Number(item.product_id) &&
-            Number(stock.variant_id || 0) === Number(item.variant_id || 0),
-          ) ?? stockItems.find((stock: any) =>
-            Number(stock.product_id) === Number(item.product_id),
-          );
+          const match =
+            stockItems.find(
+              (stock: any) =>
+                Number(stock.product_id) === Number(item.product_id) &&
+                Number(stock.variant_id || 0) ===
+                  Number(item.variant_id || 0)
+            ) ??
+            stockItems.find(
+              (stock: any) =>
+                Number(stock.product_id) === Number(item.product_id)
+            );
 
           if (!match || match.available !== true) {
             unavailable.add(Number(item.product_id));
@@ -686,13 +899,24 @@ export default function CheckoutPage() {
         setUnavailableProductIds(unavailable);
       } catch (error) {
         console.error("Failed to check cart stock", error);
-        // The place-order handler runs a fresh, mandatory stock validation.
       }
     };
 
     void fetchAndCheckCartStock();
-    return () => { cancelled = true; };
-  }, [checkoutType, triggerGetCart, checkCartStock, summaryData]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    checkoutType,
+    triggerGetCart,
+    checkCartStock,
+    summaryData,
+  ]);
+
+  /* =======================================================
+     CREATE ADDRESS
+  ======================================================= */
 
   const handleCreateAddress = async (data: AddressFormData) => {
     try {
@@ -712,12 +936,13 @@ export default function CheckoutPage() {
           showToast({
             message: "Address added successfully!",
             type: "success",
-          }),
+          })
         );
 
         await refetchAddresses();
         setIsAddressModalOpen(false);
         setEditingAddress(null);
+
         setTimeout(() => void refetchCheckoutSummary(), 100);
       }
     } catch (error: any) {
@@ -725,10 +950,14 @@ export default function CheckoutPage() {
         showToast({
           message: getErrorMessage(error, "Failed to add address"),
           type: "error",
-        }),
+        })
       );
     }
   };
+
+  /* =======================================================
+     UPDATE ADDRESS
+  ======================================================= */
 
   const handleUpdateAddress = async (data: AddressFormData) => {
     if (!editingAddress?.id) return;
@@ -749,12 +978,13 @@ export default function CheckoutPage() {
           showToast({
             message: "Address updated successfully!",
             type: "success",
-          }),
+          })
         );
 
         await refetchAddresses();
         setIsAddressModalOpen(false);
         setEditingAddress(null);
+
         setTimeout(() => void refetchCheckoutSummary(), 100);
       }
     } catch (error: any) {
@@ -762,10 +992,14 @@ export default function CheckoutPage() {
         showToast({
           message: getErrorMessage(error, "Failed to update address"),
           type: "error",
-        }),
+        })
       );
     }
   };
+
+  /* =======================================================
+     DELETE ADDRESS
+  ======================================================= */
 
   const openDeleteConfirm = (address: Address) => {
     setAddressToDelete(address);
@@ -784,14 +1018,16 @@ export default function CheckoutPage() {
       }).unwrap();
 
       if ((result as any)?.status === false) {
-        throw new Error((result as any)?.message || "Failed to delete address");
+        throw new Error(
+          (result as any)?.message || "Failed to delete address"
+        );
       }
 
       dispatch(
         showToast({
           message: "Address deleted successfully!",
           type: "success",
-        }),
+        })
       );
 
       if (selectedDeliveryAddress?.id === addressToDelete.id) {
@@ -801,18 +1037,23 @@ export default function CheckoutPage() {
       await refetchAddresses();
       setIsDeleteConfirmOpen(false);
       setAddressToDelete(null);
+
       setTimeout(() => void refetchCheckoutSummary(), 100);
     } catch (error: any) {
       dispatch(
         showToast({
           message: getErrorMessage(error, "Failed to delete address"),
           type: "error",
-        }),
+        })
       );
     } finally {
       setDeletingAddressId(null);
     }
   };
+
+  /* =======================================================
+     SET DEFAULT ADDRESS
+  ======================================================= */
 
   const handleSetDefaultAddress = async (id: number) => {
     if (!id) return;
@@ -825,7 +1066,7 @@ export default function CheckoutPage() {
           showToast({
             message: "Default address updated!",
             type: "success",
-          }),
+          })
         );
 
         await refetchAddresses();
@@ -836,7 +1077,7 @@ export default function CheckoutPage() {
         showToast({
           message: getErrorMessage(error, "Failed to set default address"),
           type: "error",
-        }),
+        })
       );
     }
   };
@@ -846,18 +1087,34 @@ export default function CheckoutPage() {
     setIsAddressModalOpen(true);
   };
 
-  const goToOrderConfirmation = (orderId: number, orderReference: string) => {
+  /* =======================================================
+     ORDER CONFIRMATION
+  ======================================================= */
+
+  const goToOrderConfirmation = (
+    orderId: number,
+    orderReference: string
+  ) => {
     const params = new URLSearchParams();
 
-    if (orderReference) params.set("order_reference", orderReference);
-    if (orderId) params.set("order_id", String(orderId));
+    if (orderReference) {
+      params.set("order_reference", orderReference);
+    }
+
+    if (orderId) {
+      params.set("order_id", String(orderId));
+    }
 
     router.replace(`/order-confirmation?${params.toString()}`);
   };
 
+  /* =======================================================
+     PAYMENT RETRY URL
+  ======================================================= */
+
   const enablePaymentRetry = (
     orderReference: string,
-    paymentStatus: "pending" | "failed" | "cancelled" = "pending",
+    paymentStatus: "pending" | "failed" | "cancelled" = "pending"
   ) => {
     const normalizedReference = String(orderReference || "").trim();
 
@@ -867,7 +1124,7 @@ export default function CheckoutPage() {
           message:
             "Payment was not completed. Please check your orders before trying again.",
           type: "error",
-        }),
+        })
       );
       return;
     }
@@ -887,9 +1144,14 @@ export default function CheckoutPage() {
     });
   };
 
+  /* =======================================================
+     RAZORPAY
+  ======================================================= */
+
   const openRazorpay = (nextOrderData: RazorpayOrderData) =>
     new Promise<any>((resolve, reject) => {
-      const launch = () => initRazorpay(nextOrderData, resolve, reject);
+      const launch = () =>
+        initRazorpay(nextOrderData, resolve, reject);
 
       if (typeof window === "undefined") {
         reject(new Error("Razorpay not available"));
@@ -905,16 +1167,21 @@ export default function CheckoutPage() {
       script.src = "https://checkout.razorpay.com/v1/checkout.js";
       script.async = true;
       script.onload = launch;
-      script.onerror = () => reject(new Error("Failed to load Razorpay SDK"));
+      script.onerror = () =>
+        reject(new Error("Failed to load Razorpay SDK"));
+
       document.body.appendChild(script);
     });
 
   const initRazorpay = (
     nextOrderData: RazorpayOrderData,
     resolve: (value: any) => void,
-    reject: (reason: any) => void,
+    reject: (reason: any) => void
   ) => {
-    if (typeof window === "undefined" || !window.Razorpay) {
+    if (
+      typeof window === "undefined" ||
+      !window.Razorpay
+    ) {
       reject(new Error("Razorpay SDK unavailable"));
       return;
     }
@@ -944,12 +1211,12 @@ export default function CheckoutPage() {
           showToast({
             message: "Payment successful!",
             type: "success",
-          }),
+          })
         );
 
         goToOrderConfirmation(
           nextOrderData.orderId,
-          nextOrderData.orderReference,
+          nextOrderData.orderReference
         );
 
         resolve(response);
@@ -957,14 +1224,17 @@ export default function CheckoutPage() {
       modal: {
         ondismiss: function () {
           setIsSubmitting(false);
-          enablePaymentRetry(nextOrderData.orderReference, "pending");
+          enablePaymentRetry(
+            nextOrderData.orderReference,
+            "pending"
+          );
 
           dispatch(
             showToast({
               message:
                 "Payment cancelled. You can retry payment for this order.",
               type: "info",
-            }),
+            })
           );
 
           resolve({
@@ -983,13 +1253,14 @@ export default function CheckoutPage() {
         setIsSubmitting(false);
 
         const errorMessage =
-          response?.error?.description || "Payment failed. Please try again.";
+          response?.error?.description ||
+          "Payment failed. Please try again.";
 
         dispatch(
           showToast({
             message: errorMessage,
             type: "error",
-          }),
+          })
         );
 
         reject(new Error(errorMessage));
@@ -1002,19 +1273,32 @@ export default function CheckoutPage() {
     }
   };
 
+  /* =======================================================
+     STOCK VALIDATION
+  ======================================================= */
+
   const validateCheckoutStock = async (
     activeType: "cart" | "buy_now",
-    latestSummary: CheckoutSummaryData,
+    latestSummary: CheckoutSummaryData
   ) => {
     if (activeType === "buy_now") {
       if (
-        !Number.isInteger(productId) || productId <= 0 ||
-        !Number.isInteger(quantity) || quantity <= 0
+        !Number.isInteger(productId) ||
+        productId <= 0 ||
+        !Number.isInteger(quantity) ||
+        quantity <= 0
       ) {
         throw new Error("Invalid Buy Now product or quantity.");
       }
 
-      if (isStockBypassEnabled(latestSummary, productId, cartLines, variantId || null)) {
+      if (
+        isStockBypassEnabled(
+          latestSummary,
+          productId,
+          cartLines,
+          variantId || null
+        )
+      ) {
         setUnavailableProductIds(new Set());
         return;
       }
@@ -1030,7 +1314,9 @@ export default function CheckoutPage() {
         Number(result.data.stock_quantity ?? 0) < quantity
       ) {
         setUnavailableProductIds(new Set([productId]));
-        throw new Error("Product is out of stock or insufficient quantity.");
+        throw new Error(
+          "Product is out of stock or insufficient quantity."
+        );
       }
 
       setUnavailableProductIds(new Set());
@@ -1038,13 +1324,22 @@ export default function CheckoutPage() {
     }
 
     const cartResponse = await triggerGetCart().unwrap();
-    const cartItems: any[] = Array.isArray((cartResponse as any)?.data?.items)
+
+    const cartItems: any[] = Array.isArray(
+      (cartResponse as any)?.data?.items
+    )
       ? (cartResponse as any).data.items
       : [];
+
     setCartLines(cartItems);
 
     const normalItems = cartItems.filter((item) =>
-      !isStockBypassEnabled(latestSummary, Number(item.product_id), cartItems, item.variant_id),
+      !isStockBypassEnabled(
+        latestSummary,
+        Number(item.product_id),
+        cartItems,
+        item.variant_id
+      )
     );
 
     if (normalItems.length === 0) {
@@ -1053,23 +1348,38 @@ export default function CheckoutPage() {
     }
 
     const cartId = Number((cartResponse as any)?.data?.id);
+
     if (!Number.isInteger(cartId) || cartId <= 0) {
-      throw new Error("Unable to verify your cart. Please reload the page.");
+      throw new Error(
+        "Unable to verify your cart. Please reload the page."
+      );
     }
 
     const stockResponse = await checkCartStock({ cartId }).unwrap();
-    if (!stockResponse?.data || !Array.isArray(stockResponse.data.items)) {
-      throw new Error("Unable to verify cart stock. Please try again.");
+
+    if (
+      !stockResponse?.data ||
+      !Array.isArray(stockResponse.data.items)
+    ) {
+      throw new Error(
+        "Unable to verify cart stock. Please try again."
+      );
     }
 
     const unavailable = new Set<number>();
+
     for (const cartItem of normalItems) {
-      const responseItem = stockResponse.data.items.find((item: any) =>
-        Number(item.product_id) === Number(cartItem.product_id) &&
-        Number(item.variant_id || 0) === Number(cartItem.variant_id || 0),
-      ) ?? stockResponse.data.items.find((item: any) =>
-        Number(item.product_id) === Number(cartItem.product_id),
-      );
+      const responseItem =
+        stockResponse.data.items.find(
+          (item: any) =>
+            Number(item.product_id) === Number(cartItem.product_id) &&
+            Number(item.variant_id || 0) ===
+              Number(cartItem.variant_id || 0)
+        ) ??
+        stockResponse.data.items.find(
+          (item: any) =>
+            Number(item.product_id) === Number(cartItem.product_id)
+        );
 
       if (!responseItem || responseItem.available !== true) {
         unavailable.add(Number(cartItem.product_id));
@@ -1078,20 +1388,29 @@ export default function CheckoutPage() {
 
     setUnavailableProductIds(unavailable);
 
-    // `all_available` can be false because an allowed_purchsed=1 product is
-    // out of stock. Only non-exempt cart items may block checkout.
     if (unavailable.size > 0) {
       throw new Error(
-        "Some items in your cart are out of stock. Please update your cart.",
+        "Some items in your cart are out of stock. Please update your cart."
       );
     }
   };
 
-  const refreshAndValidateTotal = async (previousTotal: number) => {
+  /* =======================================================
+     REFRESH + VALIDATE TOTAL
+  ======================================================= */
+
+  const refreshAndValidateTotal = async (
+    previousTotal: number
+  ) => {
     const latestResponse = await refetchCheckoutSummary();
 
-    if (latestResponse.error || !latestResponse.data?.data) {
-      throw new Error("Could not refresh checkout pricing. Please try again.");
+    if (
+      latestResponse.error ||
+      !latestResponse.data?.data
+    ) {
+      throw new Error(
+        "Could not refresh checkout pricing. Please try again."
+      );
     }
 
     const latest = latestResponse.data.data as CheckoutSummaryData;
@@ -1101,14 +1420,21 @@ export default function CheckoutPage() {
       throw new Error("Invalid updated checkout total.");
     }
 
-    if (Math.round(latestTotal * 100) !== Math.round(previousTotal * 100)) {
+    if (
+      Math.round(latestTotal * 100) !==
+      Math.round(previousTotal * 100)
+    ) {
       throw new Error(
-        "Your order total has changed. Please review the updated total and click Place Order again.",
+        "Your order total has changed. Please review the updated total and click Place Order again."
       );
     }
 
     return latest;
   };
+
+  /* =======================================================
+     RETRY PAYMENT
+  ======================================================= */
 
   const handleRetryPayment = async () => {
     if (paymentActionInProgress.current) return;
@@ -1119,7 +1445,7 @@ export default function CheckoutPage() {
           message:
             "Order reference is missing. Please reopen the payment retry link.",
           type: "error",
-        }),
+        })
       );
       return;
     }
@@ -1127,11 +1453,14 @@ export default function CheckoutPage() {
     if (isLoadingGatewaySettings) {
       dispatch(
         showToast({
-          message: "Payment settings are still loading. Please try again.",
+          message:
+            "Payment settings are still loading. Please try again.",
           type: "info",
-        }),
+        })
       );
-      setCheckoutNotice("Payment settings are still loading. Please try again.");
+      setCheckoutNotice(
+        "Payment settings are still loading. Please try again."
+      );
       return;
     }
 
@@ -1140,7 +1469,7 @@ export default function CheckoutPage() {
         showToast({
           message: "Please choose a payment method",
           type: "error",
-        }),
+        })
       );
       return;
     }
@@ -1153,6 +1482,7 @@ export default function CheckoutPage() {
       if (!axisPaymentTarget) {
         const message =
           "Please allow pop-ups for this website to open the Freecharge payment page.";
+
         setCheckoutNotice(message);
         dispatch(showToast({ message, type: "error" }));
         return;
@@ -1170,21 +1500,25 @@ export default function CheckoutPage() {
 
       if (!response?.success || !response?.data) {
         throw new Error(
-          response?.message || "Unable to retry payment. Please try again.",
+          response?.message ||
+            "Unable to retry payment. Please try again."
         );
       }
 
       const data = response.data;
-      const returnedGateway = data.gateway || selectedGateway.paymentGateway;
+      const returnedGateway =
+        data.gateway || selectedGateway.paymentGateway;
 
-      if (returnedGateway !== selectedGateway.paymentGateway) {
+      if (
+        returnedGateway !== selectedGateway.paymentGateway
+      ) {
         throw new Error(
-          `The server returned ${returnedGateway} instead of the selected ${selectedGateway.paymentGateway} gateway. Please select the correct payment method and retry.`,
+          `The server returned ${returnedGateway} instead of the selected ${selectedGateway.paymentGateway} gateway. Please select the correct payment method and retry.`
         );
       }
 
       const returnedOrderReference = String(
-        data.order_reference || retryOrderReference,
+        data.order_reference || retryOrderReference
       ).trim();
 
       const databaseOrderId = Number(data.order_id || 0);
@@ -1200,49 +1534,62 @@ export default function CheckoutPage() {
 
         if (!axisPgCheckout) {
           throw new Error(
-            "The retry API did not return axispg_checkout details for Freecharge.",
+            "The retry API did not return axispg_checkout details for Freecharge."
           );
         }
 
         if (!axisPaymentTarget) {
-          throw new Error("Unable to open the Freecharge payment tab.");
+          throw new Error(
+            "Unable to open the Freecharge payment tab."
+          );
         }
 
         submitFreechargeForm(axisPgCheckout, axisPaymentTarget);
+
         dispatch(
           showToast({
             message: "Opening secure Freecharge payment...",
             type: "info",
-          }),
+          })
         );
         return;
       }
 
       if (selectedGateway.paymentGateway === "razorpay") {
-        if (!Number.isSafeInteger(databaseOrderId) || databaseOrderId <= 0) {
+        if (
+          !Number.isSafeInteger(databaseOrderId) ||
+          databaseOrderId <= 0
+        ) {
           throw new Error(
-            "A valid order ID was not returned by the retry API.",
+            "A valid order ID was not returned by the retry API."
           );
         }
 
-        const razorpayOrderId = String(data.razorpay_order_id || "").trim();
-        const razorpayKey = String(data.razorpay_key || "").trim();
+        const razorpayOrderId = String(
+          data.razorpay_order_id || ""
+        ).trim();
+
+        const razorpayKey = String(
+          data.razorpay_key || ""
+        ).trim();
 
         if (!razorpayOrderId || !razorpayKey) {
           throw new Error(
-            "Razorpay retry details were not returned by the server.",
+            "Razorpay retry details were not returned by the server."
           );
         }
 
         if (!Number.isFinite(amount) || amount <= 0) {
-          throw new Error("Invalid payment amount returned by the server.");
+          throw new Error(
+            "Invalid payment amount returned by the server."
+          );
         }
 
         dispatch(
           showToast({
             message: "Opening secure payment checkout...",
             type: "info",
-          }),
+          })
         );
 
         await openRazorpay({
@@ -1259,14 +1606,16 @@ export default function CheckoutPage() {
         selectedGateway.paymentGateway === "hdfc_sg" ||
         selectedGateway.paymentGateway === "hdfc_ie"
       ) {
-        const paymentLink = String(data.hdfc_payment_link || "").trim();
+        const paymentLink = String(
+          data.hdfc_payment_link || ""
+        ).trim();
 
         if (paymentLink) {
           dispatch(
             showToast({
               message: "Redirecting to secure HDFC payment...",
               type: "info",
-            }),
+            })
           );
 
           window.location.assign(getSafeHdfcUrl(paymentLink));
@@ -1275,17 +1624,17 @@ export default function CheckoutPage() {
 
         if (data.hdfc_sdk_payload) {
           throw new Error(
-            "HDFC retry details were returned without a payment link. Please check the HDFC retry SDK response handling.",
+            "HDFC retry details were returned without a payment link. Please check the HDFC retry SDK response handling."
           );
         }
 
         throw new Error(
-          "HDFC payment link was not returned by the retry API. Please try again or contact support.",
+          "HDFC payment link was not returned by the retry API. Please try again or contact support."
         );
       }
 
       throw new Error(
-        "The selected payment gateway is not supported for retry.",
+        "The selected payment gateway is not supported for retry."
       );
     } catch (error: any) {
       closeAxisPgPaymentTab(axisPaymentTarget);
@@ -1295,7 +1644,7 @@ export default function CheckoutPage() {
         showToast({
           message: getErrorMessage(error, "Failed to retry payment"),
           type: "error",
-        }),
+        })
       );
     } finally {
       paymentActionInProgress.current = false;
@@ -1303,12 +1652,13 @@ export default function CheckoutPage() {
     }
   };
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // PLACE ORDER — DOUBLE CLICK PROTECTED
-  // ───────────────────────────────────────────────────────────────────────────
+  /* =======================================================
+     PLACE ORDER — DOUBLE CLICK PROTECTED
+  ======================================================= */
 
   const handlePlaceOrder = async () => {
     setCheckoutNotice("");
+
     if (paymentActionInProgress.current) return;
 
     if (orderCreatedRef.current || orderCreatedForCheckout) {
@@ -1317,20 +1667,21 @@ export default function CheckoutPage() {
           message:
             "An order has already been created. Please retry payment for the existing order.",
           type: "info",
-        }),
+        })
       );
       return;
     }
 
     if (isLoadingAddresses) {
       setCheckoutNotice(
-        "Delivery addresses are still loading. Please try again.",
+        "Delivery addresses are still loading. Please try again."
       );
+
       dispatch(
         showToast({
           message: "Delivery addresses are still loading.",
           type: "info",
-        }),
+        })
       );
       return;
     }
@@ -1340,35 +1691,76 @@ export default function CheckoutPage() {
         availableDeliveryAddresses.length === 0
           ? "Delivery address missing. Please add your delivery address to continue."
           : "Please select a delivery address to continue.";
+
       setCheckoutNotice(message);
       dispatch(showToast({ message, type: "error" }));
-      if (availableDeliveryAddresses.length === 0) openAddAddress();
-      else setIsSelectorModalOpen(true);
+
+      if (availableDeliveryAddresses.length === 0) {
+        openAddAddress();
+      } else {
+        setIsSelectorModalOpen(true);
+      }
       return;
     }
 
-    if (!summaryData || Number(summaryData.grand_total) <= 0) {
+    if (
+      !summaryData ||
+      Number(summaryData.grand_total) <= 0
+    ) {
       setCheckoutNotice(
-        "Order summary is unavailable. Please refresh and check your cart.",
+        "Order summary is unavailable. Please refresh and check your cart."
       );
+
       dispatch(
         showToast({
           message:
             "Order summary is unavailable. Please refresh and check your cart.",
           type: "error",
-        }),
+        })
       );
+      return;
+    }
+
+    // Mandatory distributor Buy Now CV gate. Closing the modal does
+    // not set buyNowCVAllocationHandled, so Place Order opens it again.
+    if (
+      isDirectCheckout &&
+      (isLoadingCheckoutProfile || isFetchingCheckoutProfile)
+    ) {
+      const message =
+        "Please wait while we verify your account details.";
+
+      setCheckoutNotice(message);
+      dispatch(showToast({ message, type: "info" }));
+      return;
+    }
+
+    if (
+      isDistributorBuyNowCheckout &&
+      !buyNowCVAllocationHandled
+    ) {
+      setIsBuyNowCVModalOpen(true);
+
+      const message =
+        "CV allocation is required before placing this order.";
+
+      setCheckoutNotice(message);
+      dispatch(showToast({ message, type: "error" }));
       return;
     }
 
     if (isLoadingGatewaySettings) {
       dispatch(
         showToast({
-          message: "Payment settings are still loading. Please try again.",
+          message:
+            "Payment settings are still loading. Please try again.",
           type: "info",
-        }),
+        })
       );
-      setCheckoutNotice("Payment settings are still loading. Please try again.");
+
+      setCheckoutNotice(
+        "Payment settings are still loading. Please try again."
+      );
       return;
     }
 
@@ -1377,19 +1769,20 @@ export default function CheckoutPage() {
         showToast({
           message: "Please choose a payment gateway",
           type: "error",
-        }),
+        })
       );
       setCheckoutNotice("Please choose a payment gateway.");
       return;
     }
 
-    const blockingUnavailable = [...unavailableProductIds].filter((id) =>
-      !isStockBypassEnabled(summaryData, id, cartLines),
+    const blockingUnavailable = [...unavailableProductIds].filter(
+      (id) => !isStockBypassEnabled(summaryData, id, cartLines)
     );
 
     if (blockingUnavailable.length > 0) {
       const message =
         "One or more products are out of stock. Please return to your cart and update them.";
+
       setCheckoutNotice(message);
       dispatch(showToast({ message, type: "error" }));
       return;
@@ -1398,12 +1791,13 @@ export default function CheckoutPage() {
     let axisPaymentTarget: AxisPgPaymentTarget | null = null;
 
     if (selectedGateway.paymentGateway === "axispg") {
-      // Must happen synchronously in the click handler, before any API awaits.
+      // This must happen synchronously before the first API await.
       axisPaymentTarget = openAxisPgPaymentTab();
 
       if (!axisPaymentTarget) {
         const message =
           "Please allow pop-ups for this website to open the Freecharge payment page.";
+
         setCheckoutNotice(message);
         dispatch(showToast({ message, type: "error" }));
         return;
@@ -1419,12 +1813,25 @@ export default function CheckoutPage() {
 
     try {
       const latestSummary = await refreshAndValidateTotal(
-        Number(summaryData.grand_total),
+        Number(summaryData.grand_total)
       );
 
       const verifiedType = getCheckoutTypeFromSummary({
         data: latestSummary,
       });
+
+      // Re-check the compulsory CV gate after fetching the latest summary.
+      // This ensures a stale/mismatched checkout type cannot place an order.
+      if (
+        isDistributorBuyNowCheckout &&
+        verifiedType === "buy_now" &&
+        !buyNowCVAllocationHandled
+      ) {
+        setIsBuyNowCVModalOpen(true);
+        throw new Error(
+          "CV allocation is required before placing this order."
+        );
+      }
 
       await validateCheckoutStock(verifiedType, latestSummary);
 
@@ -1434,7 +1841,7 @@ export default function CheckoutPage() {
         }) !== verifiedType
       ) {
         throw new Error(
-          "Checkout mode changed. Please review your order again.",
+          "Checkout mode changed. Please review your order again."
         );
       }
 
@@ -1458,14 +1865,18 @@ export default function CheckoutPage() {
           total_tax: latestSummary.total_tax,
           net_subtotal: latestSummary.subtotal_after_discount,
           tax_breakdown: latestSummary.tax_breakdown || [],
-          ...(verifiedType === "buy_now" ? { items: buyNowItems } : {}),
+          ...(verifiedType === "buy_now"
+            ? { items: buyNowItems }
+            : {}),
         },
       };
 
       if (verifiedType === "buy_now") {
         orderPayload.product_id = productId;
         orderPayload.quantity = quantity;
-        if (variantId > 0) orderPayload.variant_id = variantId;
+        if (variantId > 0) {
+          orderPayload.variant_id = variantId;
+        }
       }
 
       console.log("FINAL PLACE ORDER PAYLOAD:", orderPayload);
@@ -1479,10 +1890,14 @@ export default function CheckoutPage() {
           : rawResponse;
 
       const responseSuccess =
-        "success" in rawResponse ? rawResponse.success : true;
+        "success" in rawResponse
+          ? rawResponse.success
+          : true;
 
       if (responseSuccess === false) {
-        throw new Error(rawResponse.message || "Unable to place order");
+        throw new Error(
+          rawResponse.message || "Unable to place order"
+        );
       }
 
       orderWasCreated = true;
@@ -1493,42 +1908,67 @@ export default function CheckoutPage() {
       window.dispatchEvent(new CustomEvent("cart:refresh"));
 
       const anyData = responseData as any;
+
       const orderReferences = Array.isArray(anyData?.order_references)
         ? anyData.order_references
         : [];
+
       const orderIds = Array.isArray(anyData?.order_ids)
         ? anyData.order_ids
         : [];
-      const orders = Array.isArray(anyData?.orders) ? anyData.orders : [];
+
+      const orders = Array.isArray(anyData?.orders)
+        ? anyData.orders
+        : [];
+
       const firstOrder = orders[0];
 
       const orderId = Number(
-        firstOrder?.order_id ?? anyData?.order_id ?? orderIds[0] ?? 0,
+        firstOrder?.order_id ??
+          anyData?.order_id ??
+          orderIds[0] ??
+          0
       );
 
       const orderReference = String(
         firstOrder?.order_reference ??
-        anyData?.order_reference ??
-        orderReferences[0] ??
-        "",
+          anyData?.order_reference ??
+          orderReferences[0] ??
+          ""
       ).trim();
 
-      const razorpayOrderId = String(anyData?.razorpay_order_id || "").trim();
-      const razorpayKey = String(anyData?.razorpay_key || "").trim();
+      const razorpayOrderId = String(
+        anyData?.razorpay_order_id || ""
+      ).trim();
+
+      const razorpayKey = String(
+        anyData?.razorpay_key || ""
+      ).trim();
+
       const amount = Number(
-        anyData?.total_amount ?? firstOrder?.total_payable ?? grandTotal,
+        anyData?.total_amount ??
+          firstOrder?.total_payable ??
+          grandTotal
       );
 
       createdOrderId = orderId;
       createdOrderReference = orderReference;
+
+      /* ===================================================
+         HDFC PAYMENT
+      =================================================== */
 
       if (selectedGateway.kind === "hdfc") {
         const uniqueIds = [
           ...new Set(
             [
               ...orderIds.map(Number),
-              ...orders.map((order: any) => Number(order.order_id)),
-            ].filter((id) => Number.isSafeInteger(id) && id > 0),
+              ...orders.map(
+                (order: any) => Number(order.order_id)
+              ),
+            ].filter(
+              (id) => Number.isSafeInteger(id) && id > 0
+            )
           ),
         ];
 
@@ -1538,7 +1978,7 @@ export default function CheckoutPage() {
               message:
                 "Your order has been created, but combined HDFC payment is not supported for multiple seller orders. Please check your orders.",
               type: "error",
-            }),
+            })
           );
 
           if (orderId > 0) {
@@ -1549,21 +1989,29 @@ export default function CheckoutPage() {
 
         if (!Number.isSafeInteger(orderId) || orderId <= 0) {
           throw new Error(
-            "Place Order did not return a valid database order_id.",
+            "Place Order did not return a valid database order_id."
           );
         }
 
         const initiation = unwrapHdfc(
-          await initiateHdfcPayment(orderId).unwrap(),
+          await initiateHdfcPayment(orderId).unwrap()
         );
 
         if (!initiation.success) {
-          throw new Error(initiation.message || "HDFC initiation failed");
+          throw new Error(
+            initiation.message || "HDFC initiation failed"
+          );
         }
 
-        window.location.assign(getSafeHdfcUrl(initiation.payment_url));
+        window.location.assign(
+          getSafeHdfcUrl(initiation.payment_url)
+        );
         return;
       }
+
+      /* ===================================================
+         FREECHARGE / AXIS PAYMENT
+      =================================================== */
 
       if (selectedGateway.paymentGateway === "axispg") {
         const axisPgCheckout =
@@ -1576,45 +2024,54 @@ export default function CheckoutPage() {
 
         if (!axisPgCheckout) {
           throw new Error(
-            "Place Order succeeded, but the response did not include axispg_checkout details for Freecharge.",
+            "Place Order succeeded, but the response did not include axispg_checkout details for Freecharge."
           );
         }
 
         if (!axisPaymentTarget) {
-          throw new Error("Unable to open the Freecharge payment tab.");
+          throw new Error(
+            "Unable to open the Freecharge payment tab."
+          );
         }
 
         submitFreechargeForm(axisPgCheckout, axisPaymentTarget);
+
         dispatch(
           showToast({
             message: "Opening secure Freecharge payment...",
             type: "info",
-          }),
+          })
         );
         return;
       }
 
+      /* ===================================================
+         RAZORPAY PAYMENT
+      =================================================== */
+
       if (!orderReference) {
         throw new Error(
-          "Order was created, but order reference was not returned.",
+          "Order was created, but order reference was not returned."
         );
       }
 
       if (!razorpayOrderId || !razorpayKey) {
         throw new Error(
-          "Razorpay order details were not returned by the server.",
+          "Razorpay order details were not returned by the server."
         );
       }
 
       if (!Number.isFinite(amount) || amount <= 0) {
-        throw new Error("Invalid payment amount returned by the server.");
+        throw new Error(
+          "Invalid payment amount returned by the server."
+        );
       }
 
       dispatch(
         showToast({
           message: "Opening secure payment checkout...",
           type: "info",
-        }),
+        })
       );
 
       await openRazorpay({
@@ -1637,7 +2094,7 @@ export default function CheckoutPage() {
               message:
                 "Your order has been created, but payment was not completed. Please retry payment for the same order.",
               type: "info",
-            }),
+            })
           );
         } else if (createdOrderId > 0) {
           goToOrderConfirmation(createdOrderId, "");
@@ -1647,7 +2104,7 @@ export default function CheckoutPage() {
               message:
                 "Your order has already been created. Please check its payment status in your orders.",
               type: "error",
-            }),
+            })
           );
         } else {
           dispatch(
@@ -1655,13 +2112,17 @@ export default function CheckoutPage() {
               message:
                 "Your order may already have been created. Please check your orders before trying again.",
               type: "error",
-            }),
+            })
           );
         }
         return;
       }
 
-      const message = getErrorMessage(error, "Failed to place order");
+      const message = getErrorMessage(
+        error,
+        "Failed to place order"
+      );
+
       setCheckoutNotice(message);
       dispatch(showToast({ message, type: "error" }));
     } finally {
@@ -1670,12 +2131,15 @@ export default function CheckoutPage() {
     }
   };
 
-  // ───────────────────────────────────────────────────────────────────────────
-  // Button disabled states
-  // ───────────────────────────────────────────────────────────────────────────
+  /* =======================================================
+     BUTTON DISABLED STATES
+  ======================================================= */
 
-  const hasUnavailable = unavailableProductIds.size > 0;
   const placeOrderDisabled = isSubmitting;
+
+  /* =======================================================
+     EXIT PAYMENT
+  ======================================================= */
 
   const handleExitPayment = () => {
     orderCreatedRef.current = false;
@@ -1684,6 +2148,7 @@ export default function CheckoutPage() {
     setIsSubmitting(false);
 
     const params = new URLSearchParams(searchParams.toString());
+
     params.delete("order_reference");
     params.delete("gateway");
     params.delete("payment_status");
@@ -1691,9 +2156,11 @@ export default function CheckoutPage() {
     params.delete("show_repay");
 
     const query = params.toString();
-    router.replace(query ? `/checkout?${query}` : "/checkout", {
-      scroll: false,
-    });
+
+    router.replace(
+      query ? `/checkout?${query}` : "/checkout",
+      { scroll: false }
+    );
 
     setTimeout(() => {
       void refetchCheckoutSummary();
@@ -1701,11 +2168,16 @@ export default function CheckoutPage() {
 
     dispatch(
       showToast({
-        message: "Exited payment retry. You can now place a new order.",
+        message:
+          "Exited payment retry. You can now place a new order.",
         type: "info",
-      }),
+      })
     );
   };
+
+  /* =======================================================
+     RENDER
+  ======================================================= */
 
   return (
     <>
@@ -1715,7 +2187,8 @@ export default function CheckoutPage() {
         className={`${poppins.className} min-h-screen bg-[#F7FAF8] px-4 pb-4 pt-2 text-[#17231A] sm:px-6 sm:pt-3 lg:pb-12`}
       >
         <div className="mx-auto w-full max-w-[1160px]">
-          {/* Breadcrumb + Checkout Progress */}
+          {/* BREADCRUMB + CHECKOUT PROGRESS */}
+
           <div className="mb-4 flex w-full flex-col gap-3 sm:mb-5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
             <nav
               aria-label="Breadcrumb"
@@ -1757,6 +2230,8 @@ export default function CheckoutPage() {
             />
           </div>
 
+          {/* CHECKOUT NOTICE */}
+
           {checkoutNotice && (
             <div
               role="alert"
@@ -1776,6 +2251,8 @@ export default function CheckoutPage() {
 
           <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-6">
             <div className="space-y-4">
+              {/* DELIVERY ADDRESS */}
+
               {!isRetryPaymentFlow &&
                 (isLoadingAddresses ? (
                   <div className="rounded-xl border border-[#E4EAE6] bg-[#F5FBF6] px-4 py-3">
@@ -1804,29 +2281,31 @@ export default function CheckoutPage() {
 
                         {(selectedDeliveryAddress?.post_office ||
                           selectedDeliveryAddress?.billing_post_office) && (
-                            <p className="mt-0.5 text-[11px] text-[#87918A]">
-                              {selectedDeliveryAddress?.post_office && (
-                                <>
-                                  Post Office:{" "}
-                                  <span className="font-medium text-[#526258]">
-                                    {selectedDeliveryAddress.post_office}
-                                  </span>
-                                </>
+                          <p className="mt-0.5 text-[11px] text-[#87918A]">
+                            {selectedDeliveryAddress?.post_office && (
+                              <>
+                                Post Office:{" "}
+                                <span className="font-medium text-[#526258]">
+                                  {selectedDeliveryAddress.post_office}
+                                </span>
+                              </>
+                            )}
+
+                            {selectedDeliveryAddress?.post_office &&
+                              selectedDeliveryAddress?.billing_post_office && (
+                                <span className="mx-1">·</span>
                               )}
-                              {selectedDeliveryAddress?.post_office &&
-                                selectedDeliveryAddress?.billing_post_office && (
-                                  <span className="mx-1">·</span>
-                                )}
-                              {selectedDeliveryAddress?.billing_post_office && (
-                                <>
-                                  Billing Post Office:{" "}
-                                  <span className="font-medium text-[#526258]">
-                                    {selectedDeliveryAddress.billing_post_office}
-                                  </span>
-                                </>
-                              )}
-                            </p>
-                          )}
+
+                            {selectedDeliveryAddress?.billing_post_office && (
+                              <>
+                                Billing Post Office:{" "}
+                                <span className="font-medium text-[#526258]">
+                                  {selectedDeliveryAddress.billing_post_office}
+                                </span>
+                              </>
+                            )}
+                          </p>
+                        )}
                       </div>
 
                       <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
@@ -1855,7 +2334,9 @@ export default function CheckoutPage() {
                           <button
                             type="button"
                             onClick={() =>
-                              handleSetDefaultAddress(selectedDeliveryAddress.id)
+                              handleSetDefaultAddress(
+                                selectedDeliveryAddress.id
+                              )
                             }
                             className="text-[12px] font-medium text-[#718077] underline underline-offset-4 transition hover:text-[#173E2B]"
                           >
@@ -1892,7 +2373,8 @@ export default function CheckoutPage() {
                   </div>
                 ))}
 
-              {/* Payment methods */}
+              {/* PAYMENT METHODS */}
+
               <section className="overflow-hidden rounded-2xl border border-[#E4EBE6] bg-white shadow-[0_14px_40px_-32px_rgba(15,45,30,0.25)]">
                 <div className="flex items-center gap-3 border-b border-[#ECF1ED] px-5 py-3 sm:px-6">
                   <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EAF2FF] text-[#1557AD]">
@@ -1912,7 +2394,7 @@ export default function CheckoutPage() {
                 <div className="space-y-2.5 p-3.5 sm:p-4">
                   {PAYMENT_GATEWAY_OPTIONS.map((option) => {
                     const isSelected = selectedGatewayId === option.id;
-                    const isDisabled = option.disabled; // Check if the option is disabled
+                    const isDisabled = Boolean(option.disabled);
 
                     const iconColor =
                       option.icon === "hdfc"
@@ -1933,11 +2415,16 @@ export default function CheckoutPage() {
                             setHasManuallySelectedGateway(true);
                           }
                         }}
-                        disabled={isDisabled} // Disable the button if the option is disabled
-                        className={`group flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition-all duration-200 sm:gap-4 sm:px-4 ${isSelected
+                        disabled={isDisabled}
+                        className={`group flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition-all duration-200 sm:gap-4 sm:px-4 ${
+                          isSelected
                             ? "border-[#7CA2E8] bg-[#F8FBFF] shadow-[0_0_0_2px_rgba(59,112,207,0.10),0_6px_18px_-15px_rgba(20,76,160,0.45)]"
                             : "border-[#E5ECF6] bg-white hover:border-[#B9CDED] hover:bg-[#FBFDFF]"
-                          } ${isDisabled ? "opacity-50 cursor-not-allowed" : ""}`} // Add styles for disabled options
+                        } ${
+                          isDisabled
+                            ? "cursor-not-allowed opacity-50"
+                            : ""
+                        }`}
                       >
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E8EEF8] bg-[#F0F5FD] sm:h-10 sm:w-10">
                           <GatewayBrandIcon
@@ -1957,10 +2444,11 @@ export default function CheckoutPage() {
                         </span>
 
                         <span
-                          className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border transition-colors sm:h-[24px] sm:w-[24px] ${isSelected
+                          className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border transition-colors sm:h-[24px] sm:w-[24px] ${
+                            isSelected
                               ? "border-[#1557AD] bg-[#1557AD] text-white"
                               : "border-[#D6E0EF] bg-white text-transparent group-hover:border-[#9CB7E1]"
-                            }`}
+                          }`}
                         >
                           {isSelected ? (
                             <Check className="h-3 w-3 stroke-[3] sm:h-3.5 sm:w-3.5" />
@@ -1975,17 +2463,23 @@ export default function CheckoutPage() {
               </section>
             </div>
 
-            {/* Order summary */}
+            {/* ORDER SUMMARY */}
+
             <aside className="lg:sticky lg:top-4">
               <CartSummary
                 summaryData={summaryData}
                 userRole={profileUserRole}
                 loading={isLoadingCheckoutSummary && !summaryData}
                 onPlaceOrder={
-                  isRetryPaymentFlow ? handleRetryPayment : handlePlaceOrder
+                  isRetryPaymentFlow
+                    ? handleRetryPayment
+                    : handlePlaceOrder
                 }
                 isSubmitting={isSubmitting}
-                disabled={orderCreatedForCheckout || isFetchingCheckoutSummary}
+                disabled={
+                  orderCreatedForCheckout ||
+                  isFetchingCheckoutSummary
+                }
                 unavailableProductIds={unavailableProductIds}
                 checkoutType={displayCheckoutType}
                 selectedGateway={selectedGateway}
@@ -1998,16 +2492,19 @@ export default function CheckoutPage() {
             </aside>
           </div>
 
-          {/* Checkout footer section */}
+          {/* CHECKOUT FOOTER */}
+
           <div className="mt-5 mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E4EBE6] bg-gradient-to-r from-white via-white to-[#F0F8F2] px-4 py-3 shadow-[0_10px_35px_-30px_rgba(15,45,30,0.22)] sm:px-6">
             <div className="min-w-0">
               <div className="mb-1 inline-flex items-center gap-1.5 rounded-full bg-[#EAF6EF] px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[#16845B]">
                 <ShieldCheck className="h-3 w-3" />
-                Safe &amp; secure checkout
+                Safe & secure checkout
               </div>
 
               <h1 className="text-[18px] font-semibold tracking-[-0.04em] text-[#17251B] sm:text-[22px]">
-                {isRetryPaymentFlow ? "Complete Your Payment" : "Checkout"}
+                {isRetryPaymentFlow
+                  ? "Complete Your Payment"
+                  : "Checkout"}
               </h1>
 
               <p className="mt-0.5 hidden text-[11px] leading-5 text-[#78847C] sm:block">
@@ -2023,104 +2520,128 @@ export default function CheckoutPage() {
             </div>
           </div>
         </div>
-
-        {/* Sticky mobile bottom bar */}
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E4EBE6] bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_30px_-18px_rgba(15,45,30,0.35)] backdrop-blur lg:hidden">
-          <div className="mx-auto flex max-w-[520px] items-center gap-3">
-            <div className="shrink-0">
-              <span className="block text-[9px] uppercase tracking-wide text-[#89928B]">
-                {isRetryPaymentFlow ? "Payment" : "Total"}
-              </span>
-
-              <span className="block text-[15px] font-bold leading-tight tracking-[-0.03em] text-[#17251B]">
-                {summaryData ? formatPrice(summaryData.grand_total) : "Pending"}
-              </span>
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <PlaceOrderButton
-                onClick={
-                  isRetryPaymentFlow ? handleRetryPayment : handlePlaceOrder
-                }
-                isSubmitting={isSubmitting}
-                gatewayLoading={isLoadingGatewaySettings}
-                disabled={placeOrderDisabled}
-                total={summaryData?.grand_total}
-                compact
-                retryMode={isRetryPaymentFlow}
-              />
-            </div>
-          </div>
-
-          {isRetryPaymentFlow && (
-            <button
-              type="button"
-              onClick={handleExitPayment}
-              disabled={isSubmitting}
-              className="mx-auto mt-2 flex min-h-[34px] w-full max-w-[520px] items-center justify-center gap-2 rounded-lg border border-[#D8E1DB] bg-white px-4 py-1.5 text-[11px] font-semibold text-[#526258] transition hover:bg-[#F7FAF8] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <X className="h-3.5 w-3.5" />
-              Exit Payment
-            </button>
-          )}
-        </div>
-
-        {/* Address form modal */}
-        <AddressFormModal
-          isOpen={isAddressModalOpen}
-          inline={false}
-          onClose={() => {
-            if (!isCreating && !isUpdating) {
-              setIsAddressModalOpen(false);
-              setEditingAddress(null);
-            }
-          }}
-          onSubmit={editingAddress ? handleUpdateAddress : handleCreateAddress}
-          initialData={editingAddress}
-          isLoading={isCreating || isUpdating}
-        />
-
-        {/* Address selector modal */}
-        <AddressSelectorModal
-          isOpen={isSelectorModalOpen}
-          addresses={availableDeliveryAddresses}
-          selectedId={selectedDeliveryAddress?.id}
-          onSelect={(address) => {
-            setSelectedDeliveryAddress(address);
-            setIsSelectorModalOpen(false);
-          }}
-          onEdit={(address) => {
-            setIsSelectorModalOpen(false);
-            setEditingAddress(address);
-            setIsAddressModalOpen(true);
-          }}
-          onAddNew={() => {
-            setIsSelectorModalOpen(false);
-            setEditingAddress(null);
-            setIsAddressModalOpen(true);
-          }}
-          onDelete={(address) => {
-            openDeleteConfirm(address);
-          }}
-          deletingId={deletingAddressId}
-          onClose={() => setIsSelectorModalOpen(false)}
-        />
-
-        {/* Custom Delete Confirmation Modal */}
-        <DeleteConfirmModal
-          isOpen={isDeleteConfirmOpen}
-          isDeleting={isDeleting}
-          onConfirm={handleDeleteAddress}
-          onCancel={() => {
-            if (!isDeleting) {
-              setIsDeleteConfirmOpen(false);
-              setAddressToDelete(null);
-            }
-          }}
-        />
       </main>
 
-      <Footer />
+      {/* MOBILE BOTTOM BAR */}
+
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E4EBE6] bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_30px_-18px_rgba(15,45,30,0.35)] backdrop-blur lg:hidden">
+        <div className="mx-auto flex max-w-[520px] items-center gap-3">
+          <div className="shrink-0">
+            <span className="block text-[9px] uppercase tracking-wide text-[#89928B]">
+              {isRetryPaymentFlow ? "Payment" : "Total"}
+            </span>
+
+            <span className="block text-[15px] font-bold leading-tight tracking-[-0.03em] text-[#17251B]">
+              {summaryData
+                ? formatPrice(summaryData.grand_total)
+                : "Pending"}
+            </span>
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <PlaceOrderButton
+              onClick={
+                isRetryPaymentFlow
+                  ? handleRetryPayment
+                  : handlePlaceOrder
+              }
+              isSubmitting={isSubmitting}
+              gatewayLoading={isLoadingGatewaySettings}
+              disabled={placeOrderDisabled}
+              total={summaryData?.grand_total}
+              compact
+              retryMode={isRetryPaymentFlow}
+            />
+          </div>
+        </div>
+
+        {isRetryPaymentFlow && (
+          <button
+            type="button"
+            onClick={handleExitPayment}
+            disabled={isSubmitting}
+            className="mx-auto mt-2 flex min-h-[34px] w-full max-w-[520px] items-center justify-center gap-2 rounded-lg border border-[#D8E1DB] bg-white px-4 py-1.5 text-[11px] font-semibold text-[#526258] transition hover:bg-[#F7FAF8] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <X className="h-3.5 w-3.5" />
+            Exit Payment
+          </button>
+        )}
+      </div>
+
+      {/* MANDATORY BUY NOW DISTRIBUTOR CV MODAL */}
+
+      {isDistributorBuyNowCheckout && (
+        <BVAllocationModal
+          isOpen={isBuyNowCVModalOpen}
+          preview={buyNowCVPreview}
+          previewError={buyNowCVPreviewError}
+          isSubmitting={isSubmitting}
+          onClose={() => {
+            // This only hides the modal. CV remains incomplete.
+            setIsBuyNowCVModalOpen(false);
+          }}
+          onContinue={handleBuyNowCVContinue}
+        />
+      )}
+
+      {/* ADDRESS FORM MODAL */}
+
+      <AddressFormModal
+        isOpen={isAddressModalOpen}
+        inline={false}
+        onClose={() => {
+          if (!isCreating && !isUpdating) {
+            setIsAddressModalOpen(false);
+            setEditingAddress(null);
+          }
+        }}
+        onSubmit={
+          editingAddress
+            ? handleUpdateAddress
+            : handleCreateAddress
+        }
+        initialData={editingAddress}
+        isLoading={isCreating || isUpdating}
+      />
+
+      {/* ADDRESS SELECTOR MODAL */}
+
+      <AddressSelectorModal
+        isOpen={isSelectorModalOpen}
+        addresses={availableDeliveryAddresses}
+        selectedId={selectedDeliveryAddress?.id}
+        onSelect={(address) => {
+          setSelectedDeliveryAddress(address);
+          setIsSelectorModalOpen(false);
+        }}
+        onEdit={(address) => {
+          setIsSelectorModalOpen(false);
+          setEditingAddress(address);
+          setIsAddressModalOpen(true);
+        }}
+        onAddNew={() => {
+          setIsSelectorModalOpen(false);
+          setEditingAddress(null);
+          setIsAddressModalOpen(true);
+        }}
+        onDelete={openDeleteConfirm}
+        deletingId={deletingAddressId}
+        onClose={() => setIsSelectorModalOpen(false)}
+      />
+
+      {/* DELETE CONFIRMATION MODAL */}
+
+      <DeleteConfirmModal
+        isOpen={isDeleteConfirmOpen}
+        isDeleting={isDeleting}
+        onConfirm={handleDeleteAddress}
+        onCancel={() => {
+          if (!isDeleting) {
+            setIsDeleteConfirmOpen(false);
+            setAddressToDelete(null);
+          }
+        }}
+      />
     </>
   );
 }
