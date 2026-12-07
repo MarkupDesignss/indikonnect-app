@@ -10,7 +10,6 @@ import {
   Clock3,
   Info,
   LayoutGrid,
-  List,
   Loader2,
   RefreshCw,
   Timer,
@@ -33,20 +32,43 @@ import type {
 import Loding from "@/components/common/Loding";
 
 type Props = { variant?: "cv" | "commission" };
-type ConditionEntry = { key: string; condition: RankCondition };
+type ConditionEntry = { key: string; condition: RankCondition; label?: string };
+type ApiBlocking = {
+  key: string;
+  label?: string;
+  current?: RankCondition["current"];
+  required?: RankCondition["required"];
+};
+type RankSummaryFields = {
+  current_rank_name?: string | null;
+  next_rank_name?: string | null;
+  rank_progress_percent?: number | string | null;
+  next_rank_blocking?: ApiBlocking[] | null;
+};
+
+const readNumber = (v: unknown): number | null => {
+  if (typeof v !== "number" && typeof v !== "string") return null;
+  if (typeof v === "string" && !v.trim()) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
 
 const number = (v: unknown) => {
   const n = Number(v ?? 0);
   return Number.isFinite(n) ? n : 0;
 };
 const fmt = (v: unknown) =>
-  number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  readNumber(v) === null
+    ? "—"
+    : number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const money = (v: unknown) =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(number(v));
+  readNumber(v) === null
+    ? "—"
+    : new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency: "INR",
+        maximumFractionDigits: 2,
+      }).format(number(v));
 const pct = (current: number, required: number) =>
   required > 0 ? Math.max(0, Math.min(100, (current / required) * 100)) : 100;
 const title = (text: string) =>
@@ -55,21 +77,21 @@ const isDownline = (key: string) => key.startsWith("downlines_");
 
 /** True only for downline conditions whose required is 0. */
 const isHiddenDownline = (key: string, condition: RankCondition) =>
-  isDownline(key) && number(condition.required) === 0;
+  isDownline(key) && readNumber(condition.required) === 0;
 
-/**
- * All conditions for a rank. Zero-required downlines are removed so they
- * never show up as "0 downlines with X". Steps / direct CV / tenure are
- * untouched.
- */
-const conditionsOf = (rank?: DistributorRank | null): ConditionEntry[] =>
+/** Keep all API conditions for the count, including zero-required downlines. */
+const allConditionsOf = (rank?: DistributorRank | null): ConditionEntry[] =>
   Object.entries(rank?.conditions ?? {})
     .filter(
       (entry): entry is [string, RankCondition] =>
         !!entry[1] && typeof entry[1] === "object" && "required" in entry[1],
     )
-    .filter(([key, condition]) => !isHiddenDownline(key, condition))
     .map(([key, condition]) => ({ key, condition }));
+
+const conditionsOf = (rank?: DistributorRank | null): ConditionEntry[] =>
+  allConditionsOf(rank).filter(
+    ({ key, condition }) => !isHiddenDownline(key, condition),
+  );
 
 const rankName = (no: number | null | undefined, ranks: DistributorRank[]) =>
   no && number(no) > 0
@@ -77,18 +99,152 @@ const rankName = (no: number | null | undefined, ranks: DistributorRank[]) =>
       `Rank ${no}`)
     : "Not ranked";
 
-const nextRankOf = (progress: RankProgress) => {
-  const ranks = [...(progress.ranks ?? [])].sort(
+const orderedRanks = (progress: RankProgress) =>
+  [...(progress.ranks ?? [])].sort(
     (a, b) => number(a.rank_no) - number(b.rank_no),
   );
-  return (
-    ranks.find(
-      (r) => number(r.rank_no) > number(progress.current?.rank_no) && !r.met,
-    ) ??
-    ranks.find((r) => !r.met) ??
-    null
+
+const sameName = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
+
+function getRankModel(data: DistributorStatsData, progress: RankProgress) {
+  const summary = data as DistributorStatsData & RankSummaryFields;
+  const ranks = orderedRanks(progress);
+  const currentNo = readNumber(progress.current?.rank_no);
+  const currentName =
+    summary.current_rank_name?.trim() ||
+    (currentNo === null
+      ? "Unavailable"
+      : rankName(progress.current?.rank_no, ranks));
+  const currentRank = ranks.find((r) => sameName(r.name, currentName));
+  const titleNo = currentNo ?? readNumber(currentRank?.rank_no);
+
+  // The next title can already be qualified for, but not yet awarded.
+  // Do not skip it just because rank.met is true.
+  const apiNextName = summary.next_rank_name;
+  const next =
+    typeof apiNextName === "string" && apiNextName.trim()
+      ? (ranks.find((r) => sameName(r.name, apiNextName)) ?? null)
+      : apiNextName === null || apiNextName === ""
+        ? null
+        : titleNo === null
+          ? null
+          : (ranks.find((r) => number(r.rank_no) > titleNo) ?? null);
+  const nextName =
+    typeof apiNextName === "string" && apiNextName.trim()
+      ? apiNextName.trim()
+      : (next?.name ?? null);
+  const noNext =
+    !nextName &&
+    (apiNextName === null ||
+      apiNextName === "" ||
+      (titleNo !== null &&
+        ranks.length > 0 &&
+        !ranks.some((r) => number(r.rank_no) > titleNo)));
+
+  const defined = allConditionsOf(next);
+  const blocking = Array.isArray(summary.next_rank_blocking)
+    ? summary.next_rank_blocking.filter(
+        (item) => !!item && typeof item.key === "string" && item.key.trim(),
+      )
+    : null;
+  const blockers = new Map((blocking ?? []).map((item) => [item.key, item]));
+  const all = defined.map(({ key, condition }): ConditionEntry => {
+    const blocker = blockers.get(key);
+    return {
+      key,
+      label: blocker?.label,
+      condition: {
+        ...condition,
+        current: blocker?.current ?? condition.current,
+        required: blocker?.required ?? condition.required,
+        met: blocking !== null ? !blockers.has(key) : condition.met,
+      },
+    };
+  });
+  // An API blocker may exist even if the corresponding rank definition is absent.
+  for (const [key, blocker] of blockers) {
+    if (!all.some((entry) => entry.key === key)) {
+      all.push({
+        key,
+        label: blocker.label,
+        condition: {
+          current: blocker.current,
+          required: blocker.required,
+          met: false,
+        } as RankCondition,
+      });
+    }
+  }
+
+  const entries = all.filter(
+    ({ key, condition }) => !isHiddenDownline(key, condition),
   );
+  const pending = entries.filter(({ condition }) => condition.met === false);
+  const met = entries.filter(({ condition }) => condition.met === true);
+  const total = defined.length > 0 ? all.length : null;
+  const completed =
+    total === null
+      ? null
+      : all.filter(({ condition }) => condition.met === true).length;
+  const apiPercent = readNumber(summary.rank_progress_percent);
+  const percent =
+    apiPercent !== null
+      ? Math.max(0, Math.min(100, apiPercent))
+      : total && completed !== null
+        ? Math.round((completed / total) * 100)
+        : null;
+  const allMet =
+    blocking !== null
+      ? blocking.length === 0 && (percent === null || percent === 100)
+      : total !== null && completed === total && percent === 100;
+  return {
+    ranks,
+    currentName,
+    currentNo: titleNo,
+    next,
+    nextName,
+    noNext,
+    entries,
+    pending,
+    met,
+    total,
+    completed,
+    percent,
+    allMet,
+  };
+}
+
+type RankModel = ReturnType<typeof getRankModel>;
+
+const displayedCurrent = (key: string, condition: RankCondition) => {
+  const current = readNumber(condition.current);
+  const required = readNumber(condition.required);
+  // This is requirement progress, not the distributor's total network size.
+  return isDownline(key) &&
+    current !== null &&
+    required !== null &&
+    required > 0
+    ? Math.max(0, Math.min(current, required))
+    : condition.current;
 };
+
+const conditionProgress = (key: string, condition: RankCondition) =>
+  `${fmt(displayedCurrent(key, condition))} / ${fmt(condition.required)}`;
+
+function rankStatus(rank: DistributorRank, model: RankModel) {
+  const achieved =
+    model.currentNo !== null && number(rank.rank_no) <= model.currentNo;
+  return {
+    achieved,
+    met: achieved || rank.met === true,
+    text: achieved
+      ? "Achieved"
+      : rank.met === true
+        ? "Requirements met"
+        : "Pending",
+  };
+}
 
 const conditionLabel = (key: string) =>
   (
@@ -110,14 +266,16 @@ function conditionDetail(
   condition: RankCondition,
   ranks: DistributorRank[],
 ) {
-  const required = number(condition.required);
+  const required = readNumber(condition.required);
+  if (required === null) return "Requirement unavailable";
 
   if (isDownline(key)) {
     if (required === 0) return "";
-    return `${fmt(required)} downline${required === 1 ? "" : "s"} with ${rankName(
-      condition.rank_no,
-      ranks,
-    )} rank or above`;
+    const rank =
+      condition.rank_no && number(condition.rank_no) > 0
+        ? ` with ${rankName(condition.rank_no, ranks)} rank or above`
+        : "";
+    return `${fmt(required)} downline${required === 1 ? "" : "s"}${rank}`;
   }
 
   const requirement = fmt(required);
@@ -185,11 +343,13 @@ function SmallMetric({
 function AccountCard({
   data,
   progress,
+  model,
 }: {
   data: DistributorStatsData;
   progress: RankProgress;
+  model: RankModel;
 }) {
-  const currentName = rankName(progress.current?.rank_no, progress.ranks ?? []);
+  const currentName = model.currentName;
   const eligibleName = rankName(
     progress.current?.eligible_rank_no,
     progress.ranks ?? [],
@@ -222,14 +382,9 @@ function AccountCard({
   );
 }
 
-function NextProgressCard({ progress }: { progress: RankProgress }) {
-  const next = nextRankOf(progress);
-  const entries = conditionsOf(next);
-  const completed = entries.filter(({ condition }) => condition.met).length;
-  const pending = entries.filter(({ condition }) => !condition.met);
-  const progressPercent = entries.length
-    ? Math.round((completed / entries.length) * 100)
-    : 0;
+function NextProgressCard({ model }: { model: RankModel }) {
+  const { nextName, completed, total, percent, pending, allMet, noNext } =
+    model;
   return (
     <section className="flex min-h-[282px] flex-col rounded-[17px] border border-[#e0e5ef] bg-white p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -237,13 +392,13 @@ function NextProgressCard({ progress }: { progress: RankProgress }) {
           <TrendingUp size={19} className="text-[#4053aa]" />
           Next rank progress
         </h2>
-        {next && (
+        {nextName && (
           <span className="rounded-full bg-[#faebdb] px-3 py-1 text-[11px] font-semibold text-[#977044]">
-            {next.name}
+            {nextName}
           </span>
         )}
       </div>
-      {next ? (
+      {nextName ? (
         <>
           <div className="mt-6">
             <p className="text-[13px] font-semibold text-[#667085]">
@@ -251,13 +406,15 @@ function NextProgressCard({ progress }: { progress: RankProgress }) {
             </p>
             <div className="mt-1 flex items-end justify-between gap-3">
               <span className="text-[32px] font-bold leading-none text-[#151b2b]">
-                {completed} / {entries.length}
+                {total !== null ? `${completed} / ${total}` : "—"}
               </span>
               <span className="text-[19px] font-bold text-[#4053aa]">
-                {progressPercent}%
+                {percent !== null ? `${fmt(percent)}%` : "—"}
               </span>
             </div>
-            <ProgressBar value={progressPercent} className="mt-3" />
+            {percent !== null && (
+              <ProgressBar value={percent} className="mt-3" />
+            )}
           </div>
           <div className="mt-auto pt-7">
             <p className="mb-2 text-[10px] font-semibold uppercase text-[#697487]">
@@ -265,24 +422,30 @@ function NextProgressCard({ progress }: { progress: RankProgress }) {
             </p>
             <div className="flex flex-wrap gap-2">
               {pending.length ? (
-                pending.map(({ key, condition }) => (
+                pending.map(({ key, condition, label }) => (
                   <span
                     key={key}
                     className="rounded-lg bg-[#fff2e1] px-2.5 py-1.5 text-[11px] font-semibold text-[#ac6a16]"
                   >
-                    {conditionLabel(key)} {fmt(condition.current)} of{" "}
-                    {fmt(condition.required)}
+                    {label || conditionLabel(key)}{" "}
+                    {conditionProgress(key, condition)}
                   </span>
                 ))
-              ) : (
+              ) : allMet ? (
                 <Chip met text="All requirements met" />
+              ) : (
+                <p className="text-[12px] text-[#697487]">
+                  No visible pending requirements.
+                </p>
               )}
             </div>
           </div>
         </>
       ) : (
-        <div className="mt-8 rounded-xl bg-[#edf9f1] p-4 text-[13px] font-semibold text-[#188153]">
-          All available ranks have been achieved.
+        <div className="mt-8 rounded-xl bg-[#f8f9fc] p-4 text-[13px] font-semibold text-[#697487]">
+          {noNext
+            ? "All available title ranks have been achieved."
+            : "Next rank data unavailable."}
         </div>
       )}
     </section>
@@ -480,55 +643,40 @@ function CalendarCard({
   );
 }
 
-function RequirementsCard({ progress }: { progress: RankProgress }) {
-  const next = nextRankOf(progress);
-  if (!next)
+function RequirementsCard({ model }: { model: RankModel }) {
+  const { nextName, entries, completed, total, currentName, noNext, ranks } =
+    model;
+  if (!nextName)
     return (
       <section className="rounded-[17px] border border-[#e0e5ef] bg-white p-6">
         <h2 className="text-[18px] font-bold">Rank requirements</h2>
-        <p className="mt-3 text-[13px] text-[#168255]">
-          All available ranks achieved.
+        <p className="mt-3 text-[13px] text-[#697487]">
+          {noNext
+            ? "All available title ranks achieved."
+            : "Rank requirements unavailable."}
         </p>
       </section>
     );
-  const entries = conditionsOf(next);
-  const completed = entries.filter(({ condition }) => condition.met).length;
-  const parentRank = [...(progress.ranks ?? [])]
-    .filter((r) => number(r.rank_no) < number(next.rank_no))
-    .sort((a, b) => number(b.rank_no) - number(a.rank_no))[0];
+
   return (
     <section className="rounded-[17px] border border-[#e0e5ef] bg-white p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#e9ebf1] pb-5">
         <div>
           <h2 className="text-[18px] font-bold text-[#172033]">
-            {next.name} requirements
+            {nextName} requirements
           </h2>
           <p className="mt-1 text-[12px] text-[#697487]">
-            Your next rank after{" "}
-            {rankName(progress.current?.rank_no, progress.ranks ?? [])}
+            Your next rank after {currentName}
           </p>
         </div>
-        <span className="text-[12px] text-[#697487]">
-          {completed} of {entries.length} met
-        </span>
+        {total !== null && (
+          <span className="text-[12px] text-[#697487]">
+            {completed} of {total} met
+          </span>
+        )}
       </div>
-      {parentRank && (
-        <div className="flex items-center justify-between gap-4 border-b border-[#e9ebf1] py-4">
-          <div>
-            <p className="text-[13px] font-semibold text-[#172033]">
-              Must have achieved the {parentRank.name} rank
-            </p>
-            <p className="mt-1 text-[12px] text-[#697487]">
-              {parentRank.met
-                ? `${parentRank.name} achieved`
-                : `${parentRank.name} not yet achieved`}
-            </p>
-          </div>
-          <Chip met={!!parentRank.met} />
-        </div>
-      )}
       {entries.length ? (
-        entries.map(({ key, condition }) => (
+        entries.map(({ key, condition, label }) => (
           <div
             key={key}
             className="border-b border-[#e9ebf1] py-4 last:border-0 last:pb-0"
@@ -536,57 +684,74 @@ function RequirementsCard({ progress }: { progress: RankProgress }) {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="text-[13px] font-semibold text-[#172033]">
-                  {conditionLabel(key)}
+                  {label || conditionLabel(key)}
                 </h3>
                 <p className="mt-1 text-[12px] text-[#697487]">
-                  {fmt(condition.current)} of {fmt(condition.required)}{" "}
-                  completed
+                  {conditionProgress(key, condition)}
                   {isDownline(key) && condition.rank_no
-                    ? ` · ${rankName(condition.rank_no, progress.ranks ?? [])} rank`
+                    ? ` · ${rankName(condition.rank_no, ranks)} rank or above`
                     : ""}
                 </p>
               </div>
-              <Chip met={!!condition.met} />
-            </div>
-            {number(condition.required) > 0 && (
-              <ProgressBar
-                className="mt-3"
-                value={pct(
-                  number(condition.current),
-                  number(condition.required),
-                )}
+              <Chip
+                met={condition.met === true}
+                text={condition.met == null ? "Unavailable" : undefined}
               />
-            )}
+            </div>
+            {number(condition.required) > 0 &&
+              readNumber(condition.current) !== null && (
+                <ProgressBar
+                  className="mt-3"
+                  value={pct(
+                    number(condition.current),
+                    number(condition.required),
+                  )}
+                />
+              )}
           </div>
         ))
       ) : (
         <p className="py-5 text-[13px] text-[#697487]">
-          The API has not provided conditions for this rank.
+          No visible rank conditions available.
+        </p>
+      )}
+      {total !== null && entries.length < total && (
+        <p className="mt-4 text-[11px] leading-5 text-[#697487]">
+          Zero-required downlines are included in the API requirement count but
+          hidden from this list.
         </p>
       )}
     </section>
   );
 }
 
-function ActionCard({ progress }: { progress: RankProgress }) {
-  const next = nextRankOf(progress);
-  if (!next)
+function ActionCard({ model }: { model: RankModel }) {
+  const { nextName, pending, met, allMet, noNext, ranks } = model;
+  if (!nextName)
     return (
       <section className="rounded-[17px] border border-[#e0e5ef] bg-white p-6">
         <h2 className="text-[18px] font-bold">What to do next</h2>
         <p className="mt-3 text-[13px] text-[#168255]">
-          You have met the available rank requirements.
+          {noNext
+            ? "You have achieved all available title ranks."
+            : "Next rank data unavailable."}
         </p>
       </section>
     );
-  const entries = conditionsOf(next);
-  const pending = entries.filter(({ condition }) => !condition.met);
-  const met = entries.filter(({ condition }) => condition.met);
   const focus = pending[0];
+  const remaining =
+    focus &&
+    readNumber(focus.condition.required) !== null &&
+    readNumber(focus.condition.current) !== null
+      ? Math.max(
+          0,
+          number(focus.condition.required) - number(focus.condition.current),
+        )
+      : null;
   return (
     <section className="rounded-[17px] border border-[#e0e5ef] bg-white p-5 sm:p-6">
       <h2 className="text-[18px] font-bold text-[#172033]">What to do next</h2>
-      <p className="mt-1 text-[12px] text-[#697487]">To reach {next.name}</p>
+      <p className="mt-1 text-[12px] text-[#697487]">To reach {nextName}</p>
       {focus ? (
         <div className="mt-5 rounded-[13px] border border-[#e0e5ee] bg-[#f8f9fc] p-4">
           <div className="flex items-start justify-between gap-4">
@@ -595,40 +760,44 @@ function ActionCard({ progress }: { progress: RankProgress }) {
                 Still to complete
               </p>
               <p className="mt-2 text-[14px] font-semibold text-[#172033]">
-                {conditionLabel(focus.key)}:{" "}
-                {fmt(
-                  Math.max(
-                    0,
-                    number(focus.condition.required) -
-                      number(focus.condition.current),
-                  ),
-                )}{" "}
-                more
+                {focus.label || conditionLabel(focus.key)}:{" "}
+                {remaining === null || remaining === 0
+                  ? "Pending API confirmation"
+                  : `${fmt(remaining)} more`}
               </p>
             </div>
             <p className="whitespace-nowrap text-[19px] font-bold text-[#172033]">
-              {fmt(focus.condition.current)}
+              {fmt(displayedCurrent(focus.key, focus.condition))}
               <span className="text-[12px] font-normal text-[#697487]">
                 {" "}
                 / {fmt(focus.condition.required)}
               </span>
             </p>
           </div>
-          <ProgressBar
-            className="mt-3"
-            value={pct(
-              number(focus.condition.current),
-              number(focus.condition.required),
+          {readNumber(focus.condition.current) !== null &&
+            number(focus.condition.required) > 0 && (
+              <ProgressBar
+                className="mt-3"
+                value={pct(
+                  number(focus.condition.current),
+                  number(focus.condition.required),
+                )}
+              />
             )}
-          />
           <div className="mt-2 flex justify-between gap-3 text-[11px] text-[#697487]">
-            <span>{fmt(focus.condition.current)} completed</span>
+            <span>
+              {fmt(displayedCurrent(focus.key, focus.condition))} completed
+            </span>
             <span>{fmt(focus.condition.required)} required</span>
           </div>
         </div>
       ) : (
-        <div className="mt-5 rounded-xl bg-[#e8f7ee] p-4 text-[13px] font-semibold text-[#168255]">
-          All listed requirements met.
+        <div
+          className={`mt-5 rounded-xl p-4 text-[13px] font-semibold ${allMet ? "bg-[#e8f7ee] text-[#168255]" : "bg-[#f8f9fc] text-[#697487]"}`}
+        >
+          {allMet
+            ? "All requirements met. Rank advancement follows the backend status."
+            : "No visible pending requirements."}
         </div>
       )}
       {!!pending.length && (
@@ -637,15 +806,16 @@ function ActionCard({ progress }: { progress: RankProgress }) {
             Pending requirements
           </p>
           <div className="mt-3 space-y-3">
-            {pending.map(({ key, condition }) => (
+            {pending.map(({ key, condition, label }) => (
               <div
                 key={key}
                 className="flex items-start gap-2 text-[12px] text-[#354052]"
               >
                 <Clock3 size={15} className="mt-0.5 shrink-0 text-[#c28224]" />
                 <span>
-                  {conditionLabel(key)}:{" "}
-                  {conditionDetail(key, condition, progress.ranks ?? [])}
+                  {label || conditionLabel(key)}:{" "}
+                  {conditionDetail(key, condition, ranks)} ·{" "}
+                  {conditionProgress(key, condition)}
                 </span>
               </div>
             ))}
@@ -658,7 +828,7 @@ function ActionCard({ progress }: { progress: RankProgress }) {
             Already met
           </p>
           <div className="mt-3 space-y-3">
-            {met.map(({ key, condition }) => (
+            {met.map(({ key, condition, label }) => (
               <div
                 key={key}
                 className="flex items-start gap-2 text-[12px] text-[#354052]"
@@ -668,8 +838,8 @@ function ActionCard({ progress }: { progress: RankProgress }) {
                   className="mt-0.5 shrink-0 text-[#139155]"
                 />
                 <span>
-                  {conditionLabel(key)} ({fmt(condition.current)} /{" "}
-                  {fmt(condition.required)})
+                  {label || conditionLabel(key)} (
+                  {conditionProgress(key, condition)})
                 </span>
               </div>
             ))}
@@ -733,11 +903,8 @@ function combinedDownlines(rank: DistributorRank, ranks: DistributorRank[]) {
   return values.length ? values.join(" AND ") : "—";
 }
 
-function RankTimeline({ progress }: { progress: RankProgress }) {
-  const ranks = [...(progress.ranks ?? [])].sort(
-    (a, b) => number(a.rank_no) - number(b.rank_no),
-  );
-  const next = nextRankOf(progress);
+function RankTimeline({ model }: { model: RankModel }) {
+  const { ranks, nextName, currentName, currentNo } = model;
   return (
     <section className="rounded-[17px] border border-[#e0e5ef] bg-white p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#e9ebf1] pb-5">
@@ -753,7 +920,7 @@ function RankTimeline({ progress }: { progress: RankProgress }) {
           </p>
         </div>
         <span className="rounded-full bg-[#f0f1f5] px-3 py-1.5 text-[12px] font-semibold text-[#172033]">
-          Current rank: {rankName(progress.current?.rank_no, ranks)}
+          Current rank: {currentName}
         </span>
       </div>
       {!ranks.length ? (
@@ -763,10 +930,11 @@ function RankTimeline({ progress }: { progress: RankProgress }) {
       ) : (
         <div className="mt-6">
           {ranks.map((rank, index) => {
-            const achieved = !!rank.met;
-            const isNext = next?.rank_no === rank.rank_no;
+            const status = rankStatus(rank, model);
+            const achieved = status.achieved;
+            const isNext = nextName !== null && sameName(rank.name, nextName);
             const isCurrent =
-              number(rank.rank_no) === number(progress.current?.rank_no);
+              currentNo !== null && number(rank.rank_no) === currentNo;
             const downlines = combinedDownlines(rank, ranks);
             const extraConditions = conditionsOf(rank).filter(
               ({ key }) =>
@@ -809,10 +977,7 @@ function RankTimeline({ progress }: { progress: RankProgress }) {
                     <h3 className="text-[16px] font-bold text-[#172033]">
                       {rank.name}
                     </h3>
-                    <Chip
-                      met={achieved}
-                      text={achieved ? "Achieved" : "Pending"}
-                    />
+                    <Chip met={status.met} text={status.text} />
                     {isNext && (
                       <span className="rounded-full bg-[#faebdb] px-2.5 py-1 text-[11px] font-semibold text-[#9d7650]">
                         Next
@@ -826,7 +991,7 @@ function RankTimeline({ progress }: { progress: RankProgress }) {
                   </div>
                   <p className="mt-1 text-[12px] text-[#697487]">
                     {previous
-                      ? `Must have achieved the ${previous.name} rank`
+                      ? `Previous rank: ${previous.name}`
                       : "Starting rank"}
                   </p>
                   <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
@@ -842,12 +1007,14 @@ function RankTimeline({ progress }: { progress: RankProgress }) {
                         value={getValue(rank, "direct_cv", ranks)}
                       />
                     </div>
-                    <div className="lg:col-span-4">
-                      <RequirementBox
-                        label="Downlines (unilevel structure)"
-                        value={downlines}
-                      />
-                    </div>
+                    {downlines !== "—" && (
+                      <div className="lg:col-span-4">
+                        <RequirementBox
+                          label="Downlines (unilevel structure)"
+                          value={downlines}
+                        />
+                      </div>
+                    )}
                     <div className="lg:col-span-4">
                       <RequirementBox
                         label="Consecutive months"
@@ -881,10 +1048,8 @@ function RankTimeline({ progress }: { progress: RankProgress }) {
   );
 }
 
-function RankTable({ progress }: { progress: RankProgress }) {
-  const ranks = [...(progress.ranks ?? [])].sort(
-    (a, b) => number(a.rank_no) - number(b.rank_no),
-  );
+function RankTable({ model }: { model: RankModel }) {
+  const { ranks } = model;
   return (
     <section className="overflow-hidden rounded-[17px] border border-[#e0e5ef] bg-white">
       <div className="border-b border-[#e9ebf1] p-5 sm:p-6">
@@ -926,7 +1091,10 @@ function RankTable({ progress }: { progress: RankProgress }) {
                   {r.name}
                 </td>
                 <td className="px-4 py-4">
-                  <Chip met={!!r.met} text={r.met ? "Achieved" : "Pending"} />
+                  <Chip
+                    met={rankStatus(r, model).met}
+                    text={rankStatus(r, model).text}
+                  />
                 </td>
                 <td className="px-4 py-4">{getValue(r, "steps", ranks)}</td>
                 <td className="px-4 py-4">{getValue(r, "direct_cv", ranks)}</td>
@@ -993,7 +1161,7 @@ export default function TrackingDashboard({ variant = "cv" }: Props) {
     refetchOnMountOrArgChange: true,
   });
   const [view, setView] = useState<"visual" | "table">("visual");
-  const [showOverview, setShowOverview] = useState(false);
+  const [showOverview] = useState(false);
   const [isRankTableOpen, setIsRankTableOpen] = useState(false);
   const data = response?.data;
   const progress = data?.rank_progress;
@@ -1022,6 +1190,7 @@ export default function TrackingDashboard({ variant = "cv" }: Props) {
       </div>
     );
   const salesMonth = getSalesMonthWindow(progress, data);
+  const model = getRankModel(data, progress);
   return (
     <div
       className="w-full min-w-0 space-y-6 bg-[#f7f8fd] p-3 text-[#172033] sm:p-5 lg:p-7"
@@ -1034,9 +1203,7 @@ export default function TrackingDashboard({ variant = "cv" }: Props) {
           </h1>
           <p className="mt-1 text-[13px] text-[#697487]">
             Track your progress towards your next rank
-            {variant === "commission"
-              ? " and commission eligibility"
-              : ""}
+            {variant === "commission" ? " and commission eligibility" : ""}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -1052,16 +1219,13 @@ export default function TrackingDashboard({ variant = "cv" }: Props) {
             title="Refresh stats"
             className="flex h-[40px] w-[40px] items-center justify-center rounded-xl border border-[#e0e5ef] bg-white text-[#4353aa] disabled:opacity-50"
           >
-            <RefreshCw
-              size={16}
-              className={isFetching ? "animate-spin" : ""}
-            />
+            <RefreshCw size={16} className={isFetching ? "animate-spin" : ""} />
           </button>
         </div>
       </div>
       <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-3">
-        <AccountCard data={data} progress={progress} />
-        <NextProgressCard progress={progress} />
+        <AccountCard data={data} progress={progress} model={model} />
+        <NextProgressCard model={model} />
         <CalendarCard period={salesMonth} onPeriodEnd={() => void refetch()} />
       </div>
       <div className="flex items-start gap-3 rounded-xl border border-[#dfe5f8] bg-[#eef1fb] px-4 py-4 text-[12px] leading-5 text-[#3c465a]">
@@ -1073,8 +1237,8 @@ export default function TrackingDashboard({ variant = "cv" }: Props) {
         </p>
       </div>
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.9fr)]">
-        <RequirementsCard progress={progress} />
-        <ActionCard progress={progress} />
+        <RequirementsCard model={model} />
+        <ActionCard model={model} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div
@@ -1095,7 +1259,6 @@ export default function TrackingDashboard({ variant = "cv" }: Props) {
             <LayoutGrid size={15} />
             Visual view
           </button>
-         
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {view === "table" && (
@@ -1121,15 +1284,14 @@ export default function TrackingDashboard({ variant = "cv" }: Props) {
               />
             </button>
           )}
-     
         </div>
       </div>
       {view === "visual" ? (
-        <RankTimeline progress={progress} />
+        <RankTimeline model={model} />
       ) : (
         <div id="rank-requirements-table-panel">
           {isRankTableOpen ? (
-            <RankTable progress={progress} />
+            <RankTable model={model} />
           ) : (
             <div className="flex min-h-[105px] flex-col items-center justify-center gap-2 rounded-[17px] border border-dashed border-[#dfe5f0] bg-white px-5 py-6 text-center">
               <Info size={18} className="text-[#4053aa]" />

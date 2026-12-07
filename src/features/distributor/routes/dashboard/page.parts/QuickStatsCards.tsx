@@ -21,8 +21,10 @@ import { formatCV } from "@/features/distributor/routes/profile/pending-cv-break
 /* =========================================================
    CURRENT SALES WEEK FROM BACKEND
 ========================================================= */
+
 function getCurrentSalesWeek(dashboardData: unknown) {
   const calendar = trackObj(trackObj(dashboardData).sales_calendar);
+
   const weeks = trackList(calendar.all_months).flatMap((month) =>
     trackList(month.weeks),
   );
@@ -32,6 +34,7 @@ function getCurrentSalesWeek(dashboardData: unknown) {
     trackObj(calendar.current_week);
 
   const year = Number(current.year ?? calendar.year);
+
   const week_no = Number(current.week_no ?? current.weekNo ?? current.week);
 
   if (
@@ -54,28 +57,46 @@ function getCurrentSalesWeek(dashboardData: unknown) {
 /* =========================================================
    MONEY HELPERS
 ========================================================= */
+
 function parseAmount(value: unknown): number | null {
-  if (typeof value !== "number" && typeof value !== "string") return null;
+  if (typeof value !== "number" && typeof value !== "string") {
+    return null;
+  }
+
   if (String(value).trim() === "") return null;
+
   const amount = Number(String(value).replace(/[₹$,\s]/g, ""));
+
   return Number.isFinite(amount) ? amount : null;
 }
 
 function money(value: number | string | null | undefined) {
   const amount = parseAmount(value);
+
   if (amount === null) return "—";
+
   return `₹${formatNumber(amount)}`;
 }
 
 /* =========================================================
+   EXTENDED DASHBOARD TYPE
+========================================================= */
+
+type DashboardWithCV = ExtendedIgnite & {
+  floating_cv_left?: number | string | null;
+  floating_cv_right?: number | string | null;
+};
+
+/* =========================================================
    QUICK STATS CARDS
 ========================================================= */
+
 export function QuickStatsCards({
   ignite,
 }: {
   ignite?: IgniteDashboard | null;
 }) {
-  const info = ignite as ExtendedIgnite | null | undefined;
+  const info = ignite as DashboardWithCV | null | undefined;
 
   const dashboardQuery = useGetUserDashboardQuery(undefined, {
     refetchOnMountOrArgChange: true,
@@ -88,16 +109,17 @@ export function QuickStatsCards({
   );
 
   /* =========================================================
-     DIRECTLY EXTRACT FLOATING CV FROM DASHBOARD API
+     FLOATING CV
   ========================================================= */
-  // Aapke screenshot ke hisaab se yeh fields `ignite` object me hain
-  const leftCV = Number((info as any)?.floating_cv_left ?? 0);
-  const rightCV = Number((info as any)?.floating_cv_right ?? 0);
-  const totalCV = leftCV + rightCV;
+
+  const leftCV = parseAmount(info?.floating_cv_left) ?? 0;
+
+  const rightCV = parseAmount(info?.floating_cv_right) ?? 0;
 
   /* =========================================================
-     EXISTING 3 CARDS
+     EARNINGS CARDS
   ========================================================= */
+
   const cards = [
     {
       label: "Cash Wallet",
@@ -122,6 +144,9 @@ export function QuickStatsCards({
     },
   ];
 
+  const cardClass =
+    "dashboard-card min-w-0 rounded-[16px] border border-[#E2E9F3] bg-white p-2.5 shadow-[0_4px_16px_rgba(36,55,90,.045)]";
+
   return (
     <section
       id="earnings"
@@ -133,89 +158,103 @@ export function QuickStatsCards({
       </h2>
 
       <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
-        {/* ============ EXISTING THREE CARDS ============ */}
+        {/* ============================================
+            CASH WALLET, RETAIL PROFIT, WEEKLY PAIRING
+        ============================================ */}
+
         {cards.map((item) => {
           const Icon = item.icon;
+
           return (
-            <div
-              key={item.label}
-              className="dashboard-card min-w-0 rounded-[19px] border border-[#E2E9F3] bg-white p-3 shadow-[0_6px_22px_rgba(36,55,90,.045)]"
-            >
+            <div key={item.label} className={cardClass}>
               <div className="flex items-center justify-between gap-2">
-                <p className="min-w-0 text-[13px] font-bold text-[#526179]">
+                <p className="min-w-0 text-[12px] font-bold text-[#526179] sm:text-[13px]">
                   {item.label}
                 </p>
+
                 <span
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[13px]"
-                  style={{ color: item.tone, backgroundColor: item.bg }}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px]"
+                  style={{
+                    color: item.tone,
+                    backgroundColor: item.bg,
+                  }}
                 >
-                  <Icon size={21} strokeWidth={2} />
+                  <Icon size={18} strokeWidth={2} />
                 </span>
               </div>
-              <p className="dashboard-number mt-2 min-w-0 break-words text-[23px] font-extrabold leading-tight tracking-tight text-[#192944] sm:text-[27px]">
+
+              <p className="dashboard-number mt-1.5 min-w-0 break-words text-[22px] font-extrabold leading-tight tracking-tight text-[#192944] sm:text-[26px]">
                 {item.value}
               </p>
             </div>
           );
         })}
 
-        {/* =================================================
-            FOURTH CARD - WEEKLY CV (Exact Old UI)
-        ================================================= */}
-        <div className="dashboard-card min-w-0 rounded-[19px] border border-[#E2E9F3] bg-white p-3 shadow-[0_6px_22px_rgba(36,55,90,.045)]">
-          {/* HEADER */}
-          <div className="flex items-center justify-between gap-2">
-            <p className="min-w-0 text-[13px] font-bold text-[#526179]">
-              Weekly CV
-            </p>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[13px] bg-[#F4EDFF] text-[#8754BF]">
-              <Coins size={21} strokeWidth={2} />
-            </span>
-          </div>
+        {/* ============================================
+            COMPACT WEEKLY CV CARD
+        ============================================ */}
 
-          {/* CURRENT SALES WEEK */}
-          <div className="mt-2">
-            <p className="text-[10px] font-bold text-[#526179]">
-              {currentWeek
-                ? `Sales Week ${currentWeek.week_no} · ${currentWeek.year}`
-                : "Current Sales Week"}
-            </p>
-            {currentWeek?.start && currentWeek?.end && (
-              <p className="mt-0.5 text-[10px] text-[#8995A7]">
-                {trackDate(currentWeek.start)} – {trackDate(currentWeek.end)}
+        <div className={cardClass}>
+          {/* HEADER */}
+
+          <div className="flex items-start justify-between gap-1.5">
+            {/* LEFT SIDE: WEEKLY CV */}
+
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-[#F4EDFF] text-[#8754BF] sm:flex">
+                <Coins size={16} strokeWidth={2} />
+              </span>
+
+              <p className="text-[12px] font-bold leading-tight text-[#526179] sm:text-[13px]">
+                Weekly CV
               </p>
-            )}
+            </div>
+
+            {/* RIGHT SIDE: SALES WEEK AND DATE */}
+
+            <div className="min-w-0 text-right">
+              <p className="text-[10px] font-bold leading-tight text-[#526179]">
+                {currentWeek
+                  ? `Sales Week ${currentWeek.week_no} · ${currentWeek.year}`
+                  : "Current Sales Week"}
+              </p>
+
+              {currentWeek?.start && currentWeek?.end && (
+                <p className="mt-0.5 text-[9px] font-medium leading-tight text-[#8995A7]">
+                  {trackDate(currentWeek.start)}
+                  {" – "}
+                  {trackDate(currentWeek.end)}
+                </p>
+              )}
+            </div>
           </div>
 
           {/* LEFT AND RIGHT CV */}
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <div className="min-w-0 rounded-[11px] bg-[#EAF8F0] px-2 py-2.5">
+
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
+            {/* LEFT CV */}
+
+            <div className="min-w-0 rounded-[9px] bg-[#EAF8F0] px-2 py-1.5">
               <p className="text-[9px] font-extrabold uppercase tracking-wide text-[#168452]">
                 Left CV
               </p>
-              <p className="mt-1 break-words text-[15px] font-extrabold leading-tight text-[#0B855A] sm:text-[17px]">
+
+              <p className="mt-0.5 break-words text-[15px] font-extrabold leading-tight text-[#0B855A] sm:text-[17px]">
                 {formatCV(leftCV)}
               </p>
             </div>
 
-            <div className="min-w-0 rounded-[11px] bg-[#EAF2FF] px-2 py-2.5">
+            {/* RIGHT CV */}
+
+            <div className="min-w-0 rounded-[9px] bg-[#EAF2FF] px-2 py-1.5">
               <p className="text-[9px] font-extrabold uppercase tracking-wide text-[#2B67C5]">
                 Right CV
               </p>
-              <p className="mt-1 break-words text-[15px] font-extrabold leading-tight text-[#2377E8] sm:text-[17px]">
+
+              <p className="mt-0.5 break-words text-[15px] font-extrabold leading-tight text-[#2377E8] sm:text-[17px]">
                 {formatCV(rightCV)}
               </p>
             </div>
-          </div>
-
-          {/* TOTAL CV */}
-          <div className="mt-2.5 flex min-w-0 items-center justify-between gap-2 border-t border-[#EDF0F5] pt-2.5">
-            <span className="text-[10px] font-bold text-[#77869A]">
-              Total CV
-            </span>
-            <span className="min-w-0 break-words text-right text-[17px] font-extrabold text-[#192944]">
-              {formatCV(totalCV)}
-            </span>
           </div>
         </div>
       </div>
