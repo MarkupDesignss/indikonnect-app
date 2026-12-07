@@ -22,7 +22,6 @@ import {
   Layers,
   IndianRupee,
 } from "lucide-react";
-// import { useGetDistributorStatsQuery } from "../../../lib/redux/api/distributor/distributorStatsApi";
 import { useGetDistributorStatsQuery } from "@/lib/redux/api/distributor/distributorStatsApi";
 import type {
   DistributorRank,
@@ -52,18 +51,32 @@ const pct = (current: number, required: number) =>
   required > 0 ? Math.max(0, Math.min(100, (current / required) * 100)) : 100;
 const title = (text: string) =>
   text.replace(/[_-]/g, " ").replace(/\b\w/g, (a) => a.toUpperCase());
+const isDownline = (key: string) => key.startsWith("downlines_");
+
+/** True only for downline conditions whose required is 0. */
+const isHiddenDownline = (key: string, condition: RankCondition) =>
+  isDownline(key) && number(condition.required) === 0;
+
+/**
+ * All conditions for a rank. Zero-required downlines are removed so they
+ * never show up as "0 downlines with X". Steps / direct CV / tenure are
+ * untouched.
+ */
 const conditionsOf = (rank?: DistributorRank | null): ConditionEntry[] =>
   Object.entries(rank?.conditions ?? {})
     .filter(
       (entry): entry is [string, RankCondition] =>
         !!entry[1] && typeof entry[1] === "object" && "required" in entry[1],
     )
+    .filter(([key, condition]) => !isHiddenDownline(key, condition))
     .map(([key, condition]) => ({ key, condition }));
+
 const rankName = (no: number | null | undefined, ranks: DistributorRank[]) =>
   no && number(no) > 0
     ? (ranks.find((r) => number(r.rank_no) === number(no))?.name ??
       `Rank ${no}`)
     : "Not ranked";
+
 const nextRankOf = (progress: RankProgress) => {
   const ranks = [...(progress.ranks ?? [])].sort(
     (a, b) => number(a.rank_no) - number(b.rank_no),
@@ -76,6 +89,7 @@ const nextRankOf = (progress: RankProgress) => {
     null
   );
 };
+
 const conditionLabel = (key: string) =>
   (
     ({
@@ -86,21 +100,34 @@ const conditionLabel = (key: string) =>
       tenure: "Consecutive months",
     }) as Record<string, string>
   )[key] ?? title(key);
-const isDownline = (key: string) => key.startsWith("downlines_");
+
+/**
+ * Readable detail for a condition. Zero-required downlines return "" so
+ * callers can skip them.
+ */
 function conditionDetail(
   key: string,
   condition: RankCondition,
   ranks: DistributorRank[],
 ) {
-  const requirement = fmt(condition.required);
-  if (isDownline(key))
-    return `${requirement} downline${number(condition.required) === 1 ? "" : "s"} with ${rankName(condition.rank_no, ranks)} rank or above`;
+  const required = number(condition.required);
+
+  if (isDownline(key)) {
+    if (required === 0) return "";
+    return `${fmt(required)} downline${required === 1 ? "" : "s"} with ${rankName(
+      condition.rank_no,
+      ranks,
+    )} rank or above`;
+  }
+
+  const requirement = fmt(required);
   if (key === "tenure")
-    return `${requirement} consecutive month${number(condition.required) === 1 ? "" : "s"}`;
+    return `${requirement} consecutive month${required === 1 ? "" : "s"}`;
   if (key === "direct_cv") return `${requirement} Direct CV required`;
   if (key === "steps") return `${requirement} steps required`;
   return `${requirement} required`;
 }
+
 function ProgressBar({
   value,
   className = "",
@@ -119,16 +146,20 @@ function ProgressBar({
     </div>
   );
 }
+
 function Chip({ met, text }: { met: boolean; text?: string }) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${met ? "bg-[#e3f7eb] text-[#13804e]" : "bg-[#fff3df] text-[#bf790c]"}`}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+        met ? "bg-[#e3f7eb] text-[#13804e]" : "bg-[#fff3df] text-[#bf790c]"
+      }`}
     >
       {met ? <CheckCircle2 size={13} /> : <Clock3 size={13} />}
       {text ?? (met ? "Met" : "Pending")}
     </span>
   );
 }
+
 function SmallMetric({
   label,
   value,
@@ -150,6 +181,7 @@ function SmallMetric({
     </div>
   );
 }
+
 function AccountCard({
   data,
   progress,
@@ -189,6 +221,7 @@ function AccountCard({
     </section>
   );
 }
+
 function NextProgressCard({ progress }: { progress: RankProgress }) {
   const next = nextRankOf(progress);
   const entries = conditionsOf(next);
@@ -255,6 +288,7 @@ function NextProgressCard({ progress }: { progress: RankProgress }) {
     </section>
   );
 }
+
 // Sales-month boundaries come from rank_progress.sales_month, not the
 // standard calendar month. The API uses the Friday 23:30 IST rollover.
 type SalesMonth = {
@@ -268,7 +302,7 @@ type SalesMonth = {
 type SalesMonthWindow = {
   label: string;
   start: number;
-  end: number; // exclusive boundary; the last eligible second is end - 1000
+  end: number;
   startLabel: string;
   endLabel: string;
 };
@@ -281,17 +315,17 @@ function salesDateMidnight(value?: string): number {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
   const stamp = Date.parse(`${value}T00:00:00+05:30`);
   if (!Number.isFinite(stamp)) return NaN;
-  // Reject invalid dates instead of letting Date normalize them.
   return new Date(stamp + IST_OFFSET).toISOString().slice(0, 10) === value
     ? stamp
     : NaN;
 }
 
 function salesRolloverMs(data: DistributorStatsData): number {
-  // Local structural typing keeps this file compatible with an older API type.
-  const period = (data as DistributorStatsData & {
-    sales_period?: { start?: string; end?: string } | null;
-  }).sales_period;
+  const period = (
+    data as DistributorStatsData & {
+      sales_period?: { start?: string; end?: string } | null;
+    }
+  ).sales_period;
   const match = period?.start?.match(/(?:T| )(\d{2}:\d{2}:\d{2})/);
   const time = match?.[1] ?? DEFAULT_SALES_ROLLOVER;
   const [hours, minutes, seconds] = time.split(":").map(Number);
@@ -305,20 +339,24 @@ function getSalesMonthWindow(
   progress: RankProgress,
   data: DistributorStatsData,
 ): SalesMonthWindow | null {
-  const month = (progress as RankProgress & {
-    sales_month?: SalesMonth | null;
-  }).sales_month;
+  const month = (
+    progress as RankProgress & {
+      sales_month?: SalesMonth | null;
+    }
+  ).sales_month;
   if (!month) return null;
 
   const startDate = salesDateMidnight(month.start_date);
   const endDate = salesDateMidnight(month.end_date);
-  if (!Number.isFinite(startDate) || !Number.isFinite(endDate) || endDate < startDate) {
+  if (
+    !Number.isFinite(startDate) ||
+    !Number.isFinite(endDate) ||
+    endDate < startDate
+  ) {
     return null;
   }
 
   const rollover = salesRolloverMs(data);
-  // The date-only sales month begins on Saturday in the business calendar,
-  // while the first sales week actually starts on Friday at the rollover time.
   const start = startDate - DAY_MS + rollover;
   const end = endDate + rollover;
   const dateFormat = new Intl.DateTimeFormat("en-IN", {
@@ -329,14 +367,19 @@ function getSalesMonthWindow(
   });
   const year = Number(month.year);
   const monthNo = Number(month.month_no);
-  const label = Number.isInteger(year) && year >= 1000 && year <= 9999 &&
-    Number.isInteger(monthNo) && monthNo >= 1 && monthNo <= 12
-    ? new Intl.DateTimeFormat("en-IN", {
-        month: "long",
-        year: "numeric",
-        timeZone: "UTC",
-      }).format(new Date(Date.UTC(year, monthNo - 1, 1)))
-    : month.label || "Current sales month";
+  const label =
+    Number.isInteger(year) &&
+    year >= 1000 &&
+    year <= 9999 &&
+    Number.isInteger(monthNo) &&
+    monthNo >= 1 &&
+    monthNo <= 12
+      ? new Intl.DateTimeFormat("en-IN", {
+          month: "long",
+          year: "numeric",
+          timeZone: "UTC",
+        }).format(new Date(Date.UTC(year, monthNo - 1, 1)))
+      : month.label || "Current sales month";
   return {
     label,
     start,
@@ -379,10 +422,12 @@ function CalendarCard({
   const expired = clock?.expired ?? false;
   const periodEnd = period?.end;
 
-  // Ask the backend for the next sales month once the current one closes.
-  // Do not loop if the backend temporarily returns the old period.
   useEffect(() => {
-    if (expired && periodEnd !== undefined && refreshedEnd.current !== periodEnd) {
+    if (
+      expired &&
+      periodEnd !== undefined &&
+      refreshedEnd.current !== periodEnd
+    ) {
       refreshedEnd.current = periodEnd;
       onPeriodEnd();
     }
@@ -434,6 +479,7 @@ function CalendarCard({
     </section>
   );
 }
+
 function RequirementsCard({ progress }: { progress: RankProgress }) {
   const next = nextRankOf(progress);
   if (!next)
@@ -521,6 +567,7 @@ function RequirementsCard({ progress }: { progress: RankProgress }) {
     </section>
   );
 }
+
 function ActionCard({ progress }: { progress: RankProgress }) {
   const next = nextRankOf(progress);
   if (!next)
@@ -632,6 +679,7 @@ function ActionCard({ progress }: { progress: RankProgress }) {
     </section>
   );
 }
+
 function RequirementBox({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0 rounded-[13px] border border-[#e0e5ef] bg-[#f8f9fc] px-4 py-3">
@@ -644,6 +692,11 @@ function RequirementBox({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
+
+/**
+ * Value shown in the timeline/table. Zero-required downlines return "—".
+ * Non-downline keys (steps, direct_cv, tenure) keep the original formatting.
+ */
 function getValue(
   rank: DistributorRank,
   key: string,
@@ -652,12 +705,34 @@ function getValue(
   const condition = (
     rank.conditions as Record<string, RankCondition | undefined> | undefined
   )?.[key];
-  return condition
-    ? isDownline(key)
-      ? conditionDetail(key, condition, ranks)
-      : `${fmt(condition.required)}${key === "direct_cv" ? " CV" : key === "tenure" ? " months" : ""}`
-    : "—";
+  if (!condition) return "—";
+  if (isDownline(key)) {
+    if (number(condition.required) === 0) return "—";
+    return conditionDetail(key, condition, ranks) || "—";
+  }
+  return `${fmt(condition.required)}${
+    key === "direct_cv" ? " CV" : key === "tenure" ? " months" : ""
+  }`;
 }
+
+/**
+ * Combined downline text. Skips zero-required downlines so you never see
+ * "0 downlines with X AND 0 downlines with Y". Returns "—" if none remain.
+ */
+function combinedDownlines(rank: DistributorRank, ranks: DistributorRank[]) {
+  const values = ["downlines_one_below", "downlines_two_below"]
+    .map((k) => {
+      const condition = (
+        rank.conditions as Record<string, RankCondition | undefined> | undefined
+      )?.[k];
+      if (!condition) return "";
+      if (number(condition.required) === 0) return "";
+      return conditionDetail(k, condition, ranks) || "";
+    })
+    .filter((v) => v !== "");
+  return values.length ? values.join(" AND ") : "—";
+}
+
 function RankTimeline({ progress }: { progress: RankProgress }) {
   const ranks = [...(progress.ranks ?? [])].sort(
     (a, b) => number(a.rank_no) - number(b.rank_no),
@@ -692,9 +767,7 @@ function RankTimeline({ progress }: { progress: RankProgress }) {
             const isNext = next?.rank_no === rank.rank_no;
             const isCurrent =
               number(rank.rank_no) === number(progress.current?.rank_no);
-            const downlines = ["downlines_one_below", "downlines_two_below"]
-              .map((k) => getValue(rank, k, ranks))
-              .filter((s) => s !== "—");
+            const downlines = combinedDownlines(rank, ranks);
             const extraConditions = conditionsOf(rank).filter(
               ({ key }) =>
                 ![
@@ -714,11 +787,19 @@ function RankTimeline({ progress }: { progress: RankProgress }) {
                 <div className="relative flex w-7 shrink-0 justify-center">
                   {index < ranks.length - 1 && (
                     <div
-                      className={`absolute bottom-[-6px] top-4 w-[2px] ${achieved ? "bg-[#15945a]" : "bg-[#e1e5ed]"}`}
+                      className={`absolute bottom-[-6px] top-4 w-[2px] ${
+                        achieved ? "bg-[#15945a]" : "bg-[#e1e5ed]"
+                      }`}
                     />
                   )}
                   <span
-                    className={`relative z-10 mt-[1px] flex h-6 w-6 items-center justify-center rounded-full border-2 ${achieved ? "border-[#4353aa] bg-[#4353aa] text-white" : isNext ? "border-[#4353aa] bg-white" : "border-[#d3d9e3] bg-white"}`}
+                    className={`relative z-10 mt-[1px] flex h-6 w-6 items-center justify-center rounded-full border-2 ${
+                      achieved
+                        ? "border-[#4353aa] bg-[#4353aa] text-white"
+                        : isNext
+                          ? "border-[#4353aa] bg-white"
+                          : "border-[#d3d9e3] bg-white"
+                    }`}
                   >
                     {achieved && <Check size={13} strokeWidth={3} />}
                   </span>
@@ -764,7 +845,7 @@ function RankTimeline({ progress }: { progress: RankProgress }) {
                     <div className="lg:col-span-4">
                       <RequirementBox
                         label="Downlines (unilevel structure)"
-                        value={downlines.length ? downlines.join(" AND ") : "—"}
+                        value={downlines}
                       />
                     </div>
                     <div className="lg:col-span-4">
@@ -799,6 +880,7 @@ function RankTimeline({ progress }: { progress: RankProgress }) {
     </section>
   );
 }
+
 function RankTable({ progress }: { progress: RankProgress }) {
   const ranks = [...(progress.ranks ?? [])].sort(
     (a, b) => number(a.rank_no) - number(b.rank_no),
@@ -849,10 +931,7 @@ function RankTable({ progress }: { progress: RankProgress }) {
                 <td className="px-4 py-4">{getValue(r, "steps", ranks)}</td>
                 <td className="px-4 py-4">{getValue(r, "direct_cv", ranks)}</td>
                 <td className="max-w-[330px] px-4 py-4">
-                  {["downlines_one_below", "downlines_two_below"]
-                    .map((k) => getValue(r, k, ranks))
-                    .filter((v) => v !== "—")
-                    .join(" AND ") || "—"}
+                  {combinedDownlines(r, ranks)}
                 </td>
                 <td className="px-4 py-4">{getValue(r, "tenure", ranks)}</td>
               </tr>
@@ -863,6 +942,7 @@ function RankTable({ progress }: { progress: RankProgress }) {
     </section>
   );
 }
+
 function OverviewStats({ data }: { data: DistributorStatsData }) {
   const stats = [
     { icon: ShoppingBag, label: "Total orders", value: fmt(data.total_orders) },
@@ -901,6 +981,7 @@ function OverviewStats({ data }: { data: DistributorStatsData }) {
     </section>
   );
 }
+
 export default function TrackingDashboard({ variant = "cv" }: Props) {
   const {
     data: response,
@@ -953,7 +1034,9 @@ export default function TrackingDashboard({ variant = "cv" }: Props) {
           </h1>
           <p className="mt-1 text-[13px] text-[#697487]">
             Track your progress towards your next rank
-            {variant === "commission" ? " and commission eligibility" : ""}
+            {variant === "commission"
+              ? " and commission eligibility"
+              : ""}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -969,7 +1052,10 @@ export default function TrackingDashboard({ variant = "cv" }: Props) {
             title="Refresh stats"
             className="flex h-[40px] w-[40px] items-center justify-center rounded-xl border border-[#e0e5ef] bg-white text-[#4353aa] disabled:opacity-50"
           >
-            <RefreshCw size={16} className={isFetching ? "animate-spin" : ""} />
+            <RefreshCw
+              size={16}
+              className={isFetching ? "animate-spin" : ""}
+            />
           </button>
         </div>
       </div>
@@ -982,8 +1068,8 @@ export default function TrackingDashboard({ variant = "cv" }: Props) {
         <Info size={18} className="mt-0.5 shrink-0 text-[#4353aa]" />
         <p>
           Rank requirements and progress are loaded from the distributor API.
-          The countdown follows the rank sales month provided by the API, not the
-          standard calendar month. The countdown uses IST.
+          The countdown follows the rank sales month provided by the API, not
+          the standard calendar month. The countdown uses IST.
         </p>
       </div>
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.9fr)]">
@@ -1000,23 +1086,16 @@ export default function TrackingDashboard({ variant = "cv" }: Props) {
             type="button"
             aria-pressed={view === "visual"}
             onClick={() => setView("visual")}
-            className={`flex items-center gap-2 rounded-full px-4 py-2 text-[12px] font-semibold transition ${view === "visual" ? "bg-white text-[#4053aa] shadow-sm" : "text-[#697487]"}`}
+            className={`flex items-center gap-2 rounded-full px-4 py-2 text-[12px] font-semibold transition ${
+              view === "visual"
+                ? "bg-white text-[#4053aa] shadow-sm"
+                : "text-[#697487]"
+            }`}
           >
             <LayoutGrid size={15} />
             Visual view
           </button>
-          <button
-            type="button"
-            aria-pressed={view === "table"}
-            onClick={() => {
-              setView("table");
-              setIsRankTableOpen(false);
-            }}
-            className={`flex items-center gap-2 rounded-full px-4 py-2 text-[12px] font-semibold transition ${view === "table" ? "bg-white text-[#4053aa] shadow-sm" : "text-[#697487]"}`}
-          >
-            <List size={15} />
-            Table view
-          </button>
+         
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {view === "table" && (
@@ -1036,21 +1115,13 @@ export default function TrackingDashboard({ variant = "cv" }: Props) {
               {isRankTableOpen ? "Hide information" : "Information"}
               <ChevronDown
                 size={14}
-                className={`transition-transform ${isRankTableOpen ? "rotate-180" : ""}`}
+                className={`transition-transform ${
+                  isRankTableOpen ? "rotate-180" : ""
+                }`}
               />
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setShowOverview((v) => !v)}
-            className="flex items-center gap-2 text-[12px] font-semibold text-[#4053aa]"
-          >
-            {showOverview ? "Hide" : "Show"} performance stats{" "}
-            <ChevronDown
-              size={15}
-              className={showOverview ? "rotate-180" : ""}
-            />
-          </button>
+     
         </div>
       </div>
       {view === "visual" ? (
