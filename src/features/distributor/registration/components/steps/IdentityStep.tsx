@@ -916,6 +916,138 @@ export const IdentityStep: React.FC<StepProps> = ({
                 </div>
               )}
 
+              {/* Email Verification Section */}
+              <div className="border border-gray-200 rounded-xl sm:rounded-2xl p-3 sm:p-5 bg-white/50">
+                <div className="flex items-center gap-2 mb-2 sm:mb-3">
+                  <Mail className="w-4 sm:w-5 h-4 sm:h-5 text-gray-600" />
+                  <h3 className="text-sm sm:text-base font-semibold text-gray-800">
+                    Email Verification
+                  </h3>
+                  {isEmailVerified && (
+                    <span className="ml-auto flex items-center gap-0.5 sm:gap-1 text-xs sm:text-sm text-green-600 font-medium">
+                      <CheckCircle className="w-3 sm:w-4 h-3 sm:h-4" />
+                      <span className="hidden xs:inline">Verified</span>
+                      <span className="xs:hidden">✓</span>
+                    </span>
+                  )}
+                </div>
+
+                {isEmailVerified ? (
+                  <div className="flex items-center justify-between bg-green-50 rounded-xl p-3 border border-green-200">
+                    <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                      <div className="w-6 sm:w-8 h-6 sm:h-8 rounded-full bg-green-100 flex items-center justify-center flex-shrink-0">
+                        <CheckCircle className="w-4 sm:w-5 h-4 sm:h-5 text-green-600" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[10px] sm:text-xs text-gray-500">
+                          Verified Email
+                        </p>
+                        <p className="text-sm sm:text-base font-medium text-gray-800 truncate">
+                          {emailInput}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="relative">
+                      <Input
+                        label="Email Address"
+                        type="email"
+                        value={emailInput}
+                        onChange={() => { }}
+                        error={emailError}
+                        placeholder="Enter your email address"
+                        helperText={
+                          data.email
+                            ? `Email from previous step: ${data.email}. Verify with OTP.`
+                            : "We'll send OTP to verify your email"
+                        }
+                        className="w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 bg-gray-50 cursor-not-allowed text-sm sm:text-base"
+                        disabled={true}
+                      />
+
+                      {!showEmailOtp && (
+                        <button
+                          type="button"
+                          onClick={handleSendEmailOTP}
+                          disabled={
+                            isEmailOtpSending ||
+                            !emailInput ||
+                            !emailInput.includes("@") ||
+                            isNavigating
+                          }
+                          className="mt-2 w-full sm:w-auto sm:absolute sm:right-3 sm:top-14 sm:-translate-y-1/2 sm:mt-0 bg-[var(--gold)] hover:bg-[var(--gold-dark)] text-[var(--navy)] font-semibold px-4 py-2 rounded-lg text-xs sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          {isEmailOtpSending ? (
+                            <Loader2 className="w-4 h-4 animate-spin mx-auto" />
+                          ) : (
+                            "Send OTP"
+                          )}
+                        </button>
+                      )}
+                    </div>
+
+                    {showEmailOtp && (
+                      <div className="space-y-2 sm:space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
+                        <div className="relative">
+                          <Input
+                            label="Enter OTP"
+                            type="text"
+                            value={emailOtpInput}
+                            onChange={(e) => {
+                              const value = e.target.value.replace(/\D/g, "");
+                              if (value.length <= 6) {
+                                setEmailOtpInput(value);
+                                setEmailError("");
+                              }
+                            }}
+                            error={emailError}
+                            placeholder="Enter 6-digit OTP"
+                            className="w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 transition-all duration-200 text-sm sm:text-base sm:pr-[100px]"
+                            disabled={isEmailVerifying || isNavigating}
+                          />
+
+                          <button
+                            type="button"
+                            onClick={handleVerifyEmailOTP}
+                            disabled={
+                              isEmailVerifying ||
+                              !emailOtpInput ||
+                              emailOtpInput.length < 6 ||
+                              isNavigating
+                            }
+                            className="mt-2 w-full sm:w-auto sm:mt-0 sm:absolute sm:right-3 sm:top-14 sm:-translate-y-1/2 bg-[var(--gold)] hover:bg-[var(--gold-dark)] text-[var(--navy)] font-semibold px-4 py-2 rounded-lg text-xs sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap sm:min-w-[70px]"
+                          >
+                            {isEmailVerifying ? (
+                              <Loader2 className="w-4 h-4 animate-spin mx-auto" />
+                            ) : (
+                              "Verify"
+                            )}
+                          </button>
+                        </div>
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={handleSendEmailOTP}
+                            disabled={
+                              emailResendTimer > 0 ||
+                              isEmailOtpSending ||
+                              isNavigating
+                            }
+                            className="text-[10px] sm:text-sm text-[var(--gold-deep)] hover:text-[var(--gold-dark)] disabled:text-gray-400 disabled:cursor-not-allowed font-medium"
+                          >
+                            {emailResendTimer > 0
+                              ? `Resend in ${emailResendTimer}s`
+                              : "Resend OTP"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
               {/* Mobile Verification Section */}
               <div className="border border-gray-200 rounded-xl sm:rounded-2xl p-3 sm:p-5 bg-white/50">
                 <div className="flex items-center gap-2 mb-2 sm:mb-3">
@@ -1048,137 +1180,7 @@ export const IdentityStep: React.FC<StepProps> = ({
                 )}
               </div>
 
-              {/* Email Verification Section */}
-              <div className="border border-gray-200 rounded-xl sm:rounded-2xl p-3 sm:p-5 bg-white/50">
-                <div className="flex items-center gap-2 mb-2 sm:mb-3">
-                  <Mail className="w-4 sm:w-5 h-4 sm:h-5 text-gray-600" />
-                  <h3 className="text-sm sm:text-base font-semibold text-gray-800">
-                    Email Verification
-                  </h3>
-                  {isEmailVerified && (
-                    <span className="ml-auto flex items-center gap-0.5 sm:gap-1 text-xs sm:text-sm text-green-600 font-medium">
-                      <CheckCircle className="w-3 sm:w-4 h-3 sm:h-4" />
-                      <span className="hidden xs:inline">Verified</span>
-                      <span className="xs:hidden">✓</span>
-                    </span>
-                  )}
-                </div>
 
-                {isEmailVerified ? (
-                  <div className="flex items-center justify-between bg-green-50 rounded-xl p-3 border border-green-200">
-                    <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                      <div className="w-6 sm:w-8 h-6 sm:h-8 rounded-full bg-green-100 flex items-center justify-center flex-shrink-0">
-                        <CheckCircle className="w-4 sm:w-5 h-4 sm:h-5 text-green-600" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[10px] sm:text-xs text-gray-500">
-                          Verified Email
-                        </p>
-                        <p className="text-sm sm:text-base font-medium text-gray-800 truncate">
-                          {emailInput}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="relative">
-                      <Input
-                        label="Email Address"
-                        type="email"
-                        value={emailInput}
-                        onChange={() => {}}
-                        error={emailError}
-                        placeholder="Enter your email address"
-                        helperText={
-                          data.email
-                            ? `Email from previous step: ${data.email}. Verify with OTP.`
-                            : "We'll send OTP to verify your email"
-                        }
-                        className="w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 bg-gray-50 cursor-not-allowed text-sm sm:text-base"
-                        disabled={true}
-                      />
-
-                      {!showEmailOtp && (
-                        <button
-                          type="button"
-                          onClick={handleSendEmailOTP}
-                          disabled={
-                            isEmailOtpSending ||
-                            !emailInput ||
-                            !emailInput.includes("@") ||
-                            isNavigating
-                          }
-                          className="mt-2 w-full sm:w-auto sm:absolute sm:right-3 sm:top-14 sm:-translate-y-1/2 sm:mt-0 bg-[var(--gold)] hover:bg-[var(--gold-dark)] text-[var(--navy)] font-semibold px-4 py-2 rounded-lg text-xs sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                          {isEmailOtpSending ? (
-                            <Loader2 className="w-4 h-4 animate-spin mx-auto" />
-                          ) : (
-                            "Send OTP"
-                          )}
-                        </button>
-                      )}
-                    </div>
-
-                    {showEmailOtp && (
-                      <div className="space-y-2 sm:space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
-                        <div className="relative">
-                          <Input
-                            label="Enter OTP"
-                            type="text"
-                            value={emailOtpInput}
-                            onChange={(e) => {
-                              const value = e.target.value.replace(/\D/g, "");
-                              if (value.length <= 6) {
-                                setEmailOtpInput(value);
-                                setEmailError("");
-                              }
-                            }}
-                            error={emailError}
-                            placeholder="Enter 6-digit OTP"
-                            className="w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 transition-all duration-200 text-sm sm:text-base sm:pr-[100px]"
-                            disabled={isEmailVerifying || isNavigating}
-                          />
-
-                          <button
-                            type="button"
-                            onClick={handleVerifyEmailOTP}
-                            disabled={
-                              isEmailVerifying ||
-                              !emailOtpInput ||
-                              emailOtpInput.length < 6 ||
-                              isNavigating
-                            }
-                            className="mt-2 w-full sm:w-auto sm:mt-0 sm:absolute sm:right-3 sm:top-14 sm:-translate-y-1/2 bg-[var(--gold)] hover:bg-[var(--gold-dark)] text-[var(--navy)] font-semibold px-4 py-2 rounded-lg text-xs sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap sm:min-w-[70px]"
-                          >
-                            {isEmailVerifying ? (
-                              <Loader2 className="w-4 h-4 animate-spin mx-auto" />
-                            ) : (
-                              "Verify"
-                            )}
-                          </button>
-                        </div>
-                        <div className="flex justify-end">
-                          <button
-                            type="button"
-                            onClick={handleSendEmailOTP}
-                            disabled={
-                              emailResendTimer > 0 ||
-                              isEmailOtpSending ||
-                              isNavigating
-                            }
-                            className="text-[10px] sm:text-sm text-[var(--gold-deep)] hover:text-[var(--gold-dark)] disabled:text-gray-400 disabled:cursor-not-allowed font-medium"
-                          >
-                            {emailResendTimer > 0
-                              ? `Resend in ${emailResendTimer}s`
-                              : "Resend OTP"}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
 
               {/* Other Form Fields */}
               <div className="space-y-3 sm:space-y-4">
@@ -1214,13 +1216,13 @@ export const IdentityStep: React.FC<StepProps> = ({
                           <span className="flex-1 text-sm sm:text-base font-medium truncate">
                             {data.date_of_birth
                               ? new Date(data.date_of_birth).toLocaleDateString(
-                                  "en-IN",
-                                  {
-                                    day: "2-digit",
-                                    month: "2-digit",
-                                    year: "numeric",
-                                  },
-                                )
+                                "en-IN",
+                                {
+                                  day: "2-digit",
+                                  month: "2-digit",
+                                  year: "numeric",
+                                },
+                              )
                               : "Not provided"}
                           </span>
                           <Calendar className="w-3.5 sm:w-4 h-3.5 sm:h-4 text-gray-400 ml-2 flex-shrink-0" />
