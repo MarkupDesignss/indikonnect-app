@@ -914,11 +914,7 @@ export default function BVAllocationModal({
                                   Minimum 300 CV
                                 </span>
                               )}
-                              {row.key === "003" && (
-                                <span className="rounded-full bg-[#EAF3FF] px-1.5 py-0.5 text-[8px] font-bold text-[#245FC2]">
-                                  Distributor CV
-                                </span>
-                              )}
+                              
                             </div>
 
                             <p className="mt-0.5 break-all text-[10px] text-[#667085]">

@@ -166,13 +166,13 @@ export interface ApplyCoinsResponse {
 
 export type UpdateCVAllocationItem =
   | {
-      ba_id: string;
-      cv: number;
-    }
+    ba_id: string;
+    cv: number;
+  }
   | {
-      extra_tc: number;
-      cv: number;
-    };
+    extra_tc: number;
+    cv: number;
+  };
 
 export interface UpdateCVAllocationExtraTc {
   placement_member_id: number;
@@ -180,10 +180,19 @@ export interface UpdateCVAllocationExtraTc {
 }
 
 export interface UpdateCVAllocationRequest {
-  allocations: UpdateCVAllocationItem[];
-  extra_tcs: UpdateCVAllocationExtraTc[];
+  total_cv: number;
+  allocations: {
+    ba_id: string;
+    cv: number;
+  }[];
+  extra_tcs: {
+    placement_member_id: number;
+    side: 1 | 2;
+  }[];
+  earned_extra_tcs: number;
+  available_placements: unknown[];
+  leftover: number | string;
 }
-
 // =========================================================
 // UPDATE CV ALLOCATION RESPONSE
 // =========================================================
@@ -713,92 +722,44 @@ export const checkoutApi = baseApi.injectEndpoints({
     // POST: /checkout/update-cv-allocation
     // =====================================================
 
+   
     updateCVAllocation: builder.mutation<
-      UpdateCVAllocationResponse,
-      UpdateCVAllocationRequest
-    >({
-      query: (data) => {
-        if (!Array.isArray(data?.allocations)) {
-          throw new Error("allocations array is required");
-        }
+  UpdateCVAllocationResponse,
+  UpdateCVAllocationRequest
+>({
+  query: (data) => {
+    if (!Array.isArray(data?.allocations)) {
+      throw new Error("allocations array is required");
+    }
 
-        if (!Array.isArray(data?.extra_tcs)) {
-          throw new Error("extra_tcs array is required");
-        }
+    const body: UpdateCVAllocationRequest = {
+      total_cv: Number(data.total_cv),
 
-        // EXISTING TC + EXTRA TC ALLOCATIONS
-        const allocations: UpdateCVAllocationItem[] =
-          data.allocations.map((item) => {
-            const cv = Number(item.cv);
+      allocations: data.allocations.map((item) => ({
+        ba_id: String(item.ba_id).trim(),
+        cv: Number(item.cv),
+      })),
 
-            if (!Number.isFinite(cv) || cv < 0) {
-              throw new Error("Invalid CV allocation amount");
-            }
+      extra_tcs: data.extra_tcs ?? [],
 
-            // EXISTING TC: ba_id
-            if ("ba_id" in item) {
-              const baId = String(item.ba_id ?? "").trim();
+      earned_extra_tcs: Number(data.earned_extra_tcs ?? 0),
 
-              if (!baId) {
-                throw new Error("Valid ba_id is required");
-              }
+      available_placements: data.available_placements ?? [],
 
-              return {
-                ba_id: baId,
-                cv,
-              };
-            }
+      leftover: data.leftover ?? 0,
+    };
 
-            // EXTRA TC: extra_tc
-            const extraTc = Number(item.extra_tc);
+    console.log("CV ALLOCATION API PAYLOAD:", body);
 
-            if (!Number.isInteger(extraTc) || extraTc < 0) {
-              throw new Error("Invalid extra_tc index");
-            }
+    return {
+      url: "/checkout/update-cv-allocation",
+      method: "POST",
+      body,
+    };
+  },
 
-            return {
-              extra_tc: extraTc,
-              cv,
-            };
-          });
-
-        // EXTRA TC PLACEMENTS
-        const extraTcs: UpdateCVAllocationExtraTc[] =
-          data.extra_tcs.map((item) => {
-            const memberId = Number(item.placement_member_id);
-            const side = Number(item.side);
-
-            if (!Number.isInteger(memberId) || memberId <= 0) {
-              throw new Error("Valid placement_member_id is required");
-            }
-
-            if (side !== 1 && side !== 2) {
-              throw new Error("Side must be 1 (Left) or 2 (Right)");
-            }
-
-            return {
-              placement_member_id: memberId,
-              side: side as 1 | 2,
-            };
-          });
-
-        const body: UpdateCVAllocationRequest = {
-          allocations,
-          extra_tcs: extraTcs,
-        };
-
-        console.log("CV ALLOCATION API PAYLOAD:", body);
-
-        return {
-          url: "/checkout/update-cv-allocation",
-          method: "POST",
-          body,
-        };
-      },
-
-      invalidatesTags: ["Cart"],
-    }),
-
+  invalidatesTags: ["Cart"],
+}),
     // =====================================================
     // PLACE ORDER
     // =====================================================
