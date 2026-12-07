@@ -343,17 +343,17 @@ export default function DistributorDashboardPage() {
 
             <QuickStatsCards ignite={ignite} />
 
-            <DashboardTrackingCenter
-              dashboardData={dashboard}
-              ignite={ignite}
-            />
-
             <CoinsAndAccountStatusOverview
               ignite={ignite}
               onRedeemSuccess={() => {
                 void refetch();
               }}
             />
+            <DashboardTrackingCenter
+              dashboardData={dashboard}
+              ignite={ignite}
+            />
+
 
             <LatestOrderSection order={dashboard?.latest_order ?? null} />
             <RecentActivity activity={activity} />

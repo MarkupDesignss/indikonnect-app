@@ -32,16 +32,16 @@ export function QuickStatsCards({ ignite }: { ignite?: IgniteDashboard | null })
       tone: "#8754BF",
       bg: "#F4EDFF",
     },
-    {
-      label: "Green Coins",
-      value:
-        info?.unilevel_green_coin == null || info.unilevel_green_coin === ""
-          ? "—"
-          : formatNumber(info.unilevel_green_coin),
-      icon: Coins,
-      tone: "#B77A18",
-      bg: "#FFF4DF",
-    },
+    // {
+    //   label: "Green Coins",
+    //   value:
+    //     info?.unilevel_green_coin == null || info.unilevel_green_coin === ""
+    //       ? "—"
+    //       : formatNumber(info.unilevel_green_coin),
+    //   icon: Coins,
+    //   tone: "#B77A18",
+    //   bg: "#FFF4DF",
+    // },
   ];
 
   return (
