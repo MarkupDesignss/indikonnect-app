@@ -481,6 +481,11 @@ function ProductCardInner({
   const currentAppType = appType;
   const isDistributor = currentAppType === "distributor";
 
+  // The profile API is authoritative for which price tier may be displayed.
+  // Keep isDistributor for account/navigation behavior; use this flag only for pricing UI/calculation.
+  const showDistributorPrice =
+    product?.show_distributor_price === true;
+
   const placeholder = Fallback;
 
   /* ---------------------------------------------------------------------- */
@@ -744,7 +749,7 @@ function ProductCardInner({
   );
 
   const rawSellingPrice =
-    isDistributor && distributorPriceBeforeShipping > 0
+    showDistributorPrice && distributorPriceBeforeShipping > 0
       ? distributorOfferPrice(
           product,
           distributorPriceBeforeShipping
@@ -1310,7 +1315,7 @@ function ProductCardInner({
     );
 
   const selectedRawSellingPrice =
-    isDistributor && selectedDistributorPrice > 0
+    showDistributorPrice && selectedDistributorPrice > 0
       ? distributorOfferPrice(
           selectedVariant?.offerSource,
           selectedDistributorPrice
@@ -1443,7 +1448,7 @@ function ProductCardInner({
         );
 
         const rawSellingPrice =
-          isDistributor && distributor > 0
+          showDistributorPrice && distributor > 0
             ? distributorOfferPrice(
                 full ?? variant.offerSource,
                 distributor
@@ -1659,7 +1664,7 @@ function ProductCardInner({
         );
 
         const rawSellingPrice =
-          isDistributor && distributor > 0
+          showDistributorPrice && distributor > 0
             ? distributorOfferPrice(
                 candidate,
                 distributor
@@ -2377,7 +2382,7 @@ function ProductCardInner({
 
             {/* SIMILAR CARD PRICE — ALREADY EXCLUDES SHIPPING */}
 
-            {isDistributor ? (
+            {showDistributorPrice ? (
               <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1 text-[11px]">
                 <span className="!text-[#141414]">
                   BA Price{" "}
@@ -2764,7 +2769,7 @@ function ProductCardInner({
 
           {/* MAIN CARD PRICE — SHIPPING ALREADY DEDUCTED */}
 
-          {isDistributor ? (
+          {showDistributorPrice ? (
             <div className="mt-[7px] flex flex-wrap items-baseline gap-x-3 gap-y-1">
               {displayedPrice > 0 ? (
                 <span className="text-[12px] text-[#555]">

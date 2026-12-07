@@ -17,7 +17,6 @@ import { showToast } from "@/lib/slices/toastSlice";
 import { useGetUserProfileQuery } from "@/lib/redux/api/authApi";
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
 
-
 interface WishlistProductImage {
   id: number;
   image: string;
@@ -25,6 +24,7 @@ interface WishlistProductImage {
   sort_order: number;
   is_primary: boolean;
 }
+
 interface WishlistProduct {
   id: number;
   product_code: string;
@@ -41,10 +41,12 @@ interface WishlistProduct {
   tax_category_id: number;
   retail_price: string;
   retail_price_formatted: string;
+  retail_mrp?: string | number | null;
+  retail_mrp_formatted?: string | null;
   distributor_price: string;
   distributor_price_formatted: string;
+  distributor_mrp?: string | number | null;
   stock_quantity: number;
-
   allowed_purchsed?: boolean | number | string | null;
   low_stock_threshold: number;
   stock_status: string;
@@ -57,12 +59,14 @@ interface WishlistProduct {
   created_at: string;
   updated_at: string;
 }
+
 interface WishlistItem {
   id: number;
   product_id: number;
   product: WishlistProduct;
   added_at: string;
 }
+
 interface WishlistCardData {
   id: number;
   productId: number;
@@ -73,28 +77,55 @@ interface WishlistCardData {
   discount: number | null;
   image: string;
   inStock: boolean;
-
   allowedPurchase: boolean;
   stockQuantity: number;
   productCode: string;
 }
+
 const FALLBACK_IMAGE = "/indiekonnect-web/images/placeholder.jpg";
+
 const formatPrice = (value: number): string =>
   `₹${value.toLocaleString("en-IN", {
     maximumFractionDigits: 0,
   })}`;
-const getNumericPrice = (value?: string | null): number => {
-  if (!value) return 0;
-  const parsed = Number.parseFloat(value);
+
+const getNumericPrice = (value?: string | number | null): number => {
+  if (value === null || value === undefined || value === "") return 0;
+  const parsed = Number.parseFloat(String(value).replace(/,/g, "").replace(/₹/g, "").trim());
   return Number.isFinite(parsed) ? parsed : 0;
 };
+
+/**
+ * Convert the root-level profile flag into a predictable boolean.
+ * Undefined means the profile flag has not been supplied yet; in that case
+ * the existing distributor pricing behavior is preserved.
+ */
+const normalizeShowDistributorPrice = (
+  value: unknown,
+): boolean | undefined => {
+  if (value === false || value === 0 || value === "0") return false;
+  if (value === true || value === 1 || value === "1") return true;
+
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "false") return false;
+    if (normalized === "true") return true;
+  }
+
+  return undefined;
+};
+
 const transformWishlistItem = (
   item: WishlistItem,
   isDistributor: boolean,
+  showDistributorPrice: boolean | undefined,
 ): WishlistCardData => {
   const product = item.product;
   const retailPrice = getNumericPrice(product.retail_price);
   const distributorPrice = getNumericPrice(product.distributor_price);
+  const retailMrp = getNumericPrice(product.retail_mrp);
+  const distributorMrp = getNumericPrice(product.distributor_mrp);
+
   // Backend field is spelled allowed_purchsed (not allowed_purchased).
   const allowedPurchase =
     product.allowed_purchsed === true ||
@@ -102,30 +133,38 @@ const transformWishlistItem = (
     String(product.allowed_purchsed).trim().toLowerCase() === "true" ||
     String(product.allowed_purchsed).trim() === "1";
 
-  // Account-type aware pricing:
-  // - Distributor accounts see the distributor price as the selling price,
-  //   with retail price shown as the struck-through "old" price.
-  // - Customer / other accounts see the retail price, with the distributor
-  //   price as the struck-through "old" price when it is higher.
+  // Apply BA pricing only for distributors when the API explicitly allows it.
+  // An absent flag keeps the previous distributor pricing behavior until the
+  // profile response provides the setting.
+  const useDistributorPricing =
+    isDistributor && showDistributorPrice !== false;
+
   let price: number;
   let oldPrice: number | null;
   let discount: number | null;
 
-  if (isDistributor) {
+  if (useDistributorPricing) {
+    // Existing distributor behavior: BA/distributor price with retail/MRP comparison.
     price = distributorPrice > 0 ? distributorPrice : retailPrice;
-    oldPrice = retailPrice > price ? retailPrice : null;
-    discount =
-      oldPrice && oldPrice > 0
-        ? Math.round(((oldPrice - price) / oldPrice) * 100)
-        : null;
+    const comparisonPrice =
+      retailMrp > 0
+        ? retailMrp
+        : retailPrice;
+    oldPrice = comparisonPrice > price ? comparisonPrice : null;
+  } else if (isDistributor) {
+    // show_distributor_price=false: show the complete retail price, not BA price.
+    price = retailPrice;
+    oldPrice = retailMrp > retailPrice ? retailMrp : null;
   } else {
+    // Keep the existing customer pricing behavior unchanged.
     price = retailPrice;
     oldPrice = distributorPrice > retailPrice ? distributorPrice : null;
-    discount =
-      oldPrice && oldPrice > 0
-        ? Math.round(((oldPrice - price) / oldPrice) * 100)
-        : null;
   }
+
+  discount =
+    oldPrice !== null && oldPrice > 0
+      ? Math.round(((oldPrice - price) / oldPrice) * 100)
+      : null;
 
   return {
     id: item.id,
@@ -155,6 +194,7 @@ const transformWishlistItem = (
     productCode: product.product_code,
   };
 };
+
 export default function WishlistPage() {
   const dispatch = useAppDispatch();
   const {
@@ -174,38 +214,65 @@ export default function WishlistPage() {
   const [addingToCartId, setAddingToCartId] = useState<number | null>(null);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
 
-  // Distributor accounts get distributor pricing; everyone else gets retail.
   const accountType = String(
     userProfile?.user?.account_type ?? "",
   ).toLowerCase();
   const isDistributor = accountType === "distributor";
 
-  const [previousWishlist, setPreviousWishlist] = useState<{ data: typeof wishlistData; distributor: boolean } | null>(null);
-  if (previousWishlist?.data !== wishlistData || previousWishlist?.distributor !== isDistributor) {
-    setPreviousWishlist({ data: wishlistData, distributor: isDistributor });
+  // IMPORTANT: show_distributor_price is at the API response root, not user.
+  const showDistributorPrice = normalizeShowDistributorPrice(
+    userProfile?.show_distributor_price,
+  );
+
+  // Re-transform saved products when wishlist, account type, or profile pricing
+  // permission changes. This ensures the initially-loading profile flag is applied.
+  const [previousWishlist, setPreviousWishlist] = useState<{
+    data: typeof wishlistData;
+    distributor: boolean;
+    showDistributorPrice: boolean | undefined;
+  } | null>(null);
+
+  if (
+    previousWishlist?.data !== wishlistData ||
+    previousWishlist?.distributor !== isDistributor ||
+    previousWishlist?.showDistributorPrice !== showDistributorPrice
+  ) {
+    setPreviousWishlist({
+      data: wishlistData,
+      distributor: isDistributor,
+      showDistributorPrice,
+    });
+
     if (wishlistData && Array.isArray(wishlistData?.data)) {
       const transformed = wishlistData.data.map((item: WishlistItem) =>
-        transformWishlistItem(item, isDistributor),
+        transformWishlistItem(
+          item,
+          isDistributor,
+          showDistributorPrice,
+        ),
       );
       setWishlistItems(transformed);
       setIsInitialLoad(false);
     }
   }
+
   const totalItems = wishlistItems.length;
+
   const handleRemove = async (item: WishlistCardData) => {
-    if (removingId === item.productId) {
-      return;
-    }
+    if (removingId === item.productId) return;
+
     setRemovingId(item.productId);
     try {
       await removeFromWishlist({
         product_id: item.productId,
       }).unwrap();
+
       setWishlistItems((previous) =>
         previous.filter(
           (wishlistItem) => wishlistItem.productId !== item.productId,
         ),
       );
+
       dispatch(
         showToast({
           message: "Item removed from wishlist",
@@ -217,7 +284,9 @@ export default function WishlistPage() {
       console.error("Wishlist remove error:", error);
       dispatch(
         showToast({
-          message: readCaughtMessage(error, "data", "message") || "Failed to remove item",
+          message:
+            readCaughtMessage(error, "data", "message") ||
+            "Failed to remove item",
           type: "error",
         }),
       );
@@ -225,6 +294,7 @@ export default function WishlistPage() {
       setRemovingId(null);
     }
   };
+
   const handleAddToCart = async (item: WishlistCardData) => {
     const id = Number(item.productId);
     if (!Number.isInteger(id) || id <= 0) {
@@ -244,6 +314,7 @@ export default function WishlistPage() {
     if (addToCartLockRef.current.has(id)) return;
     addToCartLockRef.current.add(id);
     setAddingToCartId(id);
+
     try {
       // Products explicitly allowed for purchase do not need a stock check.
       if (!item.allowedPurchase) {
@@ -252,6 +323,7 @@ export default function WishlistPage() {
           quantity: 1,
         }).unwrap();
         const stock = response?.data;
+
         if (
           response?.success !== true ||
           Number(stock?.product_id) !== id ||
@@ -260,6 +332,7 @@ export default function WishlistPage() {
         ) {
           throw new Error("Could not verify latest stock. Please try again.");
         }
+
         if (!stock.available || Number(stock.stock_quantity) < 1) {
           // Keep the saved wishlist item; only disable purchasing it.
           setWishlistItems((previous) =>
@@ -307,6 +380,7 @@ export default function WishlistPage() {
       setAddingToCartId(null);
     }
   };
+
   if (isWishlistLoading && isInitialLoad) {
     return (
       <div className="min-h-screen bg-[#F7F7F6] font-sans">
@@ -318,6 +392,7 @@ export default function WishlistPage() {
       </div>
     );
   }
+
   if (wishlistError) {
     return (
       <div className="min-h-screen bg-[#F7F7F6] font-sans">
@@ -346,11 +421,11 @@ export default function WishlistPage() {
       </div>
     );
   }
+
   return (
     <div className="min-h-screen bg-[#F7F7F6] font-sans">
       <Header />
       <main className="mx-auto w-full max-w-7xl px-4 py-7 sm:px-6 lg:px-8 xl:py-9">
-        {}
         <nav
           aria-label="Breadcrumb"
           className="mb-5 flex items-center gap-1.5 text-[11px] font-medium"
@@ -365,7 +440,7 @@ export default function WishlistPage() {
           <ChevronRight className="h-3 w-3 text-[#B7B5B1]" />
           <span className="text-[#171717]">Wishlist</span>
         </nav>
-        {}
+
         <div className="mb-7 flex items-end justify-between gap-4 border-b border-[#E4E1DC] pb-5">
           <div>
             <div className="flex items-center gap-2.5">
@@ -389,7 +464,7 @@ export default function WishlistPage() {
             </Link>
           )}
         </div>
-        {}
+
         {totalItems === 0 ? (
           <div className="rounded-[12px] border border-dashed border-[#DAD8D4] bg-white px-6 py-20 text-center shadow-[0_5px_20px_rgba(0,0,0,0.02)]">
             <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-[#F1F0EE]">
@@ -429,6 +504,7 @@ export default function WishlistPage() {
     </div>
   );
 }
+
 function WishlistCard({
   item,
   isRemoving,
@@ -444,7 +520,6 @@ function WishlistCard({
 }) {
   return (
     <div className="group relative overflow-hidden rounded-[10px] border border-[#E4E1DC] bg-white p-2.5 shadow-[0_4px_16px_rgba(0,0,0,0.025)] transition-all duration-200 hover:-translate-y-[2px] hover:border-[#D4D0CA] hover:shadow-[0_10px_28px_rgba(0,0,0,0.06)] sm:p-3">
-      {}
       <button
         type="button"
         onClick={onRemove}
@@ -458,7 +533,7 @@ function WishlistCard({
           <X className="h-3.5 w-3.5" />
         )}
       </button>
-      {}
+
       <Link
         href={`/product/${item.slug}`}
         className="relative block aspect-square w-full overflow-hidden rounded-[8px] bg-[#F4F3F1]"
@@ -471,12 +546,11 @@ function WishlistCard({
           className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.025]"
           onError={(event) => {
             const target = event.currentTarget;
-            if (target.src.includes(FALLBACK_IMAGE)) {
-              return;
-            }
+            if (target.src.includes(FALLBACK_IMAGE)) return;
             target.src = FALLBACK_IMAGE;
           }}
         />
+
         {/* STOCK OVERLAY */}
         {!item.inStock && (
           <div className="absolute inset-0 flex items-center justify-center bg-white/72 backdrop-blur-[1px]">
@@ -485,6 +559,7 @@ function WishlistCard({
             </span>
           </div>
         )}
+
         {/* DISCOUNT */}
         {item.discount && item.discount > 0 ? (
           <span className="absolute left-2 top-2 rounded-full bg-[#111111] px-2.5 py-1 text-[8px] font-bold uppercase tracking-[0.04em] text-white shadow-sm">
@@ -492,13 +567,14 @@ function WishlistCard({
           </span>
         ) : null}
       </Link>
-      {}
+
       <div className="px-0.5 pt-3">
         <Link href={`/product/${item.slug}`}>
           <p className="line-clamp-2 min-h-[32px] text-[12px] font-medium leading-[16px] text-[#1A1A1A] transition-colors hover:text-[#5F5A54]">
             {item.name}
           </p>
         </Link>
+
         {/* PRICE */}
         <div className="mt-2 flex min-h-[20px] items-center gap-1.5">
           <span className="text-[14px] font-semibold tracking-[-0.01em] text-[#111111]">
@@ -510,6 +586,7 @@ function WishlistCard({
             </span>
           ) : null}
         </div>
+
         {/* STOCK LABEL */}
         <div className="mt-1.5 min-h-[14px]">
           {item.inStock ? (
@@ -523,7 +600,7 @@ function WishlistCard({
           )}
         </div>
       </div>
-      {}
+
       <button
         type="button"
         onClick={onAddToCart}

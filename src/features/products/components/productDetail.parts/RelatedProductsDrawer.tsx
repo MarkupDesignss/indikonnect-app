@@ -18,8 +18,7 @@ export default function RelatedProductsDrawer({
   buildProductPath,
   toggleWishlist,
   wishlistState,
-  isDistributorApp,
-  userAccountType,
+  showBAPricing,
   relatedBusyId,
   addRelatedToCart,
 }: Pick<
@@ -32,30 +31,24 @@ export default function RelatedProductsDrawer({
   | "buildProductPath"
   | "toggleWishlist"
   | "wishlistState"
-  | "isDistributorApp"
-  | "userAccountType"
+  | "showBAPricing"
   | "relatedBusyId"
   | "addRelatedToCart"
 >) {
-  // Prevent document access during server-side rendering.
   const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
     setIsMounted(true);
   }, []);
 
-  // Close drawer using Escape key and prevent background scrolling.
   useEffect(() => {
     if (!isMounted || !showRelatedSheet) return;
 
     const previousOverflow = document.body.style.overflow;
-
     document.body.style.overflow = "hidden";
 
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setShowRelatedSheet(false);
-      }
+      if (event.key === "Escape") setShowRelatedSheet(false);
     };
 
     document.addEventListener("keydown", handleEscape);
@@ -71,54 +64,32 @@ export default function RelatedProductsDrawer({
       {showRelatedSheet && (
         <motion.div
           className="fixed inset-0"
-          style={{
-            zIndex: 2147483647,
-          }}
-          initial={{
-            opacity: 0,
-          }}
-          animate={{
-            opacity: 1,
-          }}
-          exit={{
-            opacity: 0,
-          }}
+          style={{ zIndex: 2147483647 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
         >
-          {/* Background Overlay */}
           <div
             className="absolute inset-0 bg-black/45"
             onClick={() => setShowRelatedSheet(false)}
             aria-hidden="true"
           />
 
-          {/* Drawer */}
           <motion.aside
             role="dialog"
             aria-modal="true"
             aria-label="Similar products"
-            initial={{
-              x: "100%",
-            }}
-            animate={{
-              x: 0,
-            }}
-            exit={{
-              x: "100%",
-            }}
-            transition={{
-              type: "spring",
-              stiffness: 270,
-              damping: 30,
-            }}
+            initial={{ x: "100%" }}
+            animate={{ x: 0 }}
+            exit={{ x: "100%" }}
+            transition={{ type: "spring", stiffness: 270, damping: 30 }}
             className={`${poppins.className} absolute inset-y-0 right-0 flex w-full max-w-[560px] flex-col bg-white shadow-[-15px_0_45px_rgba(0,0,0,0.14)] sm:w-[min(560px,95vw)]`}
           >
-            {/* Header */}
             <div className="flex shrink-0 items-center justify-between border-b border-[#eee] px-5 py-4">
               <div>
                 <p className="text-[10px] font-medium uppercase tracking-[0.15em] text-[#888]">
                   You may also like
                 </p>
-
                 <h2 className="mt-1 text-[19px] font-semibold text-[#161616]">
                   Similar Products{" "}
                   <span className="text-sm font-normal text-[#888]">
@@ -126,7 +97,6 @@ export default function RelatedProductsDrawer({
                   </span>
                 </h2>
               </div>
-
               <button
                 type="button"
                 onClick={() => setShowRelatedSheet(false)}
@@ -137,14 +107,11 @@ export default function RelatedProductsDrawer({
               </button>
             </div>
 
-            {/* Content */}
             <div className="flex-1 overflow-y-auto overscroll-contain px-3 pb-6 pt-4 sm:px-5">
-              {/* Sort Section */}
               <div className="mb-4 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-[#888]">
                   {sortedSimilarProducts.length} products
                 </span>
-
                 <select
                   aria-label="Sort similar products"
                   value={relatedSortOption}
@@ -162,7 +129,6 @@ export default function RelatedProductsDrawer({
                 </select>
               </div>
 
-              {/* Products */}
               {sortedSimilarProducts.length === 0 ? (
                 <p className="py-16 text-center text-sm text-[#777]">
                   No similar products available.
@@ -178,8 +144,7 @@ export default function RelatedProductsDrawer({
                       setShowRelatedSheet={setShowRelatedSheet}
                       toggleWishlist={toggleWishlist}
                       wishlistState={wishlistState}
-                      isDistributorApp={isDistributorApp}
-                      userAccountType={userAccountType}
+                      showBAPricing={showBAPricing}
                       relatedBusyId={relatedBusyId}
                       addRelatedToCart={addRelatedToCart}
                     />
@@ -193,8 +158,6 @@ export default function RelatedProductsDrawer({
     </AnimatePresence>
   );
 
-  // Render directly inside document.body to escape parent stacking contexts.
   if (!isMounted) return null;
-
   return createPortal(drawerContent, document.body);
 }

@@ -1,4 +1,3 @@
-
 "use client";
 
 import { motion } from "framer-motion";
@@ -25,8 +24,7 @@ type Props = Pick<
   | "setShowRelatedSheet"
   | "toggleWishlist"
   | "wishlistState"
-  | "isDistributorApp"
-  | "userAccountType"
+  | "showBAPricing"
   | "relatedBusyId"
   | "addRelatedToCart"
 > & {
@@ -34,11 +32,10 @@ type Props = Pick<
   index: number;
 };
 
-const formatPrice = (value: number) => {
-  return value.toLocaleString("en-IN", {
+const formatPrice = (value: number) =>
+  value.toLocaleString("en-IN", {
     maximumFractionDigits: 2,
   });
-};
 
 export default function RelatedProductCard({
   item,
@@ -47,118 +44,53 @@ export default function RelatedProductCard({
   setShowRelatedSheet,
   toggleWishlist,
   wishlistState,
-  isDistributorApp,
-  userAccountType,
+  showBAPricing,
   relatedBusyId,
   addRelatedToCart,
 }: Props) {
-  // ---------------------------------------------------------------------------
-  // PRODUCT URL
-  // ---------------------------------------------------------------------------
-
   const url = buildProductPath(
-    item.slug ||
-      generateSlugFromName(item.name) ||
-      String(item.id),
+    item.slug || generateSlugFromName(item.name) || String(item.id),
   );
 
-  // ---------------------------------------------------------------------------
-  // SHIPPING CHARGE DEDUCTION
-  // ---------------------------------------------------------------------------
-
+  // Shipping deduction is display-only; cart/order payloads remain unchanged.
   const shippingCharge = Math.max(
     0,
-    Number(
-      item.shippingCharge ??
-      item.shipping_charge ??
-      0,
-    ) || 0,
+    Number(item.shippingCharge ?? item.shipping_charge ?? 0) || 0,
   );
 
-  // Original API prices.
   const originalRawPrice = Number(item.originalPrice || 0);
-
   const rawPrice = Number(item.price || 0);
 
-  // Deduct shipping charge from both displayed prices.
-  const price = Math.max(
-    0,
-    rawPrice - shippingCharge,
-  );
+  const price = Math.max(0, rawPrice - shippingCharge);
+  const originalPrice = Math.max(0, originalRawPrice - shippingCharge);
 
-  const originalPrice = Math.max(
-    0,
-    originalRawPrice - shippingCharge,
-  );
-
-  // ---------------------------------------------------------------------------
-  // DISCOUNT
-  // ---------------------------------------------------------------------------
-
-  const discounted =
-    originalPrice > price && price > 0;
-
+  const discounted = originalPrice > price && price > 0;
   const discountPercent = discounted
-    ? Math.round(
-        (1 - price / originalPrice) * 100,
-      )
+    ? Math.round((1 - price / originalPrice) * 100)
     : 0;
-
-  // ---------------------------------------------------------------------------
-  // STOCK
-  // ---------------------------------------------------------------------------
 
   const lowStock =
     !item.allowedWithoutStock &&
     item.inStock &&
     item.stockQuantity > 0 &&
-    item.stockQuantity <=
-      (item.lowStockThreshold || 10);
-
-  // ---------------------------------------------------------------------------
-  // RATING
-  // ---------------------------------------------------------------------------
+    item.stockQuantity <= (item.lowStockThreshold || 10);
 
   const hasRating =
-    Number.isFinite(Number(item.rating)) &&
-    Number(item.rating) > 0;
+    Number.isFinite(Number(item.rating)) && Number(item.rating) > 0;
 
-  // ---------------------------------------------------------------------------
-  // ACCOUNT TYPE
-  // ---------------------------------------------------------------------------
-
-  const isDistributor =
-    isDistributorApp &&
-    userAccountType === "distributor";
-
-  const isWishlisted =
-    Boolean(wishlistState[Number(item.id)]);
-
-  const isBusy =
-    relatedBusyId === String(item.id);
-
-  // ---------------------------------------------------------------------------
-  // UI
-  // ---------------------------------------------------------------------------
+  // Pricing is controlled by the profile API flag, not account type alone.
+  const isDistributor = showBAPricing;
+  const isWishlisted = Boolean(wishlistState[Number(item.id)]);
+  const isBusy = relatedBusyId === String(item.id);
 
   return (
     <motion.article
       key={item.id}
-      initial={{
-        opacity: 0,
-        y: 8,
-      }}
-      animate={{
-        opacity: 1,
-        y: 0,
-      }}
-      transition={{
-        duration: 0.22,
-        delay: Math.min(index, 8) * 0.03,
-      }}
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22, delay: Math.min(index, 8) * 0.03 }}
       className="group/related flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#e9e9e9] bg-white transition-all hover:border-[#d5d5d5] hover:shadow-[0_8px_24px_rgba(0,0,0,0.07)]"
     >
-      {/* IMAGE */}
       <div className="relative aspect-square overflow-hidden bg-[#faf9f7]">
         <Link
           href={url}
@@ -174,14 +106,12 @@ export default function RelatedProductCard({
           />
         </Link>
 
-        {/* BADGE */}
         {item.badge && (
           <span className="absolute left-2 top-2 max-w-[65%] truncate rounded bg-white/95 px-2 py-1 text-[9px] font-semibold text-[#222] shadow-sm">
             {item.badge}
           </span>
         )}
 
-        {/* WISHLIST */}
         <button
           type="button"
           onClick={(e) => {
@@ -189,22 +119,15 @@ export default function RelatedProductCard({
             toggleWishlist(Number(item.id));
           }}
           className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 shadow-sm transition hover:scale-105"
-          aria-label={
-            isWishlisted
-              ? "Remove from wishlist"
-              : "Add to wishlist"
-          }
+          aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
         >
           <Heart
             className={`h-4 w-4 ${
-              isWishlisted
-                ? "fill-red-500 text-red-500"
-                : "text-[#222]"
+              isWishlisted ? "fill-red-500 text-red-500" : "text-[#222]"
             }`}
           />
         </button>
 
-        {/* OUT OF STOCK */}
         {!item.inStock && (
           <span className="absolute bottom-2 left-2 rounded bg-[#222]/90 px-2 py-1 text-[9px] text-white">
             Out of stock
@@ -212,33 +135,24 @@ export default function RelatedProductCard({
         )}
       </div>
 
-      {/* PRODUCT CONTENT */}
       <div className="flex min-w-0 flex-1 flex-col px-2.5 pb-3 pt-2.5 sm:px-3">
-
-        {/* RATING */}
         {hasRating && (
           <div className="mb-1.5 flex items-center gap-1.5">
             <span className="inline-flex items-center gap-1 rounded bg-[#f4f4f4] px-1.5 py-0.5 text-[10px]">
               <span className="font-semibold text-[#333]">
                 {Number(item.rating).toFixed(1)}
               </span>
-
               <Star className="h-3 w-3 fill-[#188447] text-[#188447]" />
-
               {item.reviews > 0 && (
                 <>
                   <span className="text-[#bbb]">|</span>
-
-                  <span className="text-[#777]">
-                    {item.reviews}
-                  </span>
+                  <span className="text-[#777]">{item.reviews}</span>
                 </>
               )}
             </span>
           </div>
         )}
 
-        {/* PRODUCT NAME */}
         <Link
           href={url}
           onClick={() => setShowRelatedSheet(false)}
@@ -248,12 +162,8 @@ export default function RelatedProductCard({
             <span className="font-semibold text-[#171717]">
               {item.brand || item.name}
             </span>
-
-            {item.category
-              ? ` | ${item.category}`
-              : ""}
+            {item.category ? ` | ${item.category}` : ""}
           </p>
-
           <p
             className="mt-0.5 truncate text-[10px] text-[#748095]"
             title={item.name}
@@ -262,32 +172,23 @@ export default function RelatedProductCard({
           </p>
         </Link>
 
-        {/* ----------------------------------------------------------------- */}
-        {/* DISTRIBUTOR PRICE */}
-        {/* ----------------------------------------------------------------- */}
-
         {isDistributor ? (
           <div className="mt-3 rounded-xl border border-[#E4E9E6] bg-gradient-to-br from-[#F6FBF8] to-white p-3">
             <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
-
-              {/* BA PRICE */}
               <div className="min-w-0">
                 <p className="text-[10px] font-semibold tracking-wide text-[#49745A]">
                   BA Price
                 </p>
-
                 <p className="mt-1 text-[19px] font-bold leading-none tracking-tight text-[#146C43]">
                   ₹{formatPrice(price)}
                 </p>
               </div>
 
-              {/* RETAIL PRICE */}
               {originalPrice > 0 && (
                 <div className="min-w-0 text-right">
                   <p className="text-[10px] font-medium uppercase tracking-wide text-[#78828A]">
                     Retail Price
                   </p>
-
                   <p className="mt-1 text-[14px] font-medium leading-none text-[#89939B] line-through decoration-[#89939B] decoration-[1.5px]">
                     ₹{formatPrice(originalPrice)}
                   </p>
@@ -296,22 +197,15 @@ export default function RelatedProductCard({
             </div>
           </div>
         ) : (
-
-          /* ---------------------------------------------------------------- */
-          /* RETAIL PRICE */
-          /* ---------------------------------------------------------------- */
-
           <div className="mt-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
             <span className="text-[13px] font-bold text-[#161616]">
               ₹{formatPrice(price)}
             </span>
-
             {discounted && (
               <span className="text-[10px] text-[#939393] line-through">
                 ₹{formatPrice(originalPrice)}
               </span>
             )}
-
             {discountPercent > 0 && (
               <span className="text-[10px] font-semibold text-[#16803c]">
                 {discountPercent}% off
@@ -320,10 +214,6 @@ export default function RelatedProductCard({
           </div>
         )}
 
-        {/* ----------------------------------------------------------------- */}
-        {/* DISTRIBUTOR COMMISSION */}
-        {/* ----------------------------------------------------------------- */}
-
         {isDistributor &&
           item.commissionValue !== null &&
           item.commissionValue !== undefined && (
@@ -331,26 +221,15 @@ export default function RelatedProductCard({
               <span className="text-[10px] font-semibold text-emerald-900">
                 Commission Value
               </span>
-
               <span className="whitespace-nowrap text-[12px] font-bold text-emerald-800">
-                {item.commissionValue.toLocaleString(
-                  "en-IN",
-                  {
-                    maximumFractionDigits: 2,
-                  },
-                )}{" "}
+                {item.commissionValue.toLocaleString("en-IN", {
+                  maximumFractionDigits: 2,
+                })}{" "}
                 pts
-
-                <span className="ml-1 text-[9px] font-medium">
-                  /unit
-                </span>
+                <span className="ml-1 text-[9px] font-medium">/unit</span>
               </span>
             </div>
           )}
-
-        {/* ----------------------------------------------------------------- */}
-        {/* STOCK MESSAGE */}
-        {/* ----------------------------------------------------------------- */}
 
         {lowStock && (
           <p className="mt-1 text-[9px] font-medium text-[#d23c52]">
@@ -364,37 +243,22 @@ export default function RelatedProductCard({
           </p>
         )}
 
-        {/* ----------------------------------------------------------------- */}
-        {/* ACTION BUTTONS */}
-        {/* ----------------------------------------------------------------- */}
-
         <div className="mt-auto grid grid-cols-2 gap-1.5 pt-2.5">
-
-          {/* BUY NOW */}
           <button
             type="button"
-            disabled={
-              !item.inStock ||
-              relatedBusyId !== null
-            }
+            disabled={!item.inStock || relatedBusyId !== null}
             onClick={() => addRelatedToCart(item, true)}
             className="min-h-9 rounded-lg bg-[#171717] px-1 text-[10px] font-semibold text-white transition hover:bg-[#333] disabled:cursor-not-allowed disabled:opacity-40"
           >
             {isBusy ? "Please wait..." : "Buy Now"}
           </button>
-
-          {/* ADD TO CART */}
           <button
             type="button"
-            disabled={
-              !item.inStock ||
-              relatedBusyId !== null
-            }
+            disabled={!item.inStock || relatedBusyId !== null}
             onClick={() => addRelatedToCart(item, false)}
             className="flex min-h-9 items-center justify-center gap-1 rounded-lg border border-[#dedbd4] px-1 text-[10px] font-semibold text-[#222] transition hover:border-[#111] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <ShoppingCart className="h-3 w-3 shrink-0" />
-
             Add to Cart
           </button>
         </div>

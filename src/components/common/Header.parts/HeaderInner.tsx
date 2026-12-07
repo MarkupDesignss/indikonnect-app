@@ -1,4 +1,3 @@
-
 "use client";
 
 import { getCustomerDomain, getDistributorDomain } from "@/lib/appConfig";
@@ -519,6 +518,20 @@ export function HeaderInner({
 
   const userProfile = userProfileData?.user;
 
+  // The profile API returns this flag at the ROOT level, not inside `user`.
+  // Explicit false switches distributor search suggestions to retail pricing.
+  // Missing/null values preserve the previous distributor-price behaviour.
+  const rawShowDistributorPrice = userProfileData?.show_distributor_price;
+  const showDistributorPriceIsFalse =
+    rawShowDistributorPrice === false ||
+    rawShowDistributorPrice === 0 ||
+    (typeof rawShowDistributorPrice === "string" &&
+      ["false", "0", "no"].includes(
+        rawShowDistributorPrice.trim().toLowerCase(),
+      ));
+  const shouldUseDistributorPrice =
+    isDistributor && !showDistributorPriceIsFalse;
+
   const isSearching =
     isProductsLoading &&
     debouncedSearchQuery.trim().length >= 1;
@@ -590,11 +603,11 @@ export function HeaderInner({
         maximumFractionDigits: 2,
       }).format(value);
 
-    // Distributor gets distributor price.
-    // Customer gets retail price.
+    // Distributor pricing is shown only when the root-level profile flag
+    // permits it. For show_distributor_price=false, use retail pricing.
     let basePrice: number | null = null;
 
-    if (isDistributor) {
+    if (shouldUseDistributorPrice) {
       if (isValidPrice(product?.distributor_price)) {
         basePrice = Number(product.distributor_price);
       } else if (isValidPrice(product?.retail_price)) {
@@ -1561,7 +1574,7 @@ export function HeaderInner({
 
   /* =========================================================
      NAVIGATION HANDLER
-     
+
      Combo is a direct navigation item.
      No icon, no dropdown and no hover behavior.
   ========================================================= */

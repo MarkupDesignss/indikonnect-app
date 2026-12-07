@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -23,6 +22,8 @@ import {
   isPurchaseWithoutStockAllowed,
   parsePrice,
 } from "@/features/cart/screens/cart.parts/support";
+
+import { useGetUserProfileQuery } from "@/lib/redux/api/authApi";
 
 /* =========================================================
    HELPERS
@@ -59,8 +60,7 @@ const getFinalPrice = (
   product: any,
   distributor: boolean,
 ): number => {
-  // Distributor uses distributor_mrp.
-  // Retail uses retail_mrp.
+  // Keep the existing account-specific price-field priority.
   const rawPrice = distributor
     ? product?.distributor_mrp ?? product?.distributor_price
     : product?.retail_mrp ?? product?.retail_price;
@@ -76,6 +76,22 @@ const getFinalPrice = (
     0,
     basePrice - shippingCharge,
   );
+};
+
+/**
+ * The API sends show_distributor_price at the response root.
+ * Treat explicit false values as retail pricing; missing values
+ * preserve the previous distributor-pricing behavior.
+ */
+const shouldShowDistributorPrice = (value: unknown): boolean => {
+  if (value === false || value === 0) return false;
+
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "false" || normalized === "0") return false;
+  }
+
+  return true;
 };
 
 /* =========================================================
@@ -107,6 +123,17 @@ export function RecommendedSection({
 
   userType?: string;
 }) {
+  // show_distributor_price is a ROOT-LEVEL field in the profile response,
+  // not inside response.user.
+  const { data: profileResponse } = useGetUserProfileQuery({});
+
+  const resolvedUserType =
+    userType || profileResponse?.user?.account_type;
+
+  const showDistributorPrice = shouldShowDistributorPrice(
+    profileResponse?.show_distributor_price,
+  );
+
   /* =========================================================
      PUBLISHED PRODUCTS ONLY
   ========================================================= */
@@ -121,7 +148,6 @@ export function RecommendedSection({
 
   return (
     <section className="rounded-xl border border-[#E6E6E4] bg-white p-4 sm:p-[18px]">
-
       {/* HEADER */}
 
       <div className="mb-4 flex items-center justify-between gap-2">
@@ -180,25 +206,30 @@ export function RecommendedSection({
         {visibleRecommended.map((product: any) => {
           const isAdding = addingProductId === product.id;
 
-          /* ACCOUNT TYPE */
+          /* ACCOUNT TYPE + DISTRIBUTOR PRICE PERMISSION */
 
-          const isDistributor =
-            userType === "distributor" ||
+          const isDistributorAccount =
+            resolvedUserType === "distributor" ||
             (
-              !userType &&
+              !resolvedUserType &&
               String(product?.price_for || "").toLowerCase() ===
                 "distributor"
             );
+
+          // Distributor sees BA pricing only when the profile API allows it.
+          // Explicit false switches the distributor to full retail pricing.
+          const useDistributorPricing =
+            isDistributorAccount && showDistributorPrice;
 
           /* SHIPPING-DEDUCTED PRICES */
 
           const finalPrice = getFinalPrice(
             product,
-            isDistributor,
+            useDistributorPricing,
           );
 
-          // Retail comparison price only for distributor.
-          const finalRetailPrice = isDistributor
+          // Keep retail comparison price only in the BA-price layout.
+          const finalRetailPrice = useDistributorPricing
             ? getFinalPrice(product, false)
             : null;
 
@@ -233,7 +264,6 @@ export function RecommendedSection({
               key={product.id}
               className="group w-[128px] shrink-0 snap-start sm:w-[140px] md:w-[150px]"
             >
-
               {/* IMAGE */}
 
               <Link href={`/product/${product.slug}`}>
@@ -272,9 +302,9 @@ export function RecommendedSection({
                   {product.name}
                 </p>
 
-                {/* DISTRIBUTOR PRICING */}
+                {/* BA PRICING WHEN ENABLED */}
 
-                {isDistributor ? (
+                {useDistributorPricing ? (
                   <div className="mt-1 space-y-1">
                     <div>
                       <p className="text-[9px] font-semibold text-[#267448]">
@@ -300,9 +330,7 @@ export function RecommendedSection({
                       )}
                   </div>
                 ) : (
-
-                  /* RETAIL PRICING: ONLY MRP - SHIPPING */
-
+                  /* CUSTOMER / RETAIL PRICING */
                   <p className="mt-0.5 text-[12px] font-semibold text-[#111]">
                     {formatPrice(finalPrice)}
                   </p>

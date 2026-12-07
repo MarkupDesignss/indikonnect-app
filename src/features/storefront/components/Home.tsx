@@ -73,6 +73,7 @@ const railScrollerClass =
 function ProductRail({
   products = [],
   userType,
+  showDistributorPrice,
   wish,
   router,
   handleToggleWishlist,
@@ -173,6 +174,7 @@ function ProductRail({
               index={index}
               router={router}
               userType={userType}
+              showDistributorPrice={showDistributorPrice}
               wish={wish}
               handleToggleWishlist={handleToggleWishlist}
               images={imagesEnabled ? images : []}
@@ -202,7 +204,23 @@ export default function IndieKonnectHome() {
 
   const { data: userProfile } = useGetUserProfileQuery({});
 
+  // The profile API returns show_distributor_price at the ROOT level,
+  // alongside user/can_buy/beneficiaries. Do not read it from user.
   const userType = userProfile?.user?.account_type || "customer";
+  const showDistributorPrice = userProfile?.show_distributor_price;
+
+  const isDistributorPriceDisabled =
+    showDistributorPrice === false ||
+    showDistributorPrice === 0 ||
+    (typeof showDistributorPrice === "string" &&
+      ["false", "0", "no"].includes(showDistributorPrice.trim().toLowerCase()));
+
+  // DealBanner uses the existing userType pricing helper, so give it the
+  // retail pricing role only when the API disables distributor pricing.
+  const dealPricingUserType =
+    String(userType).toLowerCase() === "distributor" && isDistributorPriceDisabled
+      ? "customer"
+      : userType;
 
   const userId = userProfile?.user?.id;
 
@@ -1177,6 +1195,7 @@ export default function IndieKonnectHome() {
             <ProductRail
               products={bestSellers}
               userType={userType}
+              showDistributorPrice={showDistributorPrice}
               wish={wish}
               router={router}
               handleToggleWishlist={handleToggleWishlist}
@@ -1195,7 +1214,12 @@ export default function IndieKonnectHome() {
 
         <TrendingProductsSection
           products={products}
-          ProductRail={ProductRail}
+          ProductRail={(railProps: any) => (
+            <ProductRail
+              {...railProps}
+              showDistributorPrice={showDistributorPrice}
+            />
+          )}
           userType={userType}
           wish={wish}
           router={router}
@@ -1240,7 +1264,7 @@ export default function IndieKonnectHome() {
                       rawProduct={rawProduct}
                       index={index}
                       router={router}
-                      userType={userType}
+                      userType={dealPricingUserType}
                       parallaxRef={(el: HTMLDivElement | null) => {
                         dealParallaxRefs.current[index] = el;
                       }}
@@ -1301,6 +1325,7 @@ export default function IndieKonnectHome() {
             <ProductRail
               products={bestOffers}
               userType={userType}
+              showDistributorPrice={showDistributorPrice}
               wish={wish}
               router={router}
               handleToggleWishlist={handleToggleWishlist}

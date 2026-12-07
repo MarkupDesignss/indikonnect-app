@@ -59,6 +59,13 @@ export default function ProductsPage() {
     return storedUserType === "distributor" ? "distributor" : "retail";
   }, [hasToken, userProfile, storedUserType]);
 
+  // Pricing is controlled by the backend profile flag, not only account_type.
+  // false / missing => retail pricing; true => distributor pricing.
+  const showDistributorPrice =
+    hasToken === true && userProfile?.show_distributor_price === true;
+
+  const pricingUserType = showDistributorPrice ? "distributor" : "retail";
+
   /* ------------------------------ URL values ----------------------------- */
 
   const isNewArrivals = searchParams.get("new-arrivals") === "true";
@@ -575,9 +582,9 @@ export default function ProductsPage() {
     return productsData.data
       .filter((product: any) => Boolean(product))
       .map((product: any) => {
-        const price = getProductPrice(product, userType);
-        const mrp = getProductMrp(product, userType);
-        const discount = getDiscountPercentage(product, userType);
+        const price = getProductPrice(product, pricingUserType);
+        const mrp = getProductMrp(product, pricingUserType);
+        const discount = getDiscountPercentage(product, pricingUserType);
 
         const stockQuantity = Number(
           product?.stock_quantity ?? product?.stock ?? 0,
@@ -697,6 +704,7 @@ export default function ProductsPage() {
           low_stock_threshold: Number(product?.low_stock_threshold ?? 0),
 
           userType,
+          show_distributor_price: showDistributorPrice,
 
           brandId: product?.brand_id,
 
@@ -706,7 +714,7 @@ export default function ProductsPage() {
             product?.brand_banner || product?.brand?.brand_banner || "",
         };
       });
-  }, [productsData, userType]);
+  }, [productsData, userType, pricingUserType, showDistributorPrice]);
 
   /* ------------------------ Accumulate loaded pages ---------------------- */
 

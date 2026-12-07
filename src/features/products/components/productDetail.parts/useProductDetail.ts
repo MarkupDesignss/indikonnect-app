@@ -1,4 +1,3 @@
-
 "use client";
 
 import { getCustomerDomain, getDistributorDomain } from "@/lib/appConfig";
@@ -46,34 +45,23 @@ import { useRelatedProducts } from "./useRelatedProducts";
 import { useProductMedia } from "./useProductMedia";
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
 
-export function useProductDetail({
-  productSlug,
-}: ProductDetailProps) {
+export function useProductDetail({ productSlug }: ProductDetailProps) {
   const router = useRouter();
   const pathname = usePathname();
 
   const activeProductSlug = productSlug;
-
   const [lastLoadedProduct, setLastLoadedProduct] = useState<any>(null);
-
   const dispatch = useAppDispatch();
 
   const { hasToken, appType } = useTokenCheck();
-
   const currentAppType = appType;
-
   const isDistributorApp = currentAppType === "distributor";
 
   const [quantity, setQuantity] = useState(1);
-
   const [isWishlisted, setIsWishlisted] = useState(false);
-
   const [isAddedToCart, setIsAddedToCart] = useState(false);
-
   const cartFeedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const scrollFrame = useRef<number | null>(null);
-
   const mountedRef = useRef(false);
 
   useEffect(() => {
@@ -93,70 +81,53 @@ export function useProductDetail({
   }, []);
 
   const [isBuyingNow, setIsBuyingNow] = useState(false);
-
   const [showAllThumbnails, setShowAllThumbnails] = useState(false);
-
   const MAX_VISIBLE_THUMBS = 5;
 
   const [notifyProduct, { isLoading: isNotifyLoading }] =
     useNotifyProductMutation();
 
   const [activeTab, setActiveTab] = useState("details");
-
   const [activeImage, setActiveImage] = useState(0);
-
   const [selectedVariantId, setSelectedVariantId] = useState<
     number | string | null
   >(null);
-
   const [isWishlistLoading, setIsWishlistLoading] = useState(false);
-
-  const [wishlistState, setWishlistState] = useState<
-    Record<number, boolean>
-  >({});
+  const [wishlistState, setWishlistState] = useState<Record<number, boolean>>(
+    {},
+  );
 
   const mainImageBoxRef = useRef<HTMLDivElement>(null);
-
   const detailsSectionRef = useRef<HTMLElement>(null);
 
-  const [selectedVariantAttributes, setSelectedVariantAttributes] =
-    useState<Record<string, string>>({});
+  const [selectedVariantAttributes, setSelectedVariantAttributes] = useState<
+    Record<string, string>
+  >({});
 
   const [reviewName, setReviewName] = useState("");
-
   const [reviewEmail, setReviewEmail] = useState("");
-
   const [reviewRating, setReviewRating] = useState(5);
-
   const [reviewTitle, setReviewTitle] = useState("");
-
   const [reviewImages, setReviewImages] = useState<File[]>([]);
-
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
-
   const [showRelatedSheet, setShowRelatedSheet] = useState(false);
-
   const [showManufacturingInfo, setShowManufacturingInfo] = useState(false);
 
   const [relatedSortOption, setRelatedSortOption] = useState<
     "recommended" | "price_asc" | "price_desc" | "newest"
   >("recommended");
 
-  const getLoginPath = () => {
-    return currentAppType === "distributor"
+  const getLoginPath = () =>
+    currentAppType === "distributor"
       ? `${getDistributorDomain()}/distributor/login/`
       : `${getCustomerDomain()}/login/`;
-  };
 
   const buildProductPath = (slug: string): string => {
     const safeSlug = String(slug || "").trim();
-
     if (!safeSlug) return "/products";
 
     const current = pathname || "";
-
     const match = current.match(/^(.*\/product)\/[^/]+\/?$/);
-
     const base = match ? match[1] : "/product";
 
     return `${base}/${encodeURIComponent(safeSlug)}`;
@@ -201,10 +172,25 @@ export function useProductDetail({
       return getUserAccountType(userProfileData);
     }
 
-    return currentAppType === "distributor"
-      ? "distributor"
-      : "retail";
+    return currentAppType === "distributor" ? "distributor" : "retail";
   }, [userProfileData, currentAppType]);
+
+  // Read the top-level profile API flag strictly. Account type alone must not
+  // enable distributor pricing.
+  const showDistributorPrice =
+    (userProfileData as
+      | { show_distributor_price?: boolean }
+      | undefined)?.show_distributor_price === true;
+
+  const showBAPricing =
+    hasToken === true &&
+    isDistributorApp &&
+    userAccountType === "distributor" &&
+    showDistributorPrice;
+
+  // Both product and related-product models use this tier when selecting
+  // current price/MRP fields. Keep userAccountType unchanged for other logic.
+  const pricingAccountType = showBAPricing ? "distributor" : "retail";
 
   const currentUserId = getUserId(userProfileData);
 
@@ -222,20 +208,17 @@ export function useProductDetail({
     productPayload?.category_id ??
     null;
 
-  const {
-    data: categoryProductsData,
-  } = useGetProductsByCategoryQuery(categoryId, {
-    skip: !categoryId,
-  });
+  const { data: categoryProductsData } = useGetProductsByCategoryQuery(
+    categoryId,
+    {
+      skip: !categoryId,
+    },
+  );
 
   const [addToWishlist] = useAddToWishlistMutation();
-
   const [removeFromWishlist] = useRemoveFromWishlistMutation();
-
   const [addToCart] = useAddToCartMutation();
-
   const [addRatingReview] = useAddRatingReviewMutation();
-
   const [checkProductStock] = useCheckProductStockMutation();
 
   const incomingProduct = productPayload?.data ?? productPayload;
@@ -244,9 +227,7 @@ export function useProductDetail({
     setLastLoadedProduct(incomingProduct);
   }
 
-  const apiProduct = incomingProduct?.id
-    ? incomingProduct
-    : lastLoadedProduct;
+  const apiProduct = incomingProduct?.id ? incomingProduct : lastLoadedProduct;
 
   // ---------------------------------------------------------------------------
   // PRODUCT MODEL
@@ -261,7 +242,7 @@ export function useProductDetail({
     product,
     productGallery,
     comboTotals,
-  } = useProductModel(apiProduct, userAccountType);
+  } = useProductModel(apiProduct, pricingAccountType);
 
   const {
     variantEntries,
@@ -316,15 +297,12 @@ export function useProductDetail({
 
     if (
       variant?.slug &&
-      String(variant?.product_id ?? variant?.id) !==
-        String(product?.id)
+      String(variant?.product_id ?? variant?.id) !== String(product?.id)
     ) {
       setSelectedVariantId(variant.id);
-
       setSelectedVariantAttributes(
         variant?.parsedAttributes || parseJsonObject(variant?.attributes),
       );
-
       setActiveImage(0);
       setQuantity(1);
 
@@ -342,17 +320,11 @@ export function useProductDetail({
     const attrs =
       variant?.parsedAttributes || parseJsonObject(variant?.attributes);
 
-    setSelectedVariantAttributes({
-      ...attrs,
-    });
-
+    setSelectedVariantAttributes({ ...attrs });
     setActiveImage(0);
   };
 
-  const handleAttributeSelect = (
-    attributeKey: string,
-    value: string,
-  ) => {
+  const handleAttributeSelect = (attributeKey: string, value: string) => {
     const nextAttributes = {
       ...selectedVariantAttributes,
       [attributeKey]: value,
@@ -388,10 +360,8 @@ export function useProductDetail({
 
     if (wishlistData?.data && product?.id) {
       const exists = wishlistData.data.some(
-        (item: any) =>
-          String(item.product_id) === String(product.id),
+        (item: any) => String(item.product_id) === String(product.id),
       );
-
       setIsWishlisted(exists);
     }
   }, [wishlistData, product?.id, hasToken]);
@@ -400,7 +370,6 @@ export function useProductDetail({
     if (hasToken !== true || !wishlistData?.data) return;
 
     const map: Record<number, boolean> = {};
-
     wishlistData.data.forEach((item: any) => {
       map[item.product_id] = true;
     });
@@ -408,9 +377,7 @@ export function useProductDetail({
     setWishlistState(map);
   }, [wishlistData, hasToken]);
 
-  const handleWishlistToggle = async (
-    e?: React.MouseEvent<HTMLElement>,
-  ) => {
+  const handleWishlistToggle = async (e?: React.MouseEvent<HTMLElement>) => {
     if (!product || isWishlistLoading) return;
 
     if (hasToken !== true) {
@@ -419,17 +386,12 @@ export function useProductDetail({
     }
 
     if (e) popHeart(e);
-
     setIsWishlistLoading(true);
 
     try {
       if (isWishlisted) {
-        await removeFromWishlist({
-          product_id: product.id,
-        }).unwrap();
-
+        await removeFromWishlist({ product_id: product.id }).unwrap();
         setIsWishlisted(false);
-
         dispatch(
           showToast({
             message: `${product.name} removed from wishlist`,
@@ -437,12 +399,8 @@ export function useProductDetail({
           }),
         );
       } else {
-        await addToWishlist({
-          product_id: product.id,
-        }).unwrap();
-
+        await addToWishlist({ product_id: product.id }).unwrap();
         setIsWishlisted(true);
-
         dispatch(
           showToast({
             message: `${product.name} added to wishlist! ❤️`,
@@ -476,15 +434,11 @@ export function useProductDetail({
       const exists = wishlistState[productId] || false;
 
       if (exists) {
-        await removeFromWishlist({
-          product_id: productId,
-        }).unwrap();
-
+        await removeFromWishlist({ product_id: productId }).unwrap();
         setWishlistState((prev) => ({
           ...prev,
           [productId]: false,
         }));
-
         dispatch(
           showToast({
             message: "Removed from wishlist",
@@ -492,15 +446,11 @@ export function useProductDetail({
           }),
         );
       } else {
-        await addToWishlist({
-          product_id: productId,
-        }).unwrap();
-
+        await addToWishlist({ product_id: productId }).unwrap();
         setWishlistState((prev) => ({
           ...prev,
           [productId]: true,
         }));
-
         dispatch(
           showToast({
             message: "Added to wishlist! ❤️",
@@ -545,8 +495,6 @@ export function useProductDetail({
       );
     }
 
-    // Whitelisted products may be purchased regardless of inventory.
-    // The cart/order API remains authoritative.
     if (purchaseWithoutStock) return true;
 
     let result;
@@ -575,10 +523,7 @@ export function useProductDetail({
       throw new Error("Invalid stock API response. Please retry.");
     }
 
-    if (
-      !stock.available ||
-      stock.stock_quantity < quantityToCheck
-    ) {
+    if (!stock.available || stock.stock_quantity < quantityToCheck) {
       throw new Error(
         "This product is currently out of stock or the requested quantity is unavailable.",
       );
@@ -591,9 +536,7 @@ export function useProductDetail({
   // MAIN PRODUCT ADD TO CART
   // ---------------------------------------------------------------------------
 
-  const handleAddToCart = async (
-    e?: React.MouseEvent<HTMLElement>,
-  ) => {
+  const handleAddToCart = async (e?: React.MouseEvent<HTMLElement>) => {
     if (!product || !mainPurchaseAvailable) return;
 
     if (hasToken !== true) {
@@ -603,7 +546,6 @@ export function useProductDetail({
 
     if (e) {
       fireRipple(e);
-
       flyImageToCart(
         mainImageBoxRef.current,
         gallery[activeImage] || product.image,
@@ -623,7 +565,6 @@ export function useProductDetail({
       };
 
       await addToCart(payload).unwrap();
-
       setIsAddedToCart(true);
 
       dispatch(
@@ -669,7 +610,6 @@ export function useProductDetail({
 
     scrollFrame.current = requestAnimationFrame(() => {
       scrollFrame.current = null;
-
       detailsSectionRef.current?.scrollIntoView({
         behavior: "smooth",
         block: "start",
@@ -686,7 +626,6 @@ export function useProductDetail({
 
     scrollFrame.current = requestAnimationFrame(() => {
       scrollFrame.current = null;
-
       detailsSectionRef.current?.scrollIntoView({
         behavior: "smooth",
         block: "start",
@@ -696,10 +635,7 @@ export function useProductDetail({
 
   const handleSelectComboImage = (imageUrl: string) => {
     const index = gallery.indexOf(imageUrl);
-
-    if (index >= 0) {
-      setActiveImage(index);
-    }
+    if (index >= 0) setActiveImage(index);
   };
 
   // ---------------------------------------------------------------------------
@@ -715,7 +651,6 @@ export function useProductDetail({
     }
 
     const productId = Number(product.id);
-
     const selectedVariantProductId = Number(
       selectedVariant?.product_id ?? selectedVariant?.id,
     );
@@ -724,8 +659,7 @@ export function useProductDetail({
       !isMainProductSelected &&
       selectedVariant &&
       selectedVariantProductId === productId
-        ? (selectedVariant.product_variant_id ??
-          selectedVariant.variant_id)
+        ? selectedVariant.product_variant_id ?? selectedVariant.variant_id
         : undefined;
 
     if (!Number.isFinite(productId) || productId <= 0) {
@@ -735,15 +669,10 @@ export function useProductDetail({
           type: "error",
         }),
       );
-
       return;
     }
 
-    const purchaseQty = Math.max(
-      1,
-      Math.floor(Number(quantity) || 1),
-    );
-
+    const purchaseQty = Math.max(1, Math.floor(Number(quantity) || 1));
     setIsBuyingNow(true);
 
     try {
@@ -759,10 +688,7 @@ export function useProductDetail({
         quantity: String(purchaseQty),
       });
 
-      if (variantId != null) {
-        params.set("variant_id", String(variantId));
-      }
-
+      if (variantId != null) params.set("variant_id", String(variantId));
       router.push(`/checkout?${params.toString()}`);
     } catch (error: unknown) {
       dispatch(
@@ -863,16 +789,8 @@ export function useProductDetail({
       if (!item || typeof item !== "object") return;
 
       const lineId =
-        item?.line_id ??
-        item?.order_line_id ??
-        item?.id ??
-        null;
-
-      const productId =
-        item?.product_id ??
-        item?.product?.id ??
-        null;
-
+        item?.line_id ?? item?.order_line_id ?? item?.id ?? null;
+      const productId = item?.product_id ?? item?.product?.id ?? null;
       const orderId =
         item?.order_id ??
         item?.order?.id ??
@@ -880,19 +798,14 @@ export function useProductDetail({
         parent?.id ??
         null;
 
-      if (
-        lineId != null &&
-        productId != null &&
-        orderId != null
-      ) {
+      if (lineId != null && productId != null && orderId != null) {
         lines.push({
           ...item,
           line_id: lineId,
           order_line_id: lineId,
           product_id: productId,
           order_id: orderId,
-          order_status:
-            item?.order_status ?? parent?.order_status ?? null,
+          order_status: item?.order_status ?? parent?.order_status ?? null,
           delivery_status:
             item?.delivery_status ?? parent?.delivery_status ?? null,
         });
@@ -913,23 +826,19 @@ export function useProductDetail({
     myOrdersData.data.forEach((item: any) => collectLine(item));
 
     const matching = lines.filter(
-      (line) =>
-        String(line.product_id) === String(apiProduct.id),
+      (line) => String(line.product_id) === String(apiProduct.id),
     );
 
     const delivered = matching.find(
       (line) =>
-        String(
-          line.delivery_status ?? line.order_status ?? "",
-        ).toLowerCase() === "delivered",
+        String(line.delivery_status ?? line.order_status ?? "").toLowerCase() ===
+        "delivered",
     );
 
     return delivered || matching[0] || null;
   }, [myOrdersData, apiProduct?.id]);
 
-  const canReview = Boolean(
-    currentUserId && reviewableOrderLine,
-  );
+  const canReview = Boolean(currentUserId && reviewableOrderLine);
 
   const handleReviewSubmit = async (
     e: React.FormEvent<HTMLFormElement>,
@@ -943,14 +852,10 @@ export function useProductDetail({
           type: "error",
         }),
       );
-
       return;
     }
 
-    if (!product || !currentUserId || !reviewableOrderLine) {
-      return;
-    }
-
+    if (!product || !currentUserId || !reviewableOrderLine) return;
     setIsSubmittingReview(true);
 
     try {
@@ -959,9 +864,7 @@ export function useProductDetail({
         review_text: reviewTitle.trim(),
         order_id: Number(reviewableOrderLine.order_id),
         order_line_id: Number(reviewableOrderLine.line_id),
-        product_id: Number(
-          reviewableOrderLine.product_id || product.id,
-        ),
+        product_id: Number(reviewableOrderLine.product_id || product.id),
         images: reviewImages,
       };
 
@@ -969,8 +872,7 @@ export function useProductDetail({
 
       dispatch(
         showToast({
-          message:
-            result?.message || "Review submitted successfully.",
+          message: result?.message || "Review submitted successfully.",
           type: "success",
         }),
       );
@@ -1003,41 +905,28 @@ export function useProductDetail({
     if (!e.target.files) return;
 
     const files = Array.from(e.target.files);
-
-    setReviewImages((prev) => [
-      ...prev,
-      ...files.slice(0, 5 - prev.length),
-    ]);
-
+    setReviewImages((prev) => [...prev, ...files.slice(0, 5 - prev.length)]);
     e.target.value = "";
   };
 
   const removeReviewImage = (index: number) => {
-    setReviewImages((prev) =>
-      prev.filter((_, i) => i !== index),
-    );
+    setReviewImages((prev) => prev.filter((_, i) => i !== index));
   };
 
   // ---------------------------------------------------------------------------
   // RELATED PRODUCTS
   // ---------------------------------------------------------------------------
 
-  // Original related-products hook.
+  // Use the exact same tier as the main product (profile flag -> BA or retail).
   const relatedProductsResult = useRelatedProducts(
     categoryProductsData,
     product?.id,
-    userAccountType,
+    pricingAccountType,
     relatedSortOption,
   );
 
-  // Normalize category API response.
-  // Supported response structures:
-  // { category_id, total, data: [...] }
-  // { data: { category_id, total, data: [...] } }
-  // { products: [...] }
   const rawCategoryProducts = useMemo<any[]>(() => {
     const response: any = categoryProductsData;
-
     const possibleArrays = [
       response?.data?.data,
       response?.data?.products,
@@ -1046,12 +935,9 @@ export function useProductDetail({
       response,
     ];
 
-    return possibleArrays.find((value) =>
-      Array.isArray(value),
-    ) ?? [];
+    return possibleArrays.find((value) => Array.isArray(value)) ?? [];
   }, [categoryProductsData]);
 
-  // Build a product ID-wise shipping charge map.
   const shippingChargeMap = useMemo(() => {
     const map = new Map<string, number>();
 
@@ -1059,26 +945,19 @@ export function useProductDetail({
       if (apiItem?.id == null) return;
 
       const shipping = Number(
-        apiItem?.shipping_charge ??
-        apiItem?.shippingCharge ??
-        0,
+        apiItem?.shipping_charge ?? apiItem?.shippingCharge ?? 0,
       );
 
       map.set(
         String(apiItem.id),
-        Number.isFinite(shipping)
-          ? Math.max(0, shipping)
-          : 0,
+        Number.isFinite(shipping) ? Math.max(0, shipping) : 0,
       );
     });
 
     return map;
   }, [rawCategoryProducts]);
 
-  // Attach original API shipping charge to mapped products.
-  const attachShippingCharge = <
-    T extends { id: number | string },
-  >(
+  const attachShippingCharge = <T extends { id: number | string }>(
     items: T[],
   ): (T & { shippingCharge: number })[] => {
     return (items || []).map((item) => {
@@ -1087,21 +966,14 @@ export function useProductDetail({
         shipping_charge?: number | string;
       };
 
-      const apiShipping = shippingChargeMap.get(
-        String(item.id),
-      );
-
+      const apiShipping = shippingChargeMap.get(String(item.id));
       const existingShipping = Number(
-        existing.shippingCharge ??
-        existing.shipping_charge ??
-        0,
+        existing.shippingCharge ?? existing.shipping_charge ?? 0,
       );
 
       const shippingCharge =
         apiShipping ??
-        (Number.isFinite(existingShipping)
-          ? Math.max(0, existingShipping)
-          : 0);
+        (Number.isFinite(existingShipping) ? Math.max(0, existingShipping) : 0);
 
       return {
         ...item,
@@ -1110,47 +982,26 @@ export function useProductDetail({
     });
   };
 
-  // Attach shipping charge to all three related-product collections.
   const similarProducts = useMemo(
-    () =>
-      attachShippingCharge(
-        relatedProductsResult.similarProducts,
-      ),
-    [
-      relatedProductsResult.similarProducts,
-      shippingChargeMap,
-    ],
+    () => attachShippingCharge(relatedProductsResult.similarProducts),
+    [relatedProductsResult.similarProducts, shippingChargeMap],
   );
 
   const sortedSimilarProducts = useMemo(
-    () =>
-      attachShippingCharge(
-        relatedProductsResult.sortedSimilarProducts,
-      ),
-    [
-      relatedProductsResult.sortedSimilarProducts,
-      shippingChargeMap,
-    ],
+    () => attachShippingCharge(relatedProductsResult.sortedSimilarProducts),
+    [relatedProductsResult.sortedSimilarProducts, shippingChargeMap],
   );
 
   const visibleSimilarProducts = useMemo(
-    () =>
-      attachShippingCharge(
-        relatedProductsResult.visibleSimilarProducts,
-      ),
-    [
-      relatedProductsResult.visibleSimilarProducts,
-      shippingChargeMap,
-    ],
+    () => attachShippingCharge(relatedProductsResult.visibleSimilarProducts),
+    [relatedProductsResult.visibleSimilarProducts, shippingChargeMap],
   );
 
   // ---------------------------------------------------------------------------
   // RELATED PRODUCT CART
   // ---------------------------------------------------------------------------
 
-  const [relatedBusyId, setRelatedBusyId] = useState<
-    string | null
-  >(null);
+  const [relatedBusyId, setRelatedBusyId] = useState<string | null>(null);
 
   const addRelatedToCart = async (
     item: (typeof similarProducts)[number],
@@ -1162,7 +1013,6 @@ export function useProductDetail({
     }
 
     if (!item.inStock || relatedBusyId !== null) return;
-
     setRelatedBusyId(String(item.id));
 
     try {
@@ -1172,8 +1022,8 @@ export function useProductDetail({
         Boolean(item.allowedWithoutStock),
       );
 
-      // Keep original product ID and backend cart pricing.
-      // Shipping deduction here is only for displayed card pricing.
+      // Shipping deduction affects visible card prices only. Keep cart payload
+      // and backend price calculation unchanged.
       await addToCart({
         product_id: item.id,
         quantity: 1,
@@ -1181,7 +1031,6 @@ export function useProductDetail({
 
       if (buyNow) {
         setShowRelatedSheet(false);
-
         router.push(
           `/checkout?${new URLSearchParams({
             product_id: String(item.id),
@@ -1233,6 +1082,7 @@ export function useProductDetail({
     setShowRelatedSheet,
     isDistributorApp,
     userAccountType,
+    showBAPricing,
     quantity,
     handleReadMore,
     handleViewComboDetails,
@@ -1283,7 +1133,7 @@ export function useProductDetail({
     openReviewViewer,
     reviewsSummary,
 
-    // Related products with shipping charge.
+    // Related products with display-only shipping charge deduction.
     similarProducts,
     relatedSortOption,
     setRelatedSortOption,
@@ -1317,14 +1167,9 @@ export function useProductDetail({
   };
 }
 
-export type ProductDetailModel = ReturnType<
-  typeof useProductDetail
->;
+export type ProductDetailModel = ReturnType<typeof useProductDetail>;
 
-export type ProductDetailViewModel = Omit<
-  ProductDetailModel,
-  "product"
-> & {
+export type ProductDetailViewModel = Omit<ProductDetailModel, "product"> & {
   product: NonNullable<ProductDetailModel["product"]>;
   specification: ReturnType<typeof parseJsonObject>;
   specRows: (string | number)[][];

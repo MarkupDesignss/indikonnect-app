@@ -1,4 +1,5 @@
 "use client";
+
 import ErrorState from "@/components/common/ErrorState";
 import Footer from "@/components/Footer/Footer";
 import Header from "@/components/common/Header";
@@ -38,8 +39,6 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
     isWishlistLoading,
     isWishlisted,
     setShowRelatedSheet,
-    isDistributorApp,
-    userAccountType,
     quantity,
     handleReadMore,
     handleViewComboDetails,
@@ -117,7 +116,9 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
     isProductLoading,
     productError,
     retryProduct,
+    showBAPricing,
   } = useProductDetail({ productSlug });
+
   if (isProductLoading && !product) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-white">
@@ -125,10 +126,12 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
       </div>
     );
   }
+
   if (!product) {
     const isMissing =
       !productError ||
       ("status" in productError && productError.status === 404);
+
     if (isMissing) return <ErrorState kind="product" />;
 
     return (
@@ -140,37 +143,32 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
       />
     );
   }
-  // Parse the original API specification.
+
   const specification = parseJsonObject(
     apiProduct?.specification ?? product.specification,
   ) as Record<string, unknown>;
 
-  // Read specification values without case sensitivity.
   const getSpecificationValue = (label: string): string => {
     const entry = Object.entries(specification).find(
       ([key]) => key.trim().toLowerCase() === label.toLowerCase(),
     );
-
     const value = entry?.[1];
-
     return value === null || value === undefined ? "" : String(value).trim();
   };
 
-  // Complete manufacturing information.
   const manufacturingInfoForDisplay = {
     country:
       manufacturingInfo?.country ||
       getSpecificationValue("Country of Manufacture"),
-
     manufacturedBy:
       manufacturingInfo?.manufacturedBy ||
       getSpecificationValue("Manufactured By"),
-
     manufacturerAddress: getSpecificationValue("Manufacturer Address"),
-
     marketedBy:
-      manufacturingInfo?.marketedBy || getSpecificationValue("Marketed By"),
+      manufacturingInfo?.marketedBy ||
+      getSpecificationValue("Marketed By"),
   };
+
   const specRows =
     Object.keys(specification).length > 0
       ? Object.entries(specification).map(([key, value]) => [
@@ -194,20 +192,14 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
     ["reviews", "Reviews"],
   ];
 
-  const showBAPricing = isDistributorApp && userAccountType === "distributor";
   return (
-    <div
-      className={`${poppins.className} min-h-screen bg-[#F5F5F5] text-[#171717]`}
-    >
+    <div className={`${poppins.className} min-h-screen bg-[#F5F5F5] text-[#171717]`}>
       <Header />
 
       <main className="mx-auto w-full max-w-[1440px] px-3 py-3 sm:px-5 sm:py-4 lg:px-7 xl:px-10">
-        {/* BREADCRUMB */}
         <ProductBreadcrumb product={product} />
 
-        {/* HERO */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[0.92fr_1.08fr] xl:gap-5">
-          {/* IMAGE AREA */}
           <ProductGallery
             gallery={gallery}
             MAX_VISIBLE_THUMBS={MAX_VISIBLE_THUMBS}
@@ -226,12 +218,9 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
             setShowRelatedSheet={setShowRelatedSheet}
           />
 
-          {/* PRODUCT DETAILS */}
           <ProductPurchasePanel
             product={product}
             isCombo={isCombo}
-            isDistributorApp={isDistributorApp}
-            userAccountType={userAccountType}
             quantity={quantity}
             handleReadMore={handleReadMore}
             comboItems={comboItems}
@@ -264,7 +253,6 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
           />
         </div>
 
-        {/* CONTENT TABS */}
         <ProductDetailsTabs
           detailsSectionRef={detailsSectionRef}
           contentTabs={contentTabs}
@@ -302,7 +290,6 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
           reviewsSummary={reviewsSummary}
         />
 
-        {/* RELATED PRODUCTS */}
         <RelatedProducts
           similarProducts={similarProducts}
           router={router}
@@ -313,14 +300,12 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
           setShowRelatedSheet={setShowRelatedSheet}
           toggleWishlist={toggleWishlist}
           wishlistState={wishlistState}
-          isDistributorApp={isDistributorApp}
-          userAccountType={userAccountType}
+          showBAPricing={showBAPricing}
           relatedBusyId={relatedBusyId}
           addRelatedToCart={addRelatedToCart}
         />
       </main>
 
-      {/* FULLSCREEN PRODUCT */}
       <ProductFullscreen
         isFullscreen={isFullscreen}
         gallery={gallery}
@@ -332,7 +317,6 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
         setFullscreenImageIndex={setFullscreenImageIndex}
       />
 
-      {/* REVIEW IMAGE VIEWER */}
       <ReviewImageViewer
         isReviewViewerOpen={isReviewViewerOpen}
         reviewViewerImages={reviewViewerImages}
@@ -343,14 +327,12 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
         setReviewViewerIndex={setReviewViewerIndex}
       />
 
-      {/* MANUFACTURING INFO */}
       <ManufacturingInfoModal
         showManufacturingInfo={showManufacturingInfo}
         setShowManufacturingInfo={setShowManufacturingInfo}
         manufacturingInfo={manufacturingInfoForDisplay}
       />
 
-      {/* SEE ALL THUMBNAILS MODAL */}
       <ProductThumbnailsModal
         showAllThumbnails={showAllThumbnails}
         setShowAllThumbnails={setShowAllThumbnails}
@@ -360,7 +342,6 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
         product={product}
       />
 
-      {/* RELATED PRODUCTS DRAWER */}
       <RelatedProductsDrawer
         showRelatedSheet={showRelatedSheet}
         setShowRelatedSheet={setShowRelatedSheet}
@@ -370,16 +351,12 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
         buildProductPath={buildProductPath}
         toggleWishlist={toggleWishlist}
         wishlistState={wishlistState}
-        isDistributorApp={isDistributorApp}
-        userAccountType={userAccountType}
+        showBAPricing={showBAPricing}
         relatedBusyId={relatedBusyId}
         addRelatedToCart={addRelatedToCart}
       />
 
-      {/* FOOTER */}
       <Footer />
-
-      {/* GLOBAL ANIMATIONS */}
       <ProductAnimations />
     </div>
   );
