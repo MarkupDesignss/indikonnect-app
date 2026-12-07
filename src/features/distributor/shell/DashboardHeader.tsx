@@ -20,7 +20,7 @@ interface DashboardHeaderProps {
 
 const MOBILE_SIDEBAR_EVENT = "open-distributor-sidebar";
 const NAVY = "#0E1B3D";
-const CATALOGUE_API = "api/catalogues";
+const CATALOGUE_API = "https://www.indiekonnect.com/backend/api/catalogues";
 
 // Match DashboardTrackingCenter's sales week source and label exactly.
 function getSalesWeeks(dashboardData: unknown) {
