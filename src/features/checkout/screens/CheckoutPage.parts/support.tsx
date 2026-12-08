@@ -82,10 +82,7 @@ export interface RazorpayOrderData {
 }
 
 export type PaymentGatewayId =
-  | "freecharge-axis"
-  | "hdfc-ie"
-  | "hdfc-sg"
-  | "razorpay-axis";
+  "freecharge-axis" | "hdfc-ie" | "hdfc-sg" | "razorpay-axis";
 
 export type PaymentGatewayKind = "razorpay" | "hdfc" | "axispg";
 
@@ -150,18 +147,18 @@ export const PAYMENT_GATEWAY_OPTIONS: PaymentGatewayOption[] = [
     id: "hdfc-ie",
     settingKey: "HDFC_IE",
     title: "HDFC Bank",
-    description: "Pay securely via HDFC SmartGateway (Merchant 1).",
+    description: "Pay securely via HDFC SmartGateway (IE).",
     paymentGateway: "hdfc_ie",
     kind: "hdfc",
     icon: "hdfc",
     tag: "India",
-    disabled: true,
+    disabled: false,
   },
   {
     id: "hdfc-sg",
     settingKey: "HDFC_SG",
     title: "HDFC Bank",
-    description: "Pay securely via HDFC SmartGateway (Merchant 2).",
+    description: "Pay securely via HDFC SmartGateway (SG).",
     paymentGateway: "hdfc_sg",
     kind: "hdfc",
     icon: "hdfc",
@@ -195,7 +192,7 @@ export function openAxisPgPaymentTab(): AxisPgPaymentTarget | null {
 }
 
 export function closeAxisPgPaymentTab(
-  target: AxisPgPaymentTarget | null
+  target: AxisPgPaymentTarget | null,
 ): void {
   if (!target) return;
 
@@ -207,7 +204,7 @@ export function closeAxisPgPaymentTab(
 }
 
 export function getAxisPgFields(
-  checkoutPayload: unknown
+  checkoutPayload: unknown,
 ): Array<{ name: string; value: string }> {
   const parseObject = (value: unknown): Record<string, any> | null => {
     let parsed = value;
@@ -223,11 +220,7 @@ export function getAxisPgFields(
       }
     }
 
-    if (
-      !parsed ||
-      typeof parsed !== "object" ||
-      Array.isArray(parsed)
-    ) {
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return null;
     }
 
@@ -257,15 +250,11 @@ export function getAxisPgFields(
         source.client_id ??
         root.clientId ??
         root.client_id ??
-        ""
+        "",
     ).trim();
 
     const encData = String(
-      source.encData ??
-        source.enc_data ??
-        root.encData ??
-        root.enc_data ??
-        ""
+      source.encData ?? source.enc_data ?? root.encData ?? root.enc_data ?? "",
     ).trim();
 
     if (clientId && encData) {
@@ -277,7 +266,7 @@ export function getAxisPgFields(
   }
 
   throw new Error(
-    "Freecharge checkout details are incomplete. The API must return both clientId and encData."
+    "Freecharge checkout details are incomplete. The API must return both clientId and encData.",
   );
 }
 
@@ -294,19 +283,14 @@ export const formatPoints = (value: number): string =>
     maximumFractionDigits: 2,
   });
 
-export const getErrorMessage = (
-  error: any,
-  fallback: string
-): string =>
+export const getErrorMessage = (error: any, fallback: string): string =>
   error?.data?.message ||
   error?.error?.data?.message ||
   error?.data?.error ||
   error?.message ||
   fallback;
 
-export const pickCommissionValue = (
-  source: any
-): number | null => {
+export const pickCommissionValue = (source: any): number | null => {
   if (!source || typeof source !== "object") return null;
 
   const candidates = [
@@ -322,11 +306,7 @@ export const pickCommissionValue = (
   ];
 
   for (const candidate of candidates) {
-    if (
-      candidate === null ||
-      candidate === undefined ||
-      candidate === ""
-    ) {
+    if (candidate === null || candidate === undefined || candidate === "") {
       continue;
     }
 
@@ -337,29 +317,25 @@ export const pickCommissionValue = (
   return null;
 };
 
-export const allowsPurchaseWithoutStock = (
-  value: unknown
-): boolean => value === true || value === 1 || value === "1";
+export const allowsPurchaseWithoutStock = (value: unknown): boolean =>
+  value === true || value === 1 || value === "1";
 
 export const findSummaryBreakdown = (
   summaryData: CheckoutSummaryData | undefined,
   productId: number,
-  variantId?: number | null
+  variantId?: number | null,
 ): any | undefined => {
-  const entries = Object.values(
-    summaryData?.product_tax_breakdown || {}
-  );
+  const entries = Object.values(summaryData?.product_tax_breakdown || {});
 
   return (
     entries.find(
       (entry: any) =>
         Number(entry?.product_id) === Number(productId) &&
         (variantId == null ||
-          Number(entry?.variant_id || 0) === Number(variantId || 0))
+          Number(entry?.variant_id || 0) === Number(variantId || 0)),
     ) ??
     entries.find(
-      (entry: any) =>
-        Number(entry?.product_id) === Number(productId)
+      (entry: any) => Number(entry?.product_id) === Number(productId),
     )
   );
 };
@@ -368,33 +344,26 @@ export const isStockBypassEnabled = (
   summaryData: CheckoutSummaryData | undefined,
   productId: number,
   cartItems: any[] = [],
-  variantId?: number | null
+  variantId?: number | null,
 ): boolean => {
-  const breakdown = findSummaryBreakdown(
-    summaryData,
-    productId,
-    variantId
-  );
+  const breakdown = findSummaryBreakdown(summaryData, productId, variantId);
 
   if (
     breakdown?.allowed_purchsed !== undefined &&
     breakdown?.allowed_purchsed !== null
   ) {
-    return allowsPurchaseWithoutStock(
-      breakdown.allowed_purchsed
-    );
+    return allowsPurchaseWithoutStock(breakdown.allowed_purchsed);
   }
 
   const summaryItem = summaryData?.items?.find(
     (item) =>
       Number(item.product_id) === Number(productId) &&
       (variantId == null ||
-        Number(item.variant_id || 0) === Number(variantId || 0))
+        Number(item.variant_id || 0) === Number(variantId || 0)),
   );
 
   const itemFlag =
-    summaryItem?.allowed_purchsed ??
-    summaryItem?.product?.allowed_purchsed;
+    summaryItem?.allowed_purchsed ?? summaryItem?.product?.allowed_purchsed;
 
   if (itemFlag !== undefined && itemFlag !== null) {
     return allowsPurchaseWithoutStock(itemFlag);
@@ -404,18 +373,17 @@ export const isStockBypassEnabled = (
     (item: any) =>
       Number(item?.product_id) === Number(productId) &&
       (variantId == null ||
-        Number(item?.variant_id || 0) === Number(variantId || 0))
+        Number(item?.variant_id || 0) === Number(variantId || 0)),
   );
 
   return allowsPurchaseWithoutStock(
-    cartLine?.allowed_purchsed ??
-      cartLine?.product?.allowed_purchsed
+    cartLine?.allowed_purchsed ?? cartLine?.product?.allowed_purchsed,
   );
 };
 
 export const normalizeSummaryItems = (
   summaryData?: CheckoutSummaryData,
-  cartLines?: any[]
+  cartLines?: any[],
 ): CheckoutSummaryItem[] => {
   if (!summaryData) return [];
 
@@ -423,22 +391,18 @@ export const normalizeSummaryItems = (
 
   const findBreakdownForProduct = (productId: number) =>
     Object.values(breakdown).find(
-      (item: any) =>
-        Number(item?.product_id) === Number(productId)
+      (item: any) => Number(item?.product_id) === Number(productId),
     ) as any;
 
   const findCartLineForProduct = (productId: number) => {
     if (!Array.isArray(cartLines)) return undefined;
 
     return cartLines.find(
-      (line) => Number(line?.product_id) === Number(productId)
+      (line) => Number(line?.product_id) === Number(productId),
     );
   };
 
-  if (
-    Array.isArray(summaryData.items) &&
-    summaryData.items.length > 0
-  ) {
+  if (Array.isArray(summaryData.items) && summaryData.items.length > 0) {
     return summaryData.items.map((raw: any) => {
       const productId = Number(raw?.product_id);
       const breakdownItem = findBreakdownForProduct(productId);
@@ -451,9 +415,7 @@ export const normalizeSummaryItems = (
 
       const quantity = Number(raw?.quantity || 1);
       const commissionTotal =
-        commissionValue !== null
-          ? commissionValue * quantity
-          : null;
+        commissionValue !== null ? commissionValue * quantity : null;
 
       return {
         ...raw,
@@ -475,14 +437,11 @@ export const normalizeSummaryItems = (
     const cartLine = findCartLineForProduct(productId);
 
     const commissionValue =
-      pickCommissionValue(product) ??
-      pickCommissionValue(cartLine);
+      pickCommissionValue(product) ?? pickCommissionValue(cartLine);
 
     const quantity = Number(product.quantity || 1);
     const commissionTotal =
-      commissionValue !== null
-        ? commissionValue * quantity
-        : null;
+      commissionValue !== null ? commissionValue * quantity : null;
 
     return {
       product_id: product.product_id ?? 0,
@@ -491,22 +450,15 @@ export const normalizeSummaryItems = (
         cartLine?.product?.allowed_purchsed ??
         cartLine?.allowed_purchsed ??
         0,
-      cart_item_id:
-        product.cart_item_id ??
-        product.cart_item?.id ??
-        null,
+      cart_item_id: product.cart_item_id ?? product.cart_item?.id ?? null,
       cartItemId: product.cartItemId ?? null,
       cart_item: product.cart_item ?? null,
-      variant_id:
-        product.variant_id ??
-        product.variant?.id ??
-        null,
+      variant_id: product.variant_id ?? product.variant?.id ?? null,
       variant: product.variant ?? null,
       product: product.product ?? null,
       stock_quantity: product.stock_quantity ?? null,
       available_stock: product.available_stock ?? null,
-      variant_stock_quantity:
-        product.variant_stock_quantity ?? null,
+      variant_stock_quantity: product.variant_stock_quantity ?? null,
       max_stock: product.max_stock ?? null,
       product_name: product.product_name,
       product_code: product.product_code,
@@ -519,9 +471,7 @@ export const normalizeSummaryItems = (
       sgst: 0,
       igst: 0,
       total_tax: product.tax_amount || 0,
-      line_total:
-        product.line_total_after_tax ||
-        product.unit_price * quantity,
+      line_total: product.line_total_after_tax || product.unit_price * quantity,
       commission_value: commissionValue,
       commission_total: commissionTotal,
       primary_image: product.primary_image,
@@ -542,9 +492,7 @@ export const getItemImage = (item: {
   item.images?.[0]?.image_url ||
   null;
 
-export const getInitialGatewayId = (
-  value: unknown
-): PaymentGatewayId => {
+export const getInitialGatewayId = (value: unknown): PaymentGatewayId => {
   const code = String(value || "")
     .trim()
     .toUpperCase()
@@ -553,10 +501,7 @@ export const getInitialGatewayId = (
   if (code === "HDFC_IE") return "hdfc-ie";
   if (code === "HDFC_SG" || code === "HDFC") return "hdfc-sg";
 
-  if (
-    code.includes("FREECHARGE") ||
-    code.includes("AXISPG")
-  ) {
+  if (code.includes("FREECHARGE") || code.includes("AXISPG")) {
     return "freecharge-axis";
   }
 
@@ -579,29 +524,14 @@ export function GatewayBrandIcon({
   className?: string;
 }) {
   if (icon === "hdfc") {
-    return (
-      <SiHdfcbank
-        aria-hidden="true"
-        className={className}
-      />
-    );
+    return <SiHdfcbank aria-hidden="true" className={className} />;
   }
 
   if (icon === "razorpay") {
-    return (
-      <SiRazorpay
-        aria-hidden="true"
-        className={className}
-      />
-    );
+    return <SiRazorpay aria-hidden="true" className={className} />;
   }
 
-  return (
-    <SiAxisbank
-      aria-hidden="true"
-      className={className}
-    />
-  );
+  return <SiAxisbank aria-hidden="true" className={className} />;
 }
 
 export function CheckoutSkeleton() {
@@ -619,29 +549,108 @@ export function CheckoutSkeleton() {
 
 export function getSafeHdfcUrl(value: unknown): string {
   if (typeof value !== "string" || !value.trim()) {
-    throw new Error(
-      "HDFC payment URL is unavailable. Please try again."
-    );
+    throw new Error("HDFC payment URL is unavailable. Please try again.");
   }
 
   const url = new URL(value);
 
   if (
     url.protocol !== "https:" ||
-    url.hostname !== "smartgateway.hdfc.bank.in"
+    url.hostname !== "smartgateway.hdfc.bank.in" ||
+    url.username !== "" ||
+    url.password !== "" ||
+    (url.port !== "" && url.port !== "443")
   ) {
-    throw new Error(
-      "Unexpected HDFC payment destination."
-    );
+    throw new Error("Unexpected HDFC payment destination.");
   }
 
   return url.href;
 }
 
-export function unwrapHdfc(
-  result: HdfcApiResult
-): HdfcApiResult {
+export function unwrapHdfc(result: HdfcApiResult): HdfcApiResult {
   return result.data && typeof result.data === "object"
-    ? result.data
+    ? { ...result, ...result.data }
     : result;
+}
+
+// A stable per-tab key for the same checkout payload, including network retries.
+// Persist only the digest and random key, not customer details or payment secrets.
+const HDFC_PENDING_KEY = "indiekonnect.hdfc.pending-checkout.v1";
+export async function getHdfcCheckoutKey(payload: unknown): Promise<string> {
+  if (!window.crypto?.subtle || !window.crypto?.randomUUID) {
+    throw new Error("Secure checkout requires HTTPS and a supported browser.");
+  }
+  const digest = await window.crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify(payload)),
+  );
+  const fingerprint = Array.from(new Uint8Array(digest), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+  const raw = window.sessionStorage.getItem(HDFC_PENDING_KEY);
+  if (raw) {
+    const pending = JSON.parse(raw) as { fingerprint: string; key: string };
+    if (
+      pending.fingerprint !== fingerprint ||
+      !/^[A-Za-z0-9_-]{16,100}$/.test(pending.key)
+    ) {
+      throw new Error(
+        "A previous HDFC checkout may exist. Verify it in your orders before starting another payment.",
+      );
+    }
+    return pending.key;
+  }
+  const key = window.crypto.randomUUID();
+  window.sessionStorage.setItem(
+    HDFC_PENDING_KEY,
+    JSON.stringify({ fingerprint, key }),
+  );
+  return key;
+}
+export function rememberHdfcOrder(orderId: number, orderReference = ""): void {
+  const raw = window.sessionStorage.getItem(HDFC_PENDING_KEY);
+  if (!raw || !Number.isSafeInteger(orderId) || orderId <= 0) return;
+  window.sessionStorage.setItem(
+    HDFC_PENDING_KEY,
+    JSON.stringify({ ...JSON.parse(raw), orderId, orderReference }),
+  );
+}
+export function getPendingHdfcOrder(): number | null {
+  try {
+    const id = Number(
+      JSON.parse(window.sessionStorage.getItem(HDFC_PENDING_KEY) || "null")
+        ?.orderId,
+    );
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  } catch {
+    return null;
+  }
+}
+export function getPendingHdfcReference(orderId: number): string {
+  try {
+    const record = JSON.parse(
+      window.sessionStorage.getItem(HDFC_PENDING_KEY) || "null",
+    );
+    return Number(record?.orderId) === orderId &&
+      typeof record?.orderReference === "string"
+      ? record.orderReference
+      : "";
+  } catch {
+    return "";
+  }
+}
+export function clearHdfcCheckoutKey(orderId: number): void {
+  try {
+    if (getPendingHdfcOrder() === orderId)
+      window.sessionStorage.removeItem(HDFC_PENDING_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+export function hasUnresolvedHdfcCheckout(): boolean {
+  try {
+    return Boolean(window.sessionStorage.getItem(HDFC_PENDING_KEY));
+  } catch {
+    return false;
+  }
 }

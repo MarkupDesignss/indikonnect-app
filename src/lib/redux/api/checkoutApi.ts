@@ -166,13 +166,13 @@ export interface ApplyCoinsResponse {
 
 export type UpdateCVAllocationItem =
   | {
-    ba_id: string;
-    cv: number;
-  }
+      ba_id: string;
+      cv: number;
+    }
   | {
-    extra_tc: number;
-    cv: number;
-  };
+      extra_tc: number;
+      cv: number;
+    };
 
 export interface UpdateCVAllocationExtraTc {
   placement_member_id: number;
@@ -228,6 +228,7 @@ export interface UpdateCVAllocationResponse {
 // PLACE ORDER REQUEST
 // =========================================================
 export interface PlaceOrderRequest {
+  idempotencyKey?: string;
   address_id: number;
   grand_total: number;
   payment_gateway: "razorpay" | string;
@@ -243,8 +244,14 @@ export interface PlaceOrderRequest {
   summary_data?: {
     subtotal: number;
     coupon_discount: number;
-    coupon_code: string | null;
+    coupon_code?: string | null;
     shipping_charge: number;
+    service_charge?: number;
+    items?: Array<{
+      product_id: number;
+      quantity: number;
+      variant_id?: number | null;
+    }>;
     coin_redeemed?: number;
     amount_redeemed?: number;
     total_tax: number;
@@ -468,6 +475,10 @@ export interface ConfirmedOrderData {
   order_group_id: string;
   aggregated_summary: ConfirmedOrderAggregatedSummary;
   orders: ConfirmedOrder[];
+  // Single-order response used by the existing reference-based endpoint.
+  order_reference?: string;
+  order?: ConfirmedOrder;
+  summary?: { order_id?: number; order_reference?: string; status?: string };
 }
 
 // =========================================================
@@ -602,6 +613,8 @@ export type HdfcPaymentStatus =
   | "unknown"
   | "pending"
   | "cancel_requested"
+  | "verification_pending"
+  | "paid_review"
   | "paid"
   | "cancelled"
   | "failed";
@@ -612,6 +625,8 @@ export interface HdfcApiResult {
   attempt_id?: number;
   payment_url?: string | null;
   can_resume?: boolean;
+  can_retry?: boolean;
+  order_reference?: string;
   resumed?: boolean;
   payment_status?: HdfcPaymentStatus;
   status?: HdfcPaymentStatus;
@@ -665,7 +680,10 @@ export const checkoutApi = baseApi.injectEndpoints({
         if (params?.coins !== undefined) {
           queryParams.coins = params.coins;
         }
-        if (params?.redemption_id !== undefined && params?.redemption_id !== null) {
+        if (
+          params?.redemption_id !== undefined &&
+          params?.redemption_id !== null
+        ) {
           queryParams.redemption_id = params.redemption_id;
         }
 
@@ -702,10 +720,7 @@ export const checkoutApi = baseApi.injectEndpoints({
     // APPLY COINS
     // POST: /checkout/apply-coins
     // =====================================================
-    applyCoins: builder.mutation<
-      ApplyCoinsResponse,
-      ApplyCoinsRequest
-    >({
+    applyCoins: builder.mutation<ApplyCoinsResponse, ApplyCoinsRequest>({
       query: (data) => ({
         url: "/checkout/apply-coins",
         method: "POST",
@@ -722,44 +737,43 @@ export const checkoutApi = baseApi.injectEndpoints({
     // POST: /checkout/update-cv-allocation
     // =====================================================
 
-   
     updateCVAllocation: builder.mutation<
-  UpdateCVAllocationResponse,
-  UpdateCVAllocationRequest
->({
-  query: (data) => {
-    if (!Array.isArray(data?.allocations)) {
-      throw new Error("allocations array is required");
-    }
+      UpdateCVAllocationResponse,
+      UpdateCVAllocationRequest
+    >({
+      query: (data) => {
+        if (!Array.isArray(data?.allocations)) {
+          throw new Error("allocations array is required");
+        }
 
-    const body: UpdateCVAllocationRequest = {
-      total_cv: Number(data.total_cv),
+        const body: UpdateCVAllocationRequest = {
+          total_cv: Number(data.total_cv),
 
-      allocations: data.allocations.map((item) => ({
-        ba_id: String(item.ba_id).trim(),
-        cv: Number(item.cv),
-      })),
+          allocations: data.allocations.map((item) => ({
+            ba_id: String(item.ba_id).trim(),
+            cv: Number(item.cv),
+          })),
 
-      extra_tcs: data.extra_tcs ?? [],
+          extra_tcs: data.extra_tcs ?? [],
 
-      earned_extra_tcs: Number(data.earned_extra_tcs ?? 0),
+          earned_extra_tcs: Number(data.earned_extra_tcs ?? 0),
 
-      available_placements: data.available_placements ?? [],
+          available_placements: data.available_placements ?? [],
 
-      leftover: data.leftover ?? 0,
-    };
+          leftover: data.leftover ?? 0,
+        };
 
-    console.log("CV ALLOCATION API PAYLOAD:", body);
+        console.log("CV ALLOCATION API PAYLOAD:", body);
 
-    return {
-      url: "/checkout/update-cv-allocation",
-      method: "POST",
-      body,
-    };
-  },
+        return {
+          url: "/checkout/update-cv-allocation",
+          method: "POST",
+          body,
+        };
+      },
 
-  invalidatesTags: ["Cart"],
-}),
+      invalidatesTags: ["Cart"],
+    }),
     // =====================================================
     // PLACE ORDER
     // =====================================================
@@ -796,12 +810,21 @@ export const checkoutApi = baseApi.injectEndpoints({
           body.quantity = data.quantity;
         }
 
-        console.log("ACTUAL ORDER API BODY:", body);
+        // The caller owns this key: never regenerate it inside the API.
+        const isHdfc = ["hdfc_ie", "hdfc_sg"].includes(data.payment_gateway);
+        const key = data.idempotencyKey;
+        if (
+          isHdfc &&
+          (typeof key !== "string" || !/^[A-Za-z0-9_-]{16,100}$/.test(key))
+        ) {
+          throw new Error("A stable HDFC Idempotency-Key is required.");
+        }
 
         return {
           url: "/checkout/place-order",
           method: "POST",
           body,
+          ...(key ? { headers: { "Idempotency-Key": key } } : {}),
         };
       },
       invalidatesTags: ["Cart"],
@@ -842,7 +865,9 @@ export const checkoutApi = baseApi.injectEndpoints({
       query: (orderId) => ({
         url: `${hdfcOrderRoute(orderId)}/status`,
         method: "GET",
+        cache: "no-store",
       }),
+      keepUnusedDataFor: 0,
     }),
   }),
 });
@@ -857,6 +882,7 @@ export const {
   useUpdateCVAllocationMutation,
   usePlaceOrderMutation,
   useGetConfirmedOrderQuery,
+  useLazyGetConfirmedOrderQuery,
   useInitiateHdfcPaymentMutation,
   useCancelHdfcPaymentMutation,
   useGetHdfcPaymentStatusQuery,
