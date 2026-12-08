@@ -1,21 +1,12 @@
 "use client";
 import { getDistributorDomain } from "@/lib/appConfig";
 import { useHydrated } from "@/lib/hooks/useHydrated";
-
-
 import { useEffect, useMemo, useRef, useState } from "react";
-
 import { useRouter } from "next/navigation";
-
-
 import { ArrowLeft, CalendarClock, CalendarDays, Loader2, RefreshCw, AlertCircle } from "lucide-react";
-
 import DashboardHeader from "@/features/distributor/shell/DashboardHeader";
-
 import Sidebar from "@/features/distributor/shell/Sidebar";
-
 import { useGetUserDashboardQuery } from "@/lib/redux/api/distributor/userDashboardApi";
-
 import { useGetPairingsQuery } from "@/lib/redux/api/distributor/pairingsApi";
 import { CvSearchFilters, PairingsResponse, SalesCalendar, buildCvWeekOptions, extractPairingRows, getCalendarYear, getCurrentCalendarWeek, getErrorText } from "@/features/distributor/routes/sales-calendar/page.parts/support";
 import { SalesCalendarPoster } from "@/features/distributor/routes/sales-calendar/page.parts/SalesCalendarPoster";
@@ -26,30 +17,20 @@ import { CvFilters } from "@/features/distributor/routes/sales-calendar/page.par
 
 export default function DistributorSalesCalendarPage() {
   const router = useRouter();
-
   const mounted = useHydrated();
-
   const [authorized, setAuthorized] = useState(false);
-
   const redirectOnce = useRef(false);
-
   const [selectedYear, setSelectedYear] = useState(0);
-
   const [selectedWeek, setSelectedWeek] = useState(0);
-
   const [submitted, setSubmitted] = useState<CvSearchFilters | null>(null);
-
   const [initializedYear, setInitializedYear] = useState<number | null>(null);
 
 
 
   useEffect(() => {
     if (!mounted || redirectOnce.current) return;
-
     const token = localStorage.getItem("distributor_token");
-
     const authToken = localStorage.getItem("auth_token");
-
     const userType = (localStorage.getItem("user_type") || "")
       .trim()
       .toLowerCase();
@@ -258,73 +239,6 @@ export default function DistributorSalesCalendarPage() {
                 searchedWeek={submitted?.week_no}
               />
             </SalesCalendarPoster>
-
-            {submitted && (
-              <section className="mt-4 rounded-[22px] border border-[#e0e8f3] bg-white p-4 shadow-[0_4px_18px_rgba(24,39,75,.03)] sm:p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-[14px] font-bold text-[#1E293B]">
-                      CV Search Result
-                    </h2>
-                    <p className="mt-1 text-[11px] text-[#8490A1]">
-                      Year {submitted.year} · Week {submitted.week_no}
-                    </p>
-                  </div>
-                  <span className="rounded-full border border-[#E7EAF0] bg-[#f3f6fb] px-2.5 py-1 text-[10px] text-[#657186]">
-                    Pairings API
-                  </span>
-                </div>
-
-                {pairing.isFetching ? (
-                  <div className="flex items-center gap-2 py-8 text-[12px] text-[#667085]">
-                    <Loader2 className="animate-spin" size={16} /> Loading CV
-                    performance...
-                  </div>
-                ) : pairing.isError ? (
-                  <div
-                    role="alert"
-                    className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-[12px] text-red-700"
-                  >
-                    {getErrorText(pairing.error)}
-                  </div>
-                ) : rows.length ? (
-                  <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-                    {rows.map((row) => (
-                      <div
-                        key={row.name}
-                        className="rounded-[16px] border border-[#e1e9f5] bg-gradient-to-br from-white to-[#f6f9ff] p-3"
-                      >
-                        <p className="text-[10px] capitalize text-[#7A8597]">
-                          {row.name.replace(/_/g, " ")}
-                        </p>
-                        <p className="mt-1 break-all text-[19px] font-bold text-[#27364A]">
-                          {Number.isFinite(Number(row.value))
-                            ? Number(row.value).toLocaleString("en-IN", {
-                              maximumFractionDigits: 2,
-                            })
-                            : row.value}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="mt-4 text-[12px] text-[#7A8597]">
-                    No CV metrics returned for this sales week.
-                  </p>
-                )}
-
-                {pairing.data != null && (
-                  <details className="mt-4 rounded-[11px] border border-[#E8ECF2] bg-[#FAFBFC] p-3">
-                    <summary className="cursor-pointer text-[11px] font-semibold text-[#475467]">
-                      View complete Pairings API response
-                    </summary>
-                    <pre className="mt-3 max-h-[420px] overflow-auto whitespace-pre-wrap break-all text-[10px] text-[#475467]">
-                      {JSON.stringify(pairing.data, null, 2)}
-                    </pre>
-                  </details>
-                )}
-              </section>
-            )}
           </div>
         </main>
       </div>
