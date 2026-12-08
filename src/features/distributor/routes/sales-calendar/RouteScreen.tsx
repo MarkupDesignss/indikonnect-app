@@ -150,7 +150,7 @@ export default function DistributorSalesCalendarPage() {
                   >
                     <ArrowLeft size={18} />
                   </button>
-                  <div className="min-w-0">
+                  <div className="min-w-0">  
                     <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-blue-100/80">
                       Distributor / Sales Calendar
                     </p>
