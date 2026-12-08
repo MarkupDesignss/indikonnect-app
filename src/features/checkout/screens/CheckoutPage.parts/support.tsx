@@ -143,6 +143,17 @@ export const PAYMENT_GATEWAY_OPTIONS: PaymentGatewayOption[] = [
     tag: "India",
     disabled: false,
   },
+    {
+    id: "hdfc-sg",
+    settingKey: "HDFC_SG",
+    title: "HDFC Bank",
+    description: "Pay securely via HDFC SmartGateway (Merchant 2).",
+    paymentGateway: "hdfc_sg",
+    kind: "hdfc",
+    icon: "hdfc",
+    tag: "Singapore",
+    disabled: false,
+  },
   {
     id: "freecharge-axis",
     settingKey: "Freecharge(Axis)",
@@ -155,17 +166,7 @@ export const PAYMENT_GATEWAY_OPTIONS: PaymentGatewayOption[] = [
     disabled: true,
   },
 
-  {
-    id: "hdfc-sg",
-    settingKey: "HDFC_SG",
-    title: "HDFC Bank",
-    description: "Pay securely via HDFC SmartGateway (SG).",
-    paymentGateway: "hdfc_sg",
-    kind: "hdfc",
-    icon: "hdfc",
-    tag: "Singapore",
-    disabled: true,
-  },
+
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -248,10 +249,10 @@ export function getAxisPgFields(
 
     const clientId = String(
       source.clientId ??
-      source.client_id ??
-      root.clientId ??
-      root.client_id ??
-      "",
+        source.client_id ??
+        root.clientId ??
+        root.client_id ??
+        "",
     ).trim();
 
     const encData = String(
