@@ -221,8 +221,8 @@ export function DashboardTrackingCenter({
   ).trim();
   const currentTotalSteps = trackField(cvCurrent, "total_steps");
   const currentMetrics = [
-    { label: "Left CV", value: trackField(cvCurrent, "cv_left") },
-    { label: "Right CV", value: trackField(cvCurrent, "cv_right") },
+    { label: "Matured Left CV", value: trackField(cvCurrent, "cv_left") },
+    { label: "Matured Right CV", value: trackField(cvCurrent, "cv_right") },
     {
       label: "Floating Left CV",
       value: trackField(cvCurrent, "floating_cv_left"),
@@ -536,9 +536,10 @@ export function DashboardTrackingCenter({
           </p>
         )}
       </div>
-      <div
-        className={`mt-2 grid min-w-0 items-start gap-2.5 ${validResponse ? "lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,1fr)] xl:grid-cols-[minmax(0,1.45fr)_minmax(360px,1fr)]" : "grid-cols-1"}`}
-      >
+      {/* Keep the CV overview and Commission History Breakdown in one stable
+          vertical flow. The breakdown must not jump into a side column when
+          a CV response is loaded. */}
+      <div className="mt-2 grid min-w-0 grid-cols-1 items-start gap-2.5">
         <div className="min-w-0 space-y-3">
           <div className={panel}>
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -578,7 +579,7 @@ export function DashboardTrackingCenter({
                       <p className="text-[11px] font-semibold text-[#687C9F]">
                         Current Rank
                       </p>
-                      <p className="mt-1 break-words text-[24px] font-extrabold leading-tight tracking-tight text-[#1C365D] sm:text-[29px]">
+                      <p className="mt-1 break-words text-[24px] font-semibold leading-tight tracking-tight text-[#1C365D] sm:text-[22px]">
                         {currentRankName || "—"}
                       </p>
                     </div>
@@ -588,7 +589,7 @@ export function DashboardTrackingCenter({
                       <p className="text-[11px] font-semibold text-[#78869A]">
                         Total Steps
                       </p>
-                      <p className="dashboard-number mt-1 text-[26px] font-extrabold leading-tight tracking-tight text-[#26374F] sm:text-[29px]">
+                      <p className="dashboard-number mt-1 text-[26px] font-semibold leading-tight tracking-tight text-[#26374F] sm:text-[22px]">
                         {trackFmt(currentTotalSteps)}
                       </p>
                     </div>
@@ -598,28 +599,37 @@ export function DashboardTrackingCenter({
                   </div>
                 </div>
 
-                <div className="mt-2 grid min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-3">
+                <div className="mt-2.5 grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5">
                   {currentMetrics.map((m, i) => {
                     const isFloating = i === 2 || i === 3;
+                    const isMatured = i === 0 || i === 1;
                     return (
                       <div
                         key={m.label}
-                        className={`flex min-w-0 flex-col justify-between rounded-[14px] border p-2.5 sm:p-3 ${
+                        className={`relative flex min-h-[76px] min-w-0 flex-col justify-between overflow-hidden rounded-[13px] border px-3 py-2.5 sm:min-h-[82px] sm:px-3.5 sm:py-3 ${
                           isFloating
-                            ? "border-[#DCE7F8] bg-[#F7FAFF]"
-                            : "border-[#E7ECF3] bg-white"
+                            ? "border-[#DCE7F8] bg-[#F5F8FF]"
+                            : isMatured
+                              ? "border-[#DCE6F5] bg-[#FBFCFF]"
+                              : "border-[#E7ECF3] bg-white"
                         }`}
                       >
-                        <p className="text-[11px] font-semibold leading-4 text-[#77869A]">
+                        <p className="text-[10px] font-semibold leading-[1.35] tracking-[0.01em] text-[#78869A] sm:text-[10.5px]">
                           {m.label}
                         </p>
                         <p
-                          className={`dashboard-number mt-2 break-words text-[20px] font-extrabold leading-tight tracking-tight sm:text-[23px] ${
+                          className={`dashboard-number mt-2 break-words text-[19px] font-extrabold leading-none tracking-tight sm:text-[21px] ${
                             isFloating ? "text-[#416CB1]" : "text-[#26374F]"
                           }`}
                         >
                           {trackFmt(m.value)}
                         </p>
+                        <span
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute -bottom-5 -right-3 h-14 w-14 rounded-full ${
+                            isFloating ? "bg-[#DCE8FF]/45" : "bg-[#EAF0F8]/55"
+                          }`}
+                        />
                       </div>
                     );
                   })}
