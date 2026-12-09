@@ -1,105 +1,365 @@
+
 "use client";
 
 import { useHydrated } from "@/lib/hooks/useHydrated";
 import { useGetHeaderQuery } from "@/lib/redux/api/headerApi";
-import { useGetUserDashboardQuery } from "@/lib/redux/api/distributor/userDashboardApi";
+
+import {
+  DASHBOARD_WEEK_CHANGE_EVENT,
+  useGetUserDashboardQuery,
+} from "@/lib/redux/api/distributor/userDashboardApi";
+
 import { Download, Menu } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+
 import { TrackingSearchSelect } from "@/features/distributor/routes/dashboard/page.parts/TrackingSearchSelect";
+
 import {
   trackDate,
   trackList,
   trackObj,
 } from "@/features/distributor/routes/dashboard/page.parts/support";
 
+// =====================================================
+// INTERFACE
+// =====================================================
+
 interface DashboardHeaderProps {
   distributorId?: string;
 }
 
-const MOBILE_SIDEBAR_EVENT = "open-distributor-sidebar";
-const NAVY = "#0E1B3D";
-const CATALOGUE_API = "https://www.indiekonnect.com/backend/api/catalogues";
+// =====================================================
+// CONSTANTS
+// =====================================================
 
-// Match DashboardTrackingCenter's sales week source and label exactly.
+const MOBILE_SIDEBAR_EVENT = "open-distributor-sidebar";
+
+const NAVY = "#0E1B3D";
+
+const CATALOGUE_API =
+  "https://www.indiekonnect.com/backend/api/catalogues";
+
+const SELECTED_WEEK_STORAGE_KEY =
+  "distributor_dashboard_selected_week";
+
+// =====================================================
+// GET SALES WEEKS
+// =====================================================
+
 function getSalesWeeks(dashboardData: unknown) {
-  const calendar = trackObj(trackObj(dashboardData).sales_calendar);
+  const calendar = trackObj(
+    trackObj(dashboardData).sales_calendar
+  );
+
   const weeks = trackList(calendar.all_months)
     .flatMap((month) =>
-      trackList(month.weeks).flatMap((w) => {
-        const weekNo = Number(w.week_no);
-        const year = Number(w.year ?? calendar.year);
-        if (!Number.isFinite(weekNo) || weekNo <= 0 || !Number.isFinite(year)) {
+      trackList(month.weeks).flatMap((week) => {
+        const weekNo = Number(week.week_no);
+
+        const year = Number(
+          week.year ?? calendar.year
+        );
+
+        if (
+          !Number.isInteger(weekNo) ||
+          weekNo <= 0 ||
+          !Number.isInteger(year) ||
+          year <= 0
+        ) {
           return [];
         }
+
         return [
           {
             weekNo,
             year,
-            start: String(w.start ?? ""),
-            end: String(w.end ?? ""),
-            isCurrent: w.is_current === true,
+            start: String(week.start ?? ""),
+            end: String(week.end ?? ""),
+            isCurrent: week.is_current === true,
           },
         ];
-      }),
+      })
     )
     .filter(
-      (w, i, arr) =>
-        arr.findIndex(
-          (other) => other.year === w.year && other.weekNo === w.weekNo,
-        ) === i,
+      (week, index, array) =>
+        array.findIndex(
+          (other) =>
+            other.year === week.year &&
+            other.weekNo === week.weekNo
+        ) === index
     )
-    .sort((a, b) => a.year - b.year || a.weekNo - b.weekNo);
+    .sort(
+      (a, b) =>
+        a.year - b.year ||
+        a.weekNo - b.weekNo
+    );
 
   return weeks;
 }
 
-export default function DashboardHeader(_props: DashboardHeaderProps) {
+// =====================================================
+// DASHBOARD HEADER
+// =====================================================
+
+export default function DashboardHeader(
+  _props: DashboardHeaderProps
+) {
   const mounted = useHydrated();
-  const { data: headerData, isLoading } = useGetHeaderQuery();
-  const dashboardQuery = useGetUserDashboardQuery(undefined, {
-    skip: !mounted,
-    refetchOnMountOrArgChange: true,
-    pollingInterval: 60000,
-  });
+
+  const {
+    data: headerData,
+    isLoading: isHeaderLoading,
+  } = useGetHeaderQuery();
+
+  // ===================================================
+  // DASHBOARD SALES CALENDAR API
+  // Only used to load available weeks.
+  // No unnecessary polling.
+  // ===================================================
+
+  const dashboardQuery = useGetUserDashboardQuery(
+    undefined,
+    {
+      skip: !mounted,
+      refetchOnMountOrArgChange: true,
+    }
+  );
 
   const weeks = useMemo(
     () => getSalesWeeks(dashboardQuery.data?.data),
-    [dashboardQuery.data?.data],
+    [dashboardQuery.data?.data]
   );
-  const currentWeek = weeks.find((w) => w.isCurrent);
-  const [selectedWeek, setSelectedWeek] = useState("");
 
-  // Match Tracking Center's default sales year and week order.
-  const year = currentWeek?.year ?? weeks[weeks.length - 1]?.year;
-  const weeksOfYear = weeks.filter((w) => w.year === year);
-  const orderedWeeksOfYear = [...weeksOfYear].sort((a, b) => {
-    if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
-    if (!currentWeek) return b.weekNo - a.weekNo;
-    const aIsPast = a.weekNo < currentWeek.weekNo;
-    const bIsPast = b.weekNo < currentWeek.weekNo;
-    if (aIsPast && bIsPast) return b.weekNo - a.weekNo;
-    if (aIsPast !== bIsPast) return aIsPast ? -1 : 1;
-    return a.weekNo - b.weekNo;
-  });
-  const weekNo = weeksOfYear.some(
-    (w) => `${w.year}-${w.weekNo}` === selectedWeek,
-  )
-    ? selectedWeek.split("-")[1]
-    : String(orderedWeeksOfYear[0]?.weekNo ?? "");
+  // ===================================================
+  // SELECTED WEEK STATE
+  // ===================================================
 
-  const logoUrl = headerData?.data?.logo?.logo ?? "";
+  const [selectedWeek, setSelectedWeek] =
+    useState("");
+
+  const [isDownloading, setIsDownloading] =
+    useState(false);
+
+  // ===================================================
+  // CURRENT WEEK
+  // ===================================================
+
+  const currentWeek = weeks.find(
+    (week) => week.isCurrent
+  );
+
+  const currentYear =
+    currentWeek?.year ??
+    weeks[weeks.length - 1]?.year;
+
+  // ===================================================
+  // RESTORE PREVIOUSLY SELECTED WEEK
+  //
+  // On refresh:
+  // 1. Read saved year/week.
+  // 2. Validate against API sales calendar.
+  // 3. Restore the dropdown.
+  // 4. Dispatch event to reload dashboard.
+  //
+  // Current week will be the default only when
+  // there is no valid saved selection.
+  // ===================================================
+
+  useEffect(() => {
+    if (!mounted || weeks.length === 0) return;
+
+    try {
+      const savedWeek = localStorage.getItem(
+        SELECTED_WEEK_STORAGE_KEY
+      );
+
+      if (!savedWeek) return;
+
+      const savedWeekData = weeks.find(
+        (week) =>
+          `${week.year}-${week.weekNo}` === savedWeek
+      );
+
+      // Saved week does not exist in the latest calendar.
+      if (!savedWeekData) {
+        localStorage.removeItem(
+          SELECTED_WEEK_STORAGE_KEY
+        );
+
+        setSelectedWeek("");
+
+        return;
+      }
+
+      // Restore previously selected week.
+      setSelectedWeek(savedWeek);
+
+      // Reload dashboard using saved week.
+      window.dispatchEvent(
+        new CustomEvent(DASHBOARD_WEEK_CHANGE_EVENT, {
+          detail: {
+            year: savedWeekData.year,
+            week_no: savedWeekData.weekNo,
+          },
+        })
+      );
+    } catch (error) {
+      console.error(
+        "Unable to restore selected dashboard week:",
+        error
+      );
+    }
+  }, [mounted, weeks]);
+
+  // ===================================================
+  // SELECTED YEAR
+  // ===================================================
+
+  const selectedParts = selectedWeek.split("-");
+
+  const savedYear = Number(selectedParts[0]);
+
+  const savedWeekNo = Number(selectedParts[1]);
+
+  const hasValidSavedSelection = weeks.some(
+    (week) =>
+      week.year === savedYear &&
+      week.weekNo === savedWeekNo
+  );
+
+  const year = hasValidSavedSelection
+    ? savedYear
+    : currentYear;
+
+  // ===================================================
+  // WEEKS OF SELECTED YEAR
+  // ===================================================
+
+  const weeksOfYear = weeks.filter(
+    (week) => week.year === year
+  );
+
+  const orderedWeeksOfYear = [...weeksOfYear].sort(
+    (a, b) => {
+      if (a.isCurrent !== b.isCurrent) {
+        return a.isCurrent ? -1 : 1;
+      }
+
+      if (!currentWeek) {
+        return b.weekNo - a.weekNo;
+      }
+
+      const aIsPast =
+        a.weekNo < currentWeek.weekNo;
+
+      const bIsPast =
+        b.weekNo < currentWeek.weekNo;
+
+      if (aIsPast && bIsPast) {
+        return b.weekNo - a.weekNo;
+      }
+
+      if (aIsPast !== bIsPast) {
+        return aIsPast ? -1 : 1;
+      }
+
+      return a.weekNo - b.weekNo;
+    }
+  );
+
+  // ===================================================
+  // FINAL DROPDOWN VALUE
+  //
+  // Saved week gets priority.
+  // Otherwise current week is selected by default.
+  // ===================================================
+
+  const selectedWeekNo = hasValidSavedSelection
+    ? String(savedWeekNo)
+    : String(
+        orderedWeeksOfYear[0]?.weekNo ?? ""
+      );
+
+  // ===================================================
+  // LOGO
+  // ===================================================
+
+  const logoUrl =
+    headerData?.data?.logo?.logo ?? "";
+
   const logoAlt = "IndieKonnect";
-  const [isDownloading, setIsDownloading] = useState(false);
+
+  // ===================================================
+  // OPEN MOBILE SIDEBAR
+  // ===================================================
 
   const handleOpenSidebar = () => {
-    window.dispatchEvent(new Event(MOBILE_SIDEBAR_EVENT));
+    window.dispatchEvent(
+      new Event(MOBILE_SIDEBAR_EVENT)
+    );
   };
 
-  // -------------------------------------------------
+  // ===================================================
+  // HANDLE WEEK SELECTION
+  //
+  // Save selected week before dispatching event.
+  // This ensures selected week survives page refresh.
+  // ===================================================
+
+  const handleWeekChange = (nextWeekNo: string) => {
+    const nextWeek = Number(nextWeekNo);
+
+    if (
+      !Number.isInteger(year) ||
+      !Number.isInteger(nextWeek) ||
+      nextWeek <= 0
+    ) {
+      return;
+    }
+
+    const selected = weeks.find(
+      (week) =>
+        week.year === year &&
+        week.weekNo === nextWeek
+    );
+
+    if (!selected) return;
+
+    const storageValue =
+      `${selected.year}-${selected.weekNo}`;
+
+    // Update dropdown.
+    setSelectedWeek(storageValue);
+
+    // Save selected year and week.
+    try {
+      localStorage.setItem(
+        SELECTED_WEEK_STORAGE_KEY,
+        storageValue
+      );
+    } catch (error) {
+      console.error(
+        "Unable to save selected dashboard week:",
+        error
+      );
+    }
+
+    // Trigger dashboard API.
+    window.dispatchEvent(
+      new CustomEvent(DASHBOARD_WEEK_CHANGE_EVENT, {
+        detail: {
+          year: selected.year,
+          week_no: selected.weekNo,
+        },
+      })
+    );
+  };
+
+  // ===================================================
   // DOWNLOAD CATALOGUE
-  // -------------------------------------------------
+  // ===================================================
 
   const handleDownload = async () => {
     if (isDownloading) return;
@@ -107,21 +367,28 @@ export default function DashboardHeader(_props: DashboardHeaderProps) {
     try {
       setIsDownloading(true);
 
-      const catalogueResponse = await fetch(CATALOGUE_API, {
-        method: "GET",
-        headers: {
-          Accept: "application/json",
-        },
-        cache: "no-store",
-      });
+      const catalogueResponse = await fetch(
+        CATALOGUE_API,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+          },
+          cache: "no-store",
+        }
+      );
 
       if (!catalogueResponse.ok) {
-        throw new Error(`API failed: ${catalogueResponse.status}`);
+        throw new Error(
+          `API failed: ${catalogueResponse.status}`
+        );
       }
 
-      const catalogueResult = await catalogueResponse.json();
+      const catalogueResult =
+        await catalogueResponse.json();
 
-      const catalogue = catalogueResult?.data?.data?.[0];
+      const catalogue =
+        catalogueResult?.data?.data?.[0];
 
       if (!catalogue?.file_url) {
         throw new Error("Catalogue not found");
@@ -129,7 +396,9 @@ export default function DashboardHeader(_props: DashboardHeaderProps) {
 
       const fileUrl = catalogue.file_url;
 
-      const fileName = catalogue.file_name || "KONNECTO-Product-Catalogue.pdf";
+      const fileName =
+        catalogue.file_name ||
+        "KONNECTO-Product-Catalogue.pdf";
 
       const link = document.createElement("a");
 
@@ -139,28 +408,40 @@ export default function DashboardHeader(_props: DashboardHeaderProps) {
       link.rel = "noopener noreferrer";
 
       document.body.appendChild(link);
+
       link.click();
+
       document.body.removeChild(link);
     } catch (error) {
       const errorMessage =
-        error instanceof Error ? error.message : "Download failed";
+        error instanceof Error
+          ? error.message
+          : "Download failed";
 
       console.error("Download error:", error);
 
-      window.alert(`Catalogue download failed.\n\n${errorMessage}`);
+      window.alert(
+        `Catalogue download failed.\n\n${errorMessage}`
+      );
     } finally {
-      setTimeout(() => {
+      window.setTimeout(() => {
         setIsDownloading(false);
       }, 800);
     }
   };
 
+  // ===================================================
+  // LOGO RENDER
+  // ===================================================
+
   const renderLogo = (mobile = false) => {
-    if (isLoading) {
+    if (isHeaderLoading) {
       return (
         <div
           className={`animate-pulse rounded-lg bg-[#E9EDF2] ${
-            mobile ? "h-9 w-[65px]" : "h-11 w-[120px]"
+            mobile
+              ? "h-9 w-[65px]"
+              : "h-11 w-[120px]"
           }`}
         />
       );
@@ -186,9 +467,9 @@ export default function DashboardHeader(_props: DashboardHeaderProps) {
     );
   };
 
-  // =================================================
+  // ===================================================
   // UI
-  // =================================================
+  // ===================================================
 
   return (
     <>
@@ -198,27 +479,26 @@ export default function DashboardHeader(_props: DashboardHeaderProps) {
         }}
         className="relative z-30 w-full min-w-0 border-b border-[#E9EDF2] bg-white"
       >
-        <style>{`
-                    @import url('https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;0,900;1,400&display=swap');
-                `}</style>
+        <style>
+          {`
+            @import url('https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,300;0,400;0,700;0,900;1,400&display=swap');
+          `}
+        </style>
 
         <div
           className="
-                        flex w-full min-w-0 flex-col gap-3
-                        px-3 py-3
-                        sm:px-4
-                        lg:grid lg:min-h-[72px]
-                        lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]
-                        lg:items-center lg:gap-4
-                        lg:px-6 lg:py-0
-                    "
+            flex w-full min-w-0 flex-col gap-3
+            px-3 py-3
+            sm:px-4
+            lg:grid lg:min-h-[72px]
+            lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]
+            lg:items-center lg:gap-4
+            lg:px-6 lg:py-0
+          "
         >
-          {/* ================================= */}
-          {/* TOP ROW: MOBILE MENU + ID + LOGO */}
-          {/* ================================= */}
+          {/* MOBILE MENU AND LOGO */}
 
           <div className="flex min-w-0 items-center gap-2 lg:justify-self-start">
-            {/* Mobile hamburger */}
             <button
               type="button"
               onClick={handleOpenSidebar}
@@ -226,10 +506,12 @@ export default function DashboardHeader(_props: DashboardHeaderProps) {
               aria-controls="distributor-sidebar"
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E5E9EF] bg-white text-[#0E1B3D] transition-colors hover:bg-[#F7F8FA] focus:outline-none focus:ring-2 focus:ring-[#0E1B3D]/20 lg:hidden"
             >
-              <Menu size={20} strokeWidth={2} />
+              <Menu
+                size={20}
+                strokeWidth={2}
+              />
             </button>
 
-            {/* Compact logo for smaller screens */}
             <Link
               href="/"
               aria-label="Go to home"
@@ -239,9 +521,7 @@ export default function DashboardHeader(_props: DashboardHeaderProps) {
             </Link>
           </div>
 
-          {/* ================================= */}
           {/* DESKTOP CENTER LOGO */}
-          {/* ================================= */}
 
           <Link
             href="/"
@@ -251,19 +531,30 @@ export default function DashboardHeader(_props: DashboardHeaderProps) {
             {renderLogo(false)}
           </Link>
 
-          {/* ================================= */}
-          {/* SALES WEEK + DOWNLOAD CONTROLS */}
-          {/* ================================= */}
+          {/* SALES WEEK AND DOWNLOAD */}
 
           <div className="flex w-full min-w-0 items-center gap-2 lg:w-auto lg:justify-self-end">
-            {/* Same searchable Sales Week dropdown as Tracking Center */}
+
+            {/* SALES WEEK SELECTOR */}
+
             <div className="relative min-w-0 flex-1 lg:w-[300px] lg:flex-none">
               <TrackingSearchSelect
-                options={orderedWeeksOfYear.map((w) => ({
-                  value: String(w.weekNo),
-                  label: `Week ${w.weekNo} (${trackDate(w.start)} – ${trackDate(w.end)} ${w.year})${w.isCurrent ? " · Current" : ""}`,
-                }))}
-                value={weekNo}
+                options={orderedWeeksOfYear.map(
+                  (week) => ({
+                    value: String(week.weekNo),
+
+                    label: `Week ${week.weekNo} (${trackDate(
+                      week.start
+                    )} – ${trackDate(
+                      week.end
+                    )} ${week.year})${
+                      week.isCurrent
+                        ? " · Current"
+                        : ""
+                    }`,
+                  })
+                )}
+                value={selectedWeekNo}
                 disabled={!weeksOfYear.length}
                 placeholder={
                   dashboardQuery.isLoading || !mounted
@@ -271,20 +562,21 @@ export default function DashboardHeader(_props: DashboardHeaderProps) {
                     : "Select week"
                 }
                 searchPlaceholder="Search week number or date..."
-                onChange={(nextWeekNo) => {
-                  setSelectedWeek(`${year}-${nextWeekNo}`);
-                }}
+                onChange={handleWeekChange}
               />
             </div>
 
-            {/* Download catalogue */}
+            {/* DOWNLOAD CATALOGUE */}
+
             <button
               type="button"
               onClick={handleDownload}
               disabled={isDownloading}
               aria-busy={isDownloading}
               aria-label={
-                isDownloading ? "Downloading catalogue" : "Download catalogue"
+                isDownloading
+                  ? "Downloading catalogue"
+                  : "Download catalogue"
               }
               title="Download Catalogue"
               className={`flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg px-3 text-[11px] font-semibold text-white transition-all sm:px-3.5 lg:px-5 lg:text-xs ${
@@ -300,15 +592,23 @@ export default function DashboardHeader(_props: DashboardHeaderProps) {
               <Download
                 size={15}
                 strokeWidth={2}
-                className={isDownloading ? "animate-pulse" : ""}
+                className={
+                  isDownloading
+                    ? "animate-pulse"
+                    : ""
+                }
               />
 
               <span className="hidden min-[420px]:inline lg:hidden">
-                {isDownloading ? "Downloading..." : "Catalogue"}
+                {isDownloading
+                  ? "Downloading..."
+                  : "Catalogue"}
               </span>
 
               <span className="hidden lg:inline">
-                {isDownloading ? "Downloading..." : "Download Catalogue"}
+                {isDownloading
+                  ? "Downloading..."
+                  : "Download Catalogue"}
               </span>
             </button>
           </div>

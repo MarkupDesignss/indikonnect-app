@@ -1,6 +1,14 @@
-// lib/redux/api/distributor/userDashboardApi.ts
 
 import { baseApi } from "@/lib/redux/api/baseApi";
+
+// Shared event: DashboardHeader -> DistributorDashboardPage
+export const DASHBOARD_WEEK_CHANGE_EVENT =
+  "distributor-dashboard-week-change";
+
+export interface DashboardQueryArgs {
+  year: number;
+  week_no: number;
+}
 
 // =====================================================
 // DASHBOARD USER
@@ -11,6 +19,8 @@ export interface DashboardUser {
   email: string;
   account_type: string;
   member_since: string;
+  ba_id?: string;
+  distributor_id?: string;
 }
 
 // =====================================================
@@ -21,6 +31,7 @@ export interface DashboardStats {
   total_orders: number;
   wishlist: number;
   points_earned: string;
+  points_unit?: string;
   reviews: number;
   average_rating: number;
   cart_items: number;
@@ -64,7 +75,8 @@ export interface DashboardCartItem {
   slug: string;
   quantity: number;
   unit_price: string;
-  line_total: number;
+  line_total: string | number;
+  currency?: string;
   images: DashboardImage[];
 }
 
@@ -83,6 +95,29 @@ export interface DashboardActivity {
   wishlist_id?: number;
   quantity?: number;
   product_name?: string;
+  points_earned?: string;
+  points_unit?: string;
+  status?: string;
+  order_reference?: string;
+  sales_week?: number | string | null;
+  settlement_week?: number | string | null;
+}
+
+// =====================================================
+// WEEKLY CV
+// =====================================================
+
+export interface WeeklyCV {
+  year?: number | string | null;
+  week_no?: number | string | null;
+  week_label?: string | null;
+  left_cv?: number | string | null;
+  right_cv?: number | string | null;
+  total_cv?: number | string | null;
+  transaction_count?: number | string | null;
+  source?: string;
+  scope?: string;
+  status?: string;
 }
 
 // =====================================================
@@ -92,24 +127,68 @@ export interface DashboardActivity {
 export interface IgniteDashboard {
   member_id?: number;
   ba_id?: string;
+
   rank_no?: number;
   base_rank_no?: number;
   eligible_rank_no?: number;
-  cv_left?: string;
-  cv_right?: string;
-  floating_cv_left?: string;
-  floating_cv_right?: string;
-  total_cv_left?: string;
-  total_cv_right?: string;
-  cash_bal?: string;
-  green_bal?: string;
-  yellow_bal?: string;
-  blue_bal?: string;
+
+  cv_left?: number | string;
+  cv_right?: number | string;
+
+  floating_cv_left?: number | string;
+  floating_cv_right?: number | string;
+
+  total_cv_left?: number | string;
+  total_cv_right?: number | string;
+
+  weekly_cv?: WeeklyCV | null;
+  weekly_left_cv?: number | string;
+  weekly_right_cv?: number | string;
+
+  retail_profit_usd?: number | string;
+  retail_profit_inr?: number | string;
+
+  weekly_pairing_usd?: number | string;
+  weekly_pairing_inr?: number | string;
+
+  cash_bal?: number | string;
+  cash_bal_usd?: number | string;
+  cash_bal_inr?: number | string;
+
+  green_bal?: number | string;
+  green_value_usd?: number | string;
+  green_value_inr?: number | string;
+
+  yellow_bal?: number | string;
+  yellow_value_usd?: number | string;
+  yellow_value_inr?: number | string;
+
+  blue_bal?: number | string;
+  blue_value_usd?: number | string;
+  blue_value_inr?: number | string;
+
+  exchange_rate?: number | string;
+  base_currency?: string;
+  display_currency?: string;
+
   membership_status?: string;
   total_steps?: number;
   qualified_at?: string;
   is_placed?: boolean;
   placement_leg?: number;
+
+  tc_bank_available?: number | string;
+
+  far_left_id?: number;
+  far_left_ba_id?: string;
+  far_right_id?: number;
+  far_right_ba_id?: string;
+
+  tds_summary?: Record<string, unknown>;
+  commission_breakdown?: Record<string, unknown>;
+  commissions_history?: unknown[];
+
+  [key: string]: unknown;
 }
 
 // =====================================================
@@ -120,10 +199,44 @@ export interface DashboardLatestOrder {
   order_reference?: string;
   order_number?: string;
   reference?: string;
+  order_date?: string;
   status?: string;
   total_amount?: string | number;
+  total_payable?: string | number;
   created_at?: string;
+  items?: unknown[];
   [key: string]: unknown;
+}
+
+// =====================================================
+// SALES CALENDAR
+// =====================================================
+
+export interface DashboardSalesWeek {
+  week_no: number;
+  start: string;
+  end: string;
+  payout_date?: string;
+  is_current: boolean;
+  is_settled?: boolean;
+}
+
+export interface DashboardSalesMonth {
+  month_no: number;
+  label: string;
+  is_current: boolean;
+  weeks: DashboardSalesWeek[];
+}
+
+export interface DashboardSalesCalendar {
+  year: number;
+  all_months: DashboardSalesMonth[];
+  current_week?: {
+    year?: number;
+    week_no?: number;
+    start?: string;
+    end?: string;
+  };
 }
 
 // =====================================================
@@ -133,14 +246,30 @@ export interface DashboardLatestOrder {
 export interface UserDashboardResponse {
   success: boolean;
   message?: string;
+
   data: {
     user: DashboardUser;
+
+    currency?: {
+      base: string;
+      display: string;
+    };
+
     stats: DashboardStats;
+
     latest_order: DashboardLatestOrder | null;
+
     recent_activity: DashboardActivity[];
+
     wishlist: DashboardWishlistItem[];
+
     cart: DashboardCartItem[];
+
     ignite: IgniteDashboard | null;
+
+    sales_calendar?: DashboardSalesCalendar;
+
+    [key: string]: unknown;
   };
 }
 
@@ -148,13 +277,10 @@ export interface UserDashboardResponse {
 // CREATE CORRECTION REQUEST
 // =====================================================
 
-/** Type of correction being requested */
 export type CorrectionRequestType = "email_request" | "phone_request";
 
 export interface CreateCorrectionRequestPayload {
-  /** The type of correction request */
   type: CorrectionRequestType;
-  /** Reason for the correction request */
   reason: string;
 }
 
@@ -189,11 +315,8 @@ export interface AvailablePlacementsResponse {
 // =====================================================
 
 export interface PlaceBankedTcPayload {
-  /** The BA ID whose banked TC we are placing */
   ba_id: string;
-  /** The BA ID under which we are placing the TC (downline) */
   placement_ba_id: string;
-  /** 1 = left leg, 2 = right leg */
   side: 1 | 2;
 }
 
@@ -242,6 +365,10 @@ export interface MyAccountsResponse {
   total: number;
 }
 
+// =====================================================
+// TC BANK
+// =====================================================
+
 export interface TCBankBalances {
   available_balance: number;
   qualified_status: string;
@@ -285,13 +412,25 @@ export const userDashboardApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     // -------------------------------------------------
     // GET USER DASHBOARD
+    // Now supports year and week_no
     // -------------------------------------------------
 
-    getUserDashboard: builder.query<UserDashboardResponse, void>({
-      query: () => ({
+    getUserDashboard: builder.query<
+      UserDashboardResponse,
+      DashboardQueryArgs | void
+    >({
+      query: (params) => ({
         url: "/user/dashboard",
         method: "GET",
+
+        params: params
+          ? {
+              year: params.year,
+              week_no: params.week_no,
+            }
+          : undefined,
       }),
+
       providesTags: ["UserDashboard"],
     }),
 
@@ -314,11 +453,15 @@ export const userDashboardApi = baseApi.injectEndpoints({
     // GET AVAILABLE PLACEMENTS
     // -------------------------------------------------
 
-    getAvailablePlacements: builder.query<AvailablePlacementsResponse, void>({
+    getAvailablePlacements: builder.query<
+      AvailablePlacementsResponse,
+      void
+    >({
       query: () => ({
         url: "/distributor/genealogy/available-placements",
         method: "GET",
       }),
+
       providesTags: ["AvailablePlacements"],
     }),
 
@@ -335,18 +478,26 @@ export const userDashboardApi = baseApi.injectEndpoints({
         method: "POST",
         body,
       }),
-      // Refresh dashboard, available placements & accounts after placing a TC
+
       invalidatesTags: [
         "UserDashboard",
         "AvailablePlacements",
       ],
     }),
 
-    getTcBankDashboard: builder.query<TCBankDashboardResponse, void>({
+    // -------------------------------------------------
+    // GET TC BANK DASHBOARD
+    // -------------------------------------------------
+
+    getTcBankDashboard: builder.query<
+      TCBankDashboardResponse,
+      void
+    >({
       query: () => ({
         url: "/distributor/genealogy/tc-bank-dashboard",
         method: "GET",
       }),
+
       providesTags: ["TCBankDashboard"],
     }),
 
@@ -354,12 +505,16 @@ export const userDashboardApi = baseApi.injectEndpoints({
     // REDEEM COINS
     // -------------------------------------------------
 
-    redeemCoins: builder.mutation<RedeemCoinsResponse, RedeemCoinsPayload>({
+    redeemCoins: builder.mutation<
+      RedeemCoinsResponse,
+      RedeemCoinsPayload
+    >({
       query: (body) => ({
         url: "/distributor/coins/redeem",
         method: "POST",
         body,
       }),
+
       invalidatesTags: ["UserDashboard"],
     }),
 
@@ -367,11 +522,15 @@ export const userDashboardApi = baseApi.injectEndpoints({
     // GET MY ACCOUNTS
     // -------------------------------------------------
 
-    getMyAccounts: builder.query<MyAccountsResponse, void>({
+    getMyAccounts: builder.query<
+      MyAccountsResponse,
+      void
+    >({
       query: () => ({
         url: "/distributor/genealogy/my-accounts",
         method: "GET",
       }),
+
       providesTags: ["MyAccounts"],
     }),
   }),
@@ -388,7 +547,7 @@ export const {
   usePlaceBankedTcMutation,
   useRedeemCoinsMutation,
   useGetMyAccountsQuery,
-  useGetTcBankDashboardQuery
+  useGetTcBankDashboardQuery,
 } = userDashboardApi;
 
 export default userDashboardApi;

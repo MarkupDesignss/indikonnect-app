@@ -1,28 +1,48 @@
+
 "use client";
+
 import { getDistributorDomain } from "@/lib/appConfig";
 import { useHydrated } from "@/lib/hooks/useHydrated";
 
+import {
+  Coins,
+  Loader2,
+  Wallet,
+  BarChart3,
+  ChevronRight,
+} from "lucide-react";
 
-import { Coins, Loader2, Wallet } from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
-import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-
 import { toast } from "react-hot-toast";
 
 import DashboardHeader from "@/features/distributor/shell/DashboardHeader";
 import Sidebar from "@/features/distributor/shell/Sidebar";
 
-import type { DashboardActivity, DashboardUser, IgniteDashboard } from "@/lib/redux/api/distributor/userDashboardApi";
+import {
+  DASHBOARD_WEEK_CHANGE_EVENT,
+  type DashboardQueryArgs,
+  type DashboardActivity,
+  type DashboardUser,
+  type IgniteDashboard,
+  useGetUserDashboardQuery,
+  usePlaceBankedTcMutation,
+} from "@/lib/redux/api/distributor/userDashboardApi";
 
-import { useGetUserDashboardQuery, usePlaceBankedTcMutation } from "@/lib/redux/api/distributor/userDashboardApi";
+import {
+  BankedTcSide,
+  DashboardLoader,
+  ExtendedIgnite,
+  FontImport,
+  getDashboardGstValue,
+  toNumber,
+} from "@/features/distributor/routes/dashboard/page.parts/support";
 
-import { useGetPairingsQuery } from "@/lib/redux/api/distributor/pairingsApi";
-
-import { BarChart3, ChevronRight } from "lucide-react";
-
-
-import { BankedTcSide, CvSearchFilters, DashboardLoader, ExtendedIgnite, FontImport, PairingsQueryResult, SalesCalendar, getCalendarYear, getCurrentCalendarWeek, getDashboardGstValue, getPairingsMetrics, toNumber } from "@/features/distributor/routes/dashboard/page.parts/support";
 import { WelcomeHero } from "@/features/distributor/routes/dashboard/page.parts/WelcomeHero";
 import { QuickStatsCards } from "@/features/distributor/routes/dashboard/page.parts/QuickStatsCards";
 import { DashboardTrackingCenter } from "@/features/distributor/routes/dashboard/page.parts/DashboardTrackingCenter";
@@ -34,34 +54,41 @@ import { AccountTable } from "@/features/distributor/routes/dashboard/page.parts
 import { EarnedCoinsAndNetwork } from "@/features/distributor/routes/dashboard/page.parts/EarnedCoinsAndNetwork";
 import { LedgerHistory } from "@/features/distributor/routes/dashboard/page.parts/LedgerHistory";
 import { BankedTcModal } from "@/features/distributor/routes/dashboard/page.parts/BankedTcModal";
+
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
 
-
-
-// --------------------------------------------------
-// Main dashboard
-// --------------------------------------------------
+// =====================================================
+// MAIN DISTRIBUTOR DASHBOARD
+// =====================================================
 
 export default function DistributorDashboardPage() {
   const router = useRouter();
+
   const redirectLock = useRef(false);
+
+  const mounted = useHydrated();
+
+  // ===================================================
+  // AUTH STATUS
+  // ===================================================
 
   const [authStatus, setAuthStatus] = useState<
     "checking" | "authorized" | "redirecting"
   >("checking");
 
-  const mounted = useHydrated();
+  // ===================================================
+  // SELECTED DASHBOARD WEEK
+  // ===================================================
 
-  const [selectedCvYear, setSelectedCvYear] = useState<number>(
-    new Date().getFullYear(),
-  );
+  const [dashboardFilters, setDashboardFilters] =
+    useState<DashboardQueryArgs | undefined>(undefined);
 
-  const [selectedCvWeek, setSelectedCvWeek] = useState<number>(1);
+  // ===================================================
+  // BANKED TC MODAL
+  // ===================================================
 
-  const [submittedCvFilters, setSubmittedCvFilters] =
-    useState<CvSearchFilters | null>(null);
-
-  const [isBankedTcModalOpen, setIsBankedTcModalOpen] = useState(false);
+  const [isBankedTcModalOpen, setIsBankedTcModalOpen] =
+    useState(false);
 
   const [pendingBankedTcSide, setPendingBankedTcSide] =
     useState<BankedTcSide | null>(null);
@@ -69,25 +96,38 @@ export default function DistributorDashboardPage() {
   const [placeBankedTc, { isLoading: isPlacingBankedTc }] =
     usePlaceBankedTcMutation();
 
-
+  // ===================================================
+  // AUTHENTICATION
+  // ===================================================
 
   useEffect(() => {
     if (!mounted) return;
+
     if (typeof window === "undefined") return;
+
     if (redirectLock.current) return;
 
     redirectLock.current = true;
 
-    const distributorToken = localStorage.getItem("distributor_token");
-    const authToken = localStorage.getItem("auth_token");
-    const rawUserType = localStorage.getItem("user_type") || "";
-    const isLoggedIn = localStorage.getItem("is_logged_in");
+    const distributorToken =
+      localStorage.getItem("distributor_token");
+
+    const authToken =
+      localStorage.getItem("auth_token");
+
+    const rawUserType =
+      localStorage.getItem("user_type") || "";
+
+    const isLoggedIn =
+      localStorage.getItem("is_logged_in");
+
     const userType = rawUserType.trim().toLowerCase();
 
     const hasDistributorSession =
       Boolean(distributorToken) ||
       (Boolean(authToken) && userType === "distributor") ||
-      (userType === "distributor" && isLoggedIn === "true");
+      (userType === "distributor" &&
+        isLoggedIn === "true");
 
     if (hasDistributorSession) {
       setAuthStatus("authorized");
@@ -95,81 +135,105 @@ export default function DistributorDashboardPage() {
     }
 
     setAuthStatus("redirecting");
-    window.location.replace(`${getDistributorDomain()}/distributor/login/`);
+
+    window.location.replace(
+      `${getDistributorDomain()}/distributor/login/`
+    );
   }, [router, mounted]);
 
+  // ===================================================
+  // LISTEN TO HEADER SALES WEEK SELECTION
+  // ===================================================
+
+  useEffect(() => {
+    if (!mounted) return;
+
+    const handleDashboardWeekChange = (event: Event) => {
+      const detail = (
+        event as CustomEvent<DashboardQueryArgs>
+      ).detail;
+
+      if (
+        !detail ||
+        !Number.isInteger(Number(detail.year)) ||
+        !Number.isInteger(Number(detail.week_no)) ||
+        Number(detail.year) <= 0 ||
+        Number(detail.week_no) <= 0
+      ) {
+        return;
+      }
+
+      const nextFilters: DashboardQueryArgs = {
+        year: Number(detail.year),
+        week_no: Number(detail.week_no),
+      };
+
+      setDashboardFilters((previous) => {
+        // Avoid unnecessary requests for the same week.
+        if (
+          previous?.year === nextFilters.year &&
+          previous?.week_no === nextFilters.week_no
+        ) {
+          return previous;
+        }
+
+        return nextFilters;
+      });
+    };
+
+    window.addEventListener(
+      DASHBOARD_WEEK_CHANGE_EVENT,
+      handleDashboardWeekChange
+    );
+
+    return () => {
+      window.removeEventListener(
+        DASHBOARD_WEEK_CHANGE_EVENT,
+        handleDashboardWeekChange
+      );
+    };
+  }, [mounted]);
+
+  // ===================================================
+  // DASHBOARD API
+  // ===================================================
+
   const {
-    data: dashboardResponse,
+    currentData: dashboardResponse,
     isLoading,
     isError,
     isFetching,
     refetch,
-  } = useGetUserDashboardQuery(undefined, {
-    skip: !mounted || authStatus !== "authorized",
+  } = useGetUserDashboardQuery(dashboardFilters, {
+    skip:
+      !mounted ||
+      authStatus !== "authorized",
+
     refetchOnMountOrArgChange: true,
   });
 
+  // Important:
+  // currentData returns data belonging to the current
+  // query arguments, not the previous selected week.
+
   const dashboard = dashboardResponse?.data;
 
-  const user: DashboardUser | undefined = dashboard?.user;
-  const stats = dashboard?.stats;
-  const ignite: IgniteDashboard | null | undefined = dashboard?.ignite;
-  const activity: DashboardActivity[] = dashboard?.recent_activity ?? [];
-  const salesCalendar = (dashboard as any)?.sales_calendar as
-    SalesCalendar | undefined;
+  const user: DashboardUser | undefined =
+    dashboard?.user;
 
-  const calendarYear = getCalendarYear(salesCalendar);
-  const calendarWeek = getCurrentCalendarWeek(salesCalendar);
-  const calendarWeekStart = salesCalendar?.current_week?.start ?? "";
-  const hasSalesCalendar = Boolean(salesCalendar);
+  const ignite: IgniteDashboard | null | undefined =
+    dashboard?.ignite;
 
-  useEffect(() => {
-    if (!hasSalesCalendar) return;
+  const activity: DashboardActivity[] =
+    dashboard?.recent_activity ?? [];
 
-    setSelectedCvYear(calendarYear);
-    setSelectedCvWeek(calendarWeek);
-  }, [calendarYear, calendarWeek, calendarWeekStart, hasSalesCalendar]);
+  // ===================================================
+  // BANKED TC PLACEMENT
+  // ===================================================
 
-  const pairingsQuery = useGetPairingsQuery(
-    (submittedCvFilters
-      ? {
-        year: submittedCvFilters.year,
-        week_no: submittedCvFilters.week_no,
-      }
-      : undefined) as any,
-    {
-      skip: !submittedCvFilters,
-      refetchOnMountOrArgChange: true,
-    },
-  ) as unknown as PairingsQueryResult;
-
-  const handleCvSearch = () => {
-    const nextFilters: CvSearchFilters = {
-      year: selectedCvYear,
-      week_no: selectedCvWeek,
-    };
-
-    if (
-      submittedCvFilters?.year === nextFilters.year &&
-      submittedCvFilters?.week_no === nextFilters.week_no
-    ) {
-      void pairingsQuery.refetch?.();
-      return;
-    }
-
-    setSubmittedCvFilters(nextFilters);
-  };
-
-  const periodIgniteMetrics = getPairingsMetrics(pairingsQuery.data);
-
-  const cvCounterIgnite = periodIgniteMetrics
-    ? ({
-      ...(ignite ?? {}),
-      ...periodIgniteMetrics,
-    } as IgniteDashboard)
-    : ignite;
-
-  const handleBankedTcPlacement = async (side: BankedTcSide) => {
+  const handleBankedTcPlacement = async (
+    side: BankedTcSide
+  ) => {
     if (isPlacingBankedTc) return;
 
     if (!ignite?.ba_id) {
@@ -179,7 +243,9 @@ export default function DistributorDashboardPage() {
 
     if (toNumber(ignite.tc_bank_available) <= 0) {
       toast.error("No Banked TC available.");
+
       setIsBankedTcModalOpen(false);
+
       return;
     }
 
@@ -189,56 +255,95 @@ export default function DistributorDashboardPage() {
       const response = await placeBankedTc({
         ba_id: ignite.ba_id,
         side,
-      }).unwrap();
+      } as any).unwrap();
 
-      if (response.success === false || response.status === false) {
-        toast.error(response.message || "Unable to place Banked TC.");
+      if (
+        response.success === false ||
+        response.status === false
+      ) {
+        toast.error(
+          response.message || "Unable to place Banked TC."
+        );
+
         return;
       }
 
       toast.success(
         response.message ||
-        `Banked TC placed on ${side === 1 ? "Left" : "Right"} Side successfully.`,
+          `Banked TC placed on ${
+            side === 1 ? "Left" : "Right"
+          } Side successfully.`
       );
 
       setIsBankedTcModalOpen(false);
 
+      // Refetch the same selected year and week.
       await refetch();
     } catch (error: unknown) {
       toast.error(
         readCaughtMessage(error, "data", "message") ||
-        readCaughtMessage(error, "message") ||
-        "Failed to place Banked TC. Please try again.",
+          readCaughtMessage(error, "message") ||
+          "Failed to place Banked TC. Please try again."
       );
     } finally {
       setPendingBankedTcSide(null);
     }
   };
 
-  if (!mounted || authStatus !== "authorized" || isLoading) {
+  // ===================================================
+  // LOADING
+  // ===================================================
+
+  if (
+    !mounted ||
+    authStatus !== "authorized" ||
+    isLoading ||
+    (isFetching && !dashboardResponse)
+  ) {
     return <DashboardLoader />;
   }
+
+  // ===================================================
+  // DASHBOARD UI
+  // ===================================================
 
   return (
     <div
       suppressHydrationWarning
-      style={{ fontFamily: "'Lato', sans-serif" }}
+      style={{
+        fontFamily: "'Lato', sans-serif",
+      }}
       className="distributor-dashboard flex h-dvh min-h-0 w-full flex-col overflow-hidden bg-[#F5F7FC]"
     >
       <FontImport />
 
-      <DashboardHeader distributorId={ignite?.ba_id || "N/A"} />
+      {/* HEADER */}
+
+      <DashboardHeader
+        distributorId={ignite?.ba_id || "N/A"}
+      />
 
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+
+        {/* SIDEBAR */}
+
         <Sidebar />
 
+        {/* MAIN CONTENT */}
+
         <main className="thin-scroll min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-[#F5F7FC] px-2.5 py-3 sm:px-3 lg:px-4">
+
           <div className="w-full min-w-0">
+
+            {/* WELCOME */}
+
             <WelcomeHero
               user={user}
               distributorId={ignite?.ba_id || "N/A"}
               gstValue={getDashboardGstValue(ignite)}
             />
+
+            {/* API ERROR */}
 
             {isError && (
               <div
@@ -246,18 +351,21 @@ export default function DistributorDashboardPage() {
                 className="mt-3 flex min-w-0 flex-col items-start gap-2 rounded-[12px] border border-[#f2c6c3] bg-[#fff4f3] px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-4"
               >
                 <p className="break-words text-[12px] font-semibold leading-5 text-[#b42318] sm:text-[13px]">
-                  Unable to load the dashboard data. Please try again.
+                  Unable to load the dashboard data.
+                  Please try again.
                 </p>
 
                 <button
                   type="button"
-                  onClick={() => refetch()}
+                  onClick={() => void refetch()}
                   className="shrink-0 rounded-[9px] bg-[#171717] px-4 py-2 text-[12px] font-semibold text-white transition-colors"
                 >
                   Retry
                 </button>
               </div>
             )}
+
+            {/* QUICK NAVIGATION */}
 
             <nav
               aria-label="Quick dashboard navigation"
@@ -268,14 +376,18 @@ export default function DistributorDashboardPage() {
                   <h2 className="text-[15px] font-extrabold text-[#1D2C46]">
                     What would you like to do?
                   </h2>
+
                   <p className="mt-1 text-[11px] text-[#718097]">
-                    Choose an option to jump straight to the right section.
+                    Choose an option to jump straight to
+                    the right section.
                   </p>
                 </div>
+
                 <span className="text-[11px] font-semibold text-[#8693A8]">
                   Quick actions
                 </span>
               </div>
+
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 {[
                   {
@@ -304,6 +416,7 @@ export default function DistributorDashboardPage() {
                   },
                 ].map((action) => {
                   const Icon = action.icon;
+
                   return (
                     <a
                       key={action.href}
@@ -311,9 +424,9 @@ export default function DistributorDashboardPage() {
                       onClick={
                         action.href.startsWith("/")
                           ? (event) => {
-                            event.preventDefault();
-                            router.push(action.href);
-                          }
+                              event.preventDefault();
+                              router.push(action.href);
+                            }
                           : undefined
                       }
                       className="group flex min-w-0 items-center gap-2 rounded-[12px] border border-[#E7ECF4] bg-[#FCFDFF] p-3 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3972CB] sm:p-3"
@@ -323,14 +436,17 @@ export default function DistributorDashboardPage() {
                       >
                         <Icon size={19} />
                       </span>
+
                       <span className="min-w-0 flex-1">
                         <span className="block text-[12px] font-extrabold leading-5 text-[#263751]">
                           {action.label}
                         </span>
+
                         <span className="block text-[10px] leading-4 text-[#7A889C]">
                           {action.note}
                         </span>
                       </span>
+
                       <ChevronRight
                         size={15}
                         className="hidden shrink-0 text-[#92A4BE] sm:block"
@@ -341,7 +457,11 @@ export default function DistributorDashboardPage() {
               </div>
             </nav>
 
+            {/* QUICK STATS */}
+
             <QuickStatsCards ignite={ignite} />
+
+            {/* COINS AND ACCOUNT STATUS */}
 
             <CoinsAndAccountStatusOverview
               ignite={ignite}
@@ -349,47 +469,90 @@ export default function DistributorDashboardPage() {
                 void refetch();
               }}
             />
+
+            {/* TRACKING CENTER */}
+
             <DashboardTrackingCenter
               dashboardData={dashboard}
               ignite={ignite}
             />
 
+            {/* LATEST ORDER */}
 
-            <LatestOrderSection order={dashboard?.latest_order ?? null} />
+            <LatestOrderSection
+              order={dashboard?.latest_order ?? null}
+            />
+
+            {/* RECENT ACTIVITY */}
+
             <RecentActivity activity={activity} />
+
+            {/* ACCOUNT SUMMARY */}
+
             <AccountSummary ignite={ignite} />
+
+            {/* ACCOUNT TABLE */}
+
             <AccountTable
               ignite={ignite}
-              onOpenBankedTc={() => setIsBankedTcModalOpen(true)}
-            />
-
-            <EarnedCoinsAndNetwork
-              ignite={ignite as ExtendedIgnite | null | undefined}
-            />
-            <LedgerHistory
-              entries={
-                (ignite as ExtendedIgnite | null | undefined)
-                  ?.commissions_history
+              onOpenBankedTc={() =>
+                setIsBankedTcModalOpen(true)
               }
             />
 
-            {isFetching && !isLoading && (
+            {/* EARNED COINS AND NETWORK */}
+
+            <EarnedCoinsAndNetwork
+              ignite={
+                ignite as
+                  | ExtendedIgnite
+                  | null
+                  | undefined
+              }
+            />
+
+            {/* LEDGER HISTORY */}
+
+            <LedgerHistory
+              entries={
+                (
+                  ignite as
+                    | ExtendedIgnite
+                    | null
+                    | undefined
+                )?.commissions_history
+              }
+            />
+
+            {/* FETCHING INDICATOR */}
+
+            {isFetching && !isLoading && dashboardResponse && (
               <div className="mt-2 flex items-center justify-end gap-2 text-[11px] font-semibold text-[#777777]">
-                <Loader2 size={13} className="animate-spin" />
+                <Loader2
+                  size={13}
+                  className="animate-spin"
+                />
 
                 <span>Updating dashboard...</span>
               </div>
             )}
+
           </div>
         </main>
       </div>
 
+      {/* BANKED TC MODAL */}
+
       <BankedTcModal
         isOpen={isBankedTcModalOpen}
-        availableCount={toNumber(ignite?.tc_bank_available)}
+        availableCount={toNumber(
+          ignite?.tc_bank_available
+        )}
         isLoading={isPlacingBankedTc}
         pendingSide={pendingBankedTcSide}
-        onClose={() => setIsBankedTcModalOpen(false)}
+        onClose={() =>
+          setIsBankedTcModalOpen(false)
+        }
         onSelectSide={handleBankedTcPlacement}
       />
     </div>
