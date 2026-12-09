@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft } from "lucide-react";
 import React, { useRef, useState } from "react";
 
 export type CorrectionChallenge = {
@@ -67,8 +68,8 @@ async function identityApi(
       response.status === 429
         ? "Too many attempts. Try again later."
         : body.message ||
-            validation ||
-            "Unable to verify details. Please contact support.",
+        validation ||
+        "Unable to verify details. Please contact support.",
     );
   }
   return body;
@@ -192,7 +193,7 @@ export default function IdentityCorrectionModal({
   const buttonClass =
     "w-full rounded-xl bg-[#F9C744] px-4 py-3 font-semibold text-[#06101E] disabled:opacity-50";
   const inputClass =
-    "w-full rounded-xl border border-gray-300 px-3 py-3 text-[#06101E]";
+    "w-full rounded-xl mt-2 border border-gray-300 px-3 py-3 text-[#06101E]";
   return (
     <div
       className="fixed inset-0 z-[10000] flex items-center justify-center overflow-auto bg-black/60 p-4"
@@ -275,7 +276,7 @@ export default function IdentityCorrectionModal({
                 />
               </label>
             ) : (
-              <label className="block text-sm font-medium">
+              <label className="block text-sm font-medium text-gray-700">
                 Correction code provided by support
                 <input
                   type="text"
@@ -437,9 +438,10 @@ export default function IdentityCorrectionModal({
         <button
           type="button"
           disabled={busy}
-          className="w-full rounded-xl border border-gray-300 p-3 text-sm font-medium"
+          className="w-full rounded-xl border border-gray-300 p-3 text-gray-600 text-sm font-medium flex items-center justify-center gap-2 hover:bg-gray-50 transition-colors"
           onClick={onClose}
         >
+          <ArrowLeft size={16} />
           Back to login
         </button>
       </section>
