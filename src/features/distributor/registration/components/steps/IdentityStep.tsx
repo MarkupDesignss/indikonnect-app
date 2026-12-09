@@ -32,6 +32,42 @@ import { showToast } from "@/lib/slices/toastSlice";
 import { InfoBox } from "@/features/distributor/registration/components/InfoBox";
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
 
+const normalizeEmail = (value: string) => value.trim().toLowerCase();
+const isValidEmail = (value: string) =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizeEmail(value));
+const normalizeMobile = (value: string) => {
+  const digits = value.replace(/\D/g, "");
+  if (/^0091\d{10}$/.test(digits)) return digits.slice(4);
+  if (/^91\d{10}$/.test(digits)) return digits.slice(2);
+  if (/^0\d{10}$/.test(digits)) return digits.slice(1);
+  return digits;
+};
+const isValidMobile = (value: string) => /^[6-9]\d{9}$/.test(value);
+
+function verificationMessage(
+  error: unknown,
+  field: string,
+  fallback: string,
+): string {
+  const payload = error as {
+    data?: { message?: unknown; errors?: Record<string, unknown> };
+    message?: unknown;
+    errors?: Record<string, unknown>;
+  } | null;
+  const body = payload?.data ?? payload;
+  const fieldError = body?.errors?.[field];
+  if (Array.isArray(fieldError) && typeof fieldError[0] === "string")
+    return fieldError[0];
+  if (typeof fieldError === "string") return fieldError;
+  if (typeof body?.message === "string" && body.message.trim())
+    return body.message;
+  const first = Object.values(body?.errors ?? {})
+    .flat()
+    .find((value) => typeof value === "string");
+  return typeof first === "string"
+    ? first
+    : readCaughtMessage(error, "data", "message") || fallback;
+}
 
 const theme = {
   font: "'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif",
@@ -56,7 +92,30 @@ export const IdentityStep: React.FC<StepProps> = ({
   const [isDataLoadedFromAPI, setIsDataLoadedFromAPI] = useState(false);
   const [showChangeEmailModal, setShowChangeEmailModal] = useState(false);
   const [newEmailInput, setNewEmailInput] = useState("");
-  const [showPasswordField, setShowPasswordField] = useState(false);
+  const [stepError, setStepError] = useState("");
+  const [submitError, setSubmitError] = useState("");
+  const [isHydrating, setIsHydrating] = useState(false);
+  const [verifiedEmail, setVerifiedEmail] = useState("");
+  const [verifiedMobile, setVerifiedMobile] = useState("");
+  const requestLock = useRef(false);
+  const [requestBusy, setRequestBusy] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const beginRequest = () => {
+    if (requestLock.current) return false;
+    requestLock.current = true;
+    setRequestBusy(true);
+    return true;
+  };
+  const endRequest = () => {
+    requestLock.current = false;
+    if (mountedRef.current) setRequestBusy(false);
+  };
 
   const [passwordMatchError, setPasswordMatchError] = useState<string>("");
 
@@ -73,7 +132,6 @@ export const IdentityStep: React.FC<StepProps> = ({
   const [mobileResendTimer, setMobileResendTimer] = useState(0);
   const [isMobileOtpSending, setIsMobileOtpSending] = useState(false);
   const [isMobileVerifying, setIsMobileVerifying] = useState(false);
-  const [isMobileFromCheck, setIsMobileFromCheck] = useState(false);
 
   // Email verification states
   const [emailInput, setEmailInput] = useState("");
@@ -86,7 +144,6 @@ export const IdentityStep: React.FC<StepProps> = ({
   const [isEmailVerifying, setIsEmailVerifying] = useState(false);
 
   const [tempToken, setTempToken] = useState("");
-  const [existingPassword, setExistingPassword] = useState("");
 
   const [apiFields, setApiFields] = useState({
     full_name: false,
@@ -96,9 +153,19 @@ export const IdentityStep: React.FC<StepProps> = ({
     password: false,
   });
 
-  // ✅ FIX: Track if email/mobile were verified via API (for bypass logic)
-  const [isEmailVerifiedFromAPI, setIsEmailVerifiedFromAPI] = useState(false);
-  const [isMobileVerifiedFromAPI, setIsMobileVerifiedFromAPI] = useState(false);
+  // Verification is tied to the contact confirmed in this component session.
+  const emailReady =
+    isEmailVerified &&
+    !!verifiedEmail &&
+    verifiedEmail === normalizeEmail(emailInput);
+  const mobileReady =
+    emailReady &&
+    isMobileVerified &&
+    !!verifiedMobile &&
+    verifiedMobile === mobileInput;
+  const contactBusy = requestBusy || isHydrating;
+  const mobileLocked =
+    !emailReady || contactBusy || isSubmitting || isNavigating;
 
   // Handle password changes with real-time confirmation validation
   const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -145,7 +212,6 @@ export const IdentityStep: React.FC<StepProps> = ({
     setMobileOtpInput("");
     setMobileError("");
     setMobileResendTimer(0);
-    setIsMobileFromCheck(false);
     setIsEmailVerified(false);
     setEmailInput("");
     setEmailOtpInput("");
@@ -155,8 +221,6 @@ export const IdentityStep: React.FC<StepProps> = ({
     setIsDataLoadedFromAPI(false);
     setAgeError("");
     setIsSubmitting(false);
-    setExistingPassword("");
-    setShowPasswordField(false);
     setPasswordMatchError("");
     setApiFields({
       full_name: false,
@@ -165,8 +229,11 @@ export const IdentityStep: React.FC<StepProps> = ({
       mobile: false,
       password: false,
     });
-    setIsEmailVerifiedFromAPI(false);
-    setIsMobileVerifiedFromAPI(false);
+    setVerifiedEmail("");
+    setVerifiedMobile("");
+    setShowEmailOtp(false);
+    setStepError("");
+    setSubmitError("");
 
     const itemsToClear = [
       "distributor_verified_phone",
@@ -215,110 +282,81 @@ export const IdentityStep: React.FC<StepProps> = ({
   // ==========================================
   // FETCH STEP DATA FROM API
   // ==========================================
-  const fetchStepData = async () => {
-    const email = data.email || localStorage.getItem("distributor_email") || "";
-    if (!email) return;
-
+  const fetchStepData = async (confirmedEmail: string) => {
+    setIsHydrating(true);
+    setStepError("");
     try {
-      const response = await getStepData({ step: "1", phone: email }).unwrap();
-
-      if (response.status && response.step_data?.user) {
-        const userData = response.step_data.user;
-
-        // ✅ Strict checks
-        const isEmailActuallyVerified = !!userData.email_verified_at;
-        const isMobileActuallyVerified =
-          userData.phone_verified === 1 || !!userData.phone_verified_at;
-
-        const fieldsFromAPI = {
-          full_name: !!userData.full_name,
-          date_of_birth: !!userData.date_of_birth,
-          email: !!userData.email,
-          mobile: !!userData.phone,
-          password: !!userData.password,
-        };
-        setApiFields(fieldsFromAPI);
-
-        if (userData.email) {
-          setEmailInput(userData.email);
-          onChange({ target: { name: "email", value: userData.email } } as any);
-
-          if (isEmailActuallyVerified) {
-            setIsEmailVerified(true);
-            setIsEmailVerifiedFromAPI(true);
-            localStorage.setItem("distributor_verified_email", userData.email);
-            localStorage.setItem("distributor_email_verified", "true");
-          } else {
-            // ✅ API has email but NOT verified -> show OTP button
-            setIsEmailVerified(false);
-            setIsEmailVerifiedFromAPI(false);
-            setShowEmailOtp(false); // Ensure OTP button shows
-          }
-        }
-
-        if (userData.phone) {
-          const phoneNumber = userData.phone.replace(/^\+91/, "");
-          setMobileInput(phoneNumber);
-          setIsMobileFromCheck(true);
-
-          if (isMobileActuallyVerified) {
-            setIsMobileVerified(true);
-            setIsMobileVerifiedFromAPI(true);
-            localStorage.setItem("distributor_verified_phone", phoneNumber);
-            localStorage.setItem("distributor_phone_verified", "true");
-          } else {
-            // ✅ API has phone but NOT verified -> show OTP button
-            setIsMobileVerified(false);
-            setIsMobileVerifiedFromAPI(false);
-            setShowMobileOtp(false);
-          }
-        }
-
-        if (userData.full_name) {
-          onChange({
-            target: { name: "full_name", value: userData.full_name },
-          } as any);
-        }
-
-        if (userData.date_of_birth) {
-          const dob = userData.date_of_birth.split(" ")[0];
-          onChange({ target: { name: "date_of_birth", value: dob } } as any);
-          const age = validateAge(dob);
-          if (age < 18 && age > 0) {
-            setAgeError(
-              "You must be at least 18 years old to register as a distributor",
-            );
-          } else {
-            setAgeError("");
-          }
-        }
-
-        if (userData.password) {
-          const encryptedPassword = userData.password;
-          setExistingPassword(encryptedPassword);
-          onChange({
-            target: { name: "password", value: encryptedPassword },
-          } as any);
-          onChange({
-            target: { name: "confirm_password", value: encryptedPassword },
-          } as any);
-          setShowPasswordField(false);
-        }
-
-        setIsDataLoadedFromAPI(true);
-        dispatch(
-          showToast({ message: "Loaded existing data", type: "success" }),
+      const response = await getStepData({
+        step: "1",
+        phone: confirmedEmail,
+      }).unwrap();
+      if (!mountedRef.current) return;
+      if (!response.status || !response.step_data?.user) {
+        setStepError(
+          response.message ||
+            "Could not load registration details. Please try verification again.",
+        );
+        return;
+      }
+      const userData = response.step_data
+        .user as typeof response.step_data.user & {
+        is_registered?: number | boolean | string;
+      };
+      if (
+        !userData.email ||
+        normalizeEmail(userData.email) !== confirmedEmail
+      ) {
+        setStepError(
+          "Registration details do not match the verified email. Please contact support.",
+        );
+        return;
+      }
+      if (
+        String(userData.is_registered) === "1" ||
+        String(userData.is_registered) === "true"
+      ) {
+        setStepError(
+          "An account already exists with these details. Please sign in or contact support.",
+        );
+        return;
+      }
+      setApiFields({
+        full_name: !!userData.full_name,
+        date_of_birth: !!userData.date_of_birth,
+        email: !!userData.email,
+        mobile: !!userData.phone,
+        password: false, // Never load a password or password hash into the form.
+      });
+      if (userData.phone) {
+        setMobileInput(normalizeMobile(userData.phone));
+      }
+      if (userData.full_name) {
+        onChange({
+          target: { name: "full_name", value: userData.full_name },
+        } as any);
+      }
+      if (userData.date_of_birth) {
+        const dob = userData.date_of_birth.split(" ")[0];
+        onChange({ target: { name: "date_of_birth", value: dob } } as any);
+        const age = validateAge(dob);
+        setAgeError(
+          age < 18 && age > 0
+            ? "You must be at least 18 years old to register as a distributor"
+            : "",
         );
       }
-    } catch (error: any) {
-      if (error?.status !== 404) {
-        dispatch(
-          showToast({
-            message: error?.data?.message || "Failed to load data",
-            type: "error",
-          }),
+      setIsDataLoadedFromAPI(true);
+    } catch (error: unknown) {
+      if (mountedRef.current)
+        setStepError(
+          verificationMessage(
+            error,
+            "email",
+            "Failed to load registration details. Please try again.",
+          ),
         );
-      }
+    } finally {
+      if (mountedRef.current) setIsHydrating(false);
     }
   };
 
@@ -338,34 +376,19 @@ export const IdentityStep: React.FC<StepProps> = ({
   };
 
   useEffect(() => {
-    const loadData = async () => {
-      const emailFromProps = data.email;
-      const emailFromStorage = localStorage.getItem("distributor_email");
-      const email = emailFromProps || emailFromStorage || "";
-      if (email) await fetchStepData();
-    };
-    loadData();
+    const incomingEmail = normalizeEmail(
+      data.email || localStorage.getItem("distributor_email") || "",
+    );
+    if (incomingEmail && !emailInput) setEmailInput(incomingEmail);
+    // Only the email address is carried over; stored flags are not verification proof.
+    // A fresh email OTP creates/refreshes the registration token.
   }, [data.email]);
 
   useEffect(() => {
-    if (data.email && !emailInput && !isDataLoadedFromAPI) {
-      setEmailInput(data.email);
-      setIsEmailVerified(false);
+    if (emailReady && data.mobile && !mobileInput && !isDataLoadedFromAPI) {
+      setMobileInput(normalizeMobile(data.mobile));
     }
-    if (data.mobile && !mobileInput && !isDataLoadedFromAPI) {
-      setMobileInput(data.mobile);
-      setIsMobileFromCheck(true);
-    }
-    const savedTempToken = localStorage.getItem("distributor_temp_token") || "";
-    setTempToken(savedTempToken);
-  }, [data.email, data.mobile, isDataLoadedFromAPI]);
-
-  useEffect(() => {
-    if (isMobileVerified && isEmailVerified) {
-      localStorage.removeItem("distributor_temp_token");
-      setTempToken("");
-    }
-  }, [isMobileVerified, isEmailVerified]);
+  }, [emailReady, data.mobile, mobileInput, isDataLoadedFromAPI]);
 
   useEffect(() => {
     if (mobileResendTimer > 0) {
@@ -401,19 +424,15 @@ export const IdentityStep: React.FC<StepProps> = ({
   };
 
   const handleNewRegistration = () => {
+    if (requestLock.current || isSubmitting || isNavigating) return;
     clearAllRegistrationData(true);
     setShowConfirmModal(false);
     dispatch(showToast({ message: "Starting new registration", type: "info" }));
     if (onBackToMobile) onBackToMobile();
   };
 
-  const handleChangeEmailClick = () => {
-    setNewEmailInput(emailInput);
-    setShowChangeEmailModal(true);
-  };
-
   const handleConfirmEmailChange = () => {
-    if (!newEmailInput || !newEmailInput.includes("@")) {
+    if (!isValidEmail(newEmailInput)) {
       dispatch(
         showToast({
           message: "Please enter a valid email address",
@@ -422,15 +441,51 @@ export const IdentityStep: React.FC<StepProps> = ({
       );
       return;
     }
+    if (requestLock.current) return;
     setIsEmailVerified(false);
-    setIsEmailVerifiedFromAPI(false);
+    setVerifiedEmail("");
+    setIsMobileVerified(false);
+    setVerifiedMobile("");
+    setMobileInput("");
+    setMobileOtpInput("");
+    setShowMobileOtp(false);
+    setMobileError("");
+    setMobileResendTimer(0);
+    setTempToken("");
+    setStepError("");
+    setIsDataLoadedFromAPI(false);
+    setApiFields({
+      full_name: false,
+      date_of_birth: false,
+      email: false,
+      mobile: false,
+      password: false,
+    });
     setShowEmailOtp(false);
     setEmailOtpInput("");
     setEmailError("");
     setEmailResendTimer(0);
-    setEmailInput(newEmailInput);
+    setEmailInput(normalizeEmail(newEmailInput));
 
-    onChange({ target: { name: "email", value: newEmailInput } } as any);
+    onChange({
+      target: { name: "email", value: normalizeEmail(newEmailInput) },
+    } as any);
+    for (const name of [
+      "mobile",
+      "full_name",
+      "date_of_birth",
+      "password",
+      "confirm_password",
+    ]) {
+      onChange({ target: { name, value: "" } } as any);
+    }
+    for (const key of [
+      "distributor_verified_phone",
+      "distributor_phone_verified",
+      "distributor_temp_token",
+      "distributor_user_data",
+    ])
+      localStorage.removeItem(key);
     localStorage.removeItem("distributor_verified_email");
     localStorage.removeItem("distributor_email_verified");
     localStorage.removeItem("distributor_email");
@@ -448,213 +503,271 @@ export const IdentityStep: React.FC<StepProps> = ({
 
   // ========== MOBILE OTP FUNCTIONS ==========
   const handleSendMobileOTP = async () => {
-    if (!mobileInput || mobileInput.length < 10) {
-      setMobileError("Please enter a valid 10-digit mobile number");
+    if (!emailReady) {
+      setMobileError("Please verify your email address first.");
       return;
     }
-
-    const formattedMobile = mobileInput.startsWith("+")
-      ? mobileInput
-      : "+91" + mobileInput.replace(/^0+/, "");
-
+    if (!isValidMobile(mobileInput)) {
+      setMobileError("Please enter a valid 10-digit Indian mobile number.");
+      return;
+    }
+    if (!tempToken) {
+      setMobileError(
+        "Email verification session expired. Please go back and verify your email again.",
+      );
+      return;
+    }
+    if (
+      mobileReady ||
+      isNavigating ||
+      isSubmitting ||
+      isHydrating ||
+      stepError ||
+      mobileResendTimer > 0 ||
+      !beginRequest()
+    )
+      return;
     setIsMobileOtpSending(true);
     setMobileError("");
-
+    setShowMobileOtp(false);
+    setMobileOtpInput("");
     try {
-      const requestData: any = { phone: formattedMobile, type: "phone" };
-      if (tempToken && !(isMobileVerified && isEmailVerified))
-        requestData.temp_token = tempToken;
-
-      const response = await sendOTP(requestData).unwrap();
-
+      const response = await sendOTP({
+        phone: "+91" + mobileInput,
+        type: "phone",
+        temp_token: tempToken,
+      } as any).unwrap();
+      if (!mountedRef.current) return;
       if (response.status) {
         setShowMobileOtp(true);
         setMobileResendTimer(60);
-        setMobileOtpInput("");
         if (response.temp_token) {
           setTempToken(response.temp_token);
           localStorage.setItem("distributor_temp_token", response.temp_token);
         }
-        dispatch(showToast({ message: response.message, type: "success" }));
-      } else {
-        setMobileError(response.message || "Failed to send OTP");
-      }
+        dispatch(
+          showToast({
+            message: response.message || "Mobile OTP sent successfully",
+            type: "success",
+          }),
+        );
+      } else
+        setMobileError(
+          verificationMessage(response, "phone", "Failed to send mobile OTP"),
+        );
     } catch (error: unknown) {
-      setMobileError(readCaughtMessage(error, "data", "message") || "Failed to send OTP");
+      if (mountedRef.current)
+        setMobileError(
+          verificationMessage(error, "phone", "Failed to send mobile OTP"),
+        );
     } finally {
-      setIsMobileOtpSending(false);
+      if (mountedRef.current) setIsMobileOtpSending(false);
+      endRequest();
     }
   };
 
   const handleVerifyMobileOTP = async () => {
-    if (!mobileOtpInput || mobileOtpInput.length < 6) {
-      setMobileError("Please enter a valid 6-digit OTP");
+    if (!emailReady) {
+      setMobileError("Please verify your email address first.");
       return;
     }
-
-    const formattedMobile = mobileInput.startsWith("+")
-      ? mobileInput
-      : "+91" + mobileInput.replace(/^0+/, "");
-
+    if (!showMobileOtp || !/^\d{6}$/.test(mobileOtpInput)) {
+      setMobileError("Please enter a valid 6-digit OTP.");
+      return;
+    }
+    if (!tempToken || !isValidMobile(mobileInput)) {
+      setMobileError("Please request a fresh mobile OTP.");
+      return;
+    }
+    if (
+      mobileReady ||
+      isNavigating ||
+      isSubmitting ||
+      isHydrating ||
+      stepError ||
+      !beginRequest()
+    )
+      return;
     setIsMobileVerifying(true);
     setMobileError("");
-
     try {
-      const requestData: any = { phone: formattedMobile, otp: mobileOtpInput };
-      if (tempToken) requestData.temp_token = tempToken;
-
-      const response = await verifyPhoneOTP(requestData).unwrap();
-
+      const response = await verifyPhoneOTP({
+        phone: "+91" + mobileInput,
+        otp: mobileOtpInput,
+        temp_token: tempToken,
+      } as any).unwrap();
+      if (!mountedRef.current) return;
       if (response.status) {
+        setVerifiedMobile(mobileInput);
         setIsMobileVerified(true);
-        setIsMobileVerifiedFromAPI(false); // Manually verified
         setShowMobileOtp(false);
         onChange({ target: { name: "mobile", value: mobileInput } } as any);
         localStorage.setItem("distributor_verified_phone", mobileInput);
         localStorage.setItem("distributor_phone_verified", "true");
-
         if (response.temp_token) {
           setTempToken(response.temp_token);
           localStorage.setItem("distributor_temp_token", response.temp_token);
         }
-        if (isEmailVerified) {
-          localStorage.removeItem("distributor_temp_token");
-          setTempToken("");
-        }
         dispatch(
           showToast({
-            message: "Mobile verified successfully",
+            message:
+              "Mobile verified successfully. Complete your personal information to continue.",
             type: "success",
           }),
         );
-      } else {
-        setMobileError(response.message || "Invalid OTP");
-      }
+      } else
+        setMobileError(verificationMessage(response, "otp", "Invalid OTP"));
     } catch (error: unknown) {
-      setMobileError(readCaughtMessage(error, "data", "message") || "Failed to verify OTP");
+      if (mountedRef.current)
+        setMobileError(
+          verificationMessage(error, "otp", "Failed to verify mobile OTP"),
+        );
     } finally {
-      setIsMobileVerifying(false);
+      if (mountedRef.current) setIsMobileVerifying(false);
+      endRequest();
     }
   };
 
   // ========== EMAIL OTP FUNCTIONS ==========
   const handleSendEmailOTP = async () => {
-    if (!emailInput || !emailInput.includes("@")) {
-      setEmailError("Please enter a valid email address");
+    const email = normalizeEmail(emailInput);
+    if (!isValidEmail(email)) {
+      setEmailError("Please enter a valid email address.");
       return;
     }
-
+    if (
+      emailReady ||
+      isNavigating ||
+      isSubmitting ||
+      emailResendTimer > 0 ||
+      !beginRequest()
+    )
+      return;
     setIsEmailOtpSending(true);
     setEmailError("");
-
+    setStepError("");
+    setShowEmailOtp(false);
+    setEmailOtpInput("");
+    setIsMobileVerified(false);
+    setVerifiedMobile("");
+    setShowMobileOtp(false);
+    setMobileOtpInput("");
+    setMobileError("");
+    setMobileResendTimer(0);
+    for (const key of [
+      "distributor_verified_email",
+      "distributor_email_verified",
+      "distributor_verified_phone",
+      "distributor_phone_verified",
+      "distributor_temp_token",
+    ])
+      localStorage.removeItem(key);
+    setTempToken("");
     try {
-      const requestData: any = { email: emailInput, type: "email" };
-      if (tempToken && !(isMobileVerified && isEmailVerified))
-        requestData.temp_token = tempToken;
-
-      const response = await sendOTP(requestData).unwrap();
-
+      // Start email verification independently; do not reuse an unrelated saved draft token.
+      const response = await sendOTP({ email, type: "email" } as any).unwrap();
+      if (!mountedRef.current) return;
       if (response.status) {
         setShowEmailOtp(true);
         setEmailResendTimer(60);
-        setEmailOtpInput("");
         if (response.temp_token) {
           setTempToken(response.temp_token);
           localStorage.setItem("distributor_temp_token", response.temp_token);
         }
         dispatch(
-          showToast({ message: "OTP sent to " + emailInput, type: "success" }),
+          showToast({
+            message: response.message || "Email OTP sent successfully",
+            type: "success",
+          }),
         );
-      } else {
-        setEmailError(response.message || "Failed to send OTP");
-      }
+      } else
+        setEmailError(
+          verificationMessage(response, "email", "Failed to send email OTP"),
+        );
     } catch (error: unknown) {
-      setEmailError(readCaughtMessage(error, "data", "message") || "Failed to send OTP");
+      if (mountedRef.current)
+        setEmailError(
+          verificationMessage(error, "email", "Failed to send email OTP"),
+        );
     } finally {
-      setIsEmailOtpSending(false);
+      if (mountedRef.current) setIsEmailOtpSending(false);
+      endRequest();
     }
   };
 
   const handleVerifyEmailOTP = async () => {
-    if (!emailOtpInput || emailOtpInput.length < 6) {
-      setEmailError("Please enter a valid 6-digit OTP");
+    const email = normalizeEmail(emailInput);
+    if (
+      !showEmailOtp ||
+      !/^\d{6}$/.test(emailOtpInput) ||
+      !isValidEmail(email)
+    ) {
+      setEmailError("Please enter a valid 6-digit email OTP.");
       return;
     }
-
+    if (emailReady || isNavigating || isSubmitting || !beginRequest()) return;
     setIsEmailVerifying(true);
     setEmailError("");
-
     try {
-      const requestData: any = { email: emailInput, otp: emailOtpInput };
-      if (tempToken) requestData.temp_token = tempToken;
-
-      const response = await verifyEmailOTP(requestData).unwrap();
-
+      const response = await verifyEmailOTP({
+        email,
+        otp: emailOtpInput,
+        ...(tempToken ? { temp_token: tempToken } : {}),
+      } as any).unwrap();
+      if (!mountedRef.current) return;
       if (response.status) {
+        const nextToken = response.temp_token || tempToken;
+        if (!nextToken) {
+          setEmailError(
+            "Email verification session could not be established. Please request a new OTP.",
+          );
+          setShowEmailOtp(false);
+          setEmailResendTimer(0);
+          return;
+        }
+        setTempToken(nextToken);
+        localStorage.setItem("distributor_temp_token", nextToken);
+        setVerifiedEmail(email);
         setIsEmailVerified(true);
-        setIsEmailVerifiedFromAPI(false); // Manually verified
         setShowEmailOtp(false);
-        onChange({ target: { name: "email", value: emailInput } } as any);
-        localStorage.setItem("distributor_verified_email", emailInput);
+        onChange({ target: { name: "email", value: email } } as any);
+        localStorage.setItem("distributor_verified_email", email);
         localStorage.setItem("distributor_email_verified", "true");
-
-        if (response.temp_token) {
-          setTempToken(response.temp_token);
-          localStorage.setItem("distributor_temp_token", response.temp_token);
-        }
-        if (isMobileVerified) {
-          localStorage.removeItem("distributor_temp_token");
-          setTempToken("");
-        }
-        dispatch(
-          showToast({
-            message: "Email verified successfully",
-            type: "success",
-          }),
-        );
-      } else {
-        setEmailError(response.message || "Invalid OTP");
-      }
+        await fetchStepData(email);
+        if (mountedRef.current)
+          dispatch(
+            showToast({
+              message:
+                "Email verified successfully. Continue with mobile verification.",
+              type: "success",
+            }),
+          );
+      } else setEmailError(verificationMessage(response, "otp", "Invalid OTP"));
     } catch (error: unknown) {
-      setEmailError(readCaughtMessage(error, "data", "message") || "Failed to verify OTP");
+      if (mountedRef.current)
+        setEmailError(
+          verificationMessage(error, "otp", "Failed to verify email OTP"),
+        );
     } finally {
-      setIsEmailVerifying(false);
+      if (mountedRef.current) setIsEmailVerifying(false);
+      endRequest();
     }
   };
 
   // ========== SUBMIT STEP 1 (WITH RACE CONDITION FIX) ==========
   const handleSubmit = async () => {
-    // Guard: Agar already navigating hai, toh kuch mat karo
-    if (hasNavigatedRef.current || isNavigating) {
-      console.log("⏭️ Navigation already in progress, ignoring");
+    if (hasNavigatedRef.current || isNavigating || isSubmitting || contactBusy)
+      return;
+    if (!emailReady) {
+      setEmailError("Please verify your email address first.");
       return;
     }
-
+    if (!mobileReady) {
+      setMobileError("Please verify your mobile number first.");
+      return;
+    }
+    if (stepError || ageError) return;
     setPasswordMatchError("");
-
-    // ✅ Check if we can bypass POST API (Direct Next)
-    const isEverythingAlreadyVerified =
-      isDataLoadedFromAPI &&
-      apiFields.full_name &&
-      apiFields.date_of_birth &&
-      apiFields.password &&
-      isEmailVerified &&
-      isMobileVerified &&
-      isEmailVerifiedFromAPI && // ✅ Only bypass if verified by API
-      isMobileVerifiedFromAPI; // ✅ Only bypass if verified by API
-
-    if (isEverythingAlreadyVerified) {
-      hasNavigatedRef.current = true;
-      setIsNavigating(true);
-      dispatch(
-        showToast({
-          message: "All details already verified. Proceeding...",
-          type: "success",
-        }),
-      );
-      onNext();
-      return;
-    }
 
     // Standard Validation if not bypassing
     if (!data.full_name)
@@ -666,46 +779,27 @@ export const IdentityStep: React.FC<StepProps> = ({
         showToast({ message: "Date of birth is required", type: "error" }),
       );
 
-    if (!isDataLoadedFromAPI) {
-      if (!data.password || data.password !== data.confirm_password) {
-        return dispatch(
-          showToast({
-            message: "Passwords do not match or are empty",
-            type: "error",
-          }),
-        );
-      }
-    } else if (data.password && data.password !== existingPassword) {
-      if (data.password !== data.confirm_password) {
-        return dispatch(
-          showToast({ message: "Passwords do not match", type: "error" }),
-        );
-      }
+    if (
+      !data.password ||
+      data.password.length < 8 ||
+      data.password !== data.confirm_password
+    ) {
+      return dispatch(
+        showToast({
+          message: "Enter a valid password and matching confirmation.",
+          type: "error",
+        }),
+      );
     }
-
-    if (!isMobileVerified)
-      return dispatch(
-        showToast({
-          message: "Please verify your mobile number first",
-          type: "error",
-        }),
-      );
-    if (!isEmailVerified)
-      return dispatch(
-        showToast({
-          message: "Please verify your email address first",
-          type: "error",
-        }),
-      );
+    if (!beginRequest()) return;
 
     setIsSubmitting(true);
+    setSubmitError("");
 
     try {
-      const formattedMobile = mobileInput.startsWith("+")
-        ? mobileInput
-        : "+91" + mobileInput.replace(/^0+/, "");
+      const formattedMobile = "+91" + verifiedMobile;
       const requestData: any = {
-        email: emailInput,
+        email: verifiedEmail,
         full_name: data.full_name,
         phone: formattedMobile,
         date_of_birth: data.date_of_birth,
@@ -714,15 +808,11 @@ export const IdentityStep: React.FC<StepProps> = ({
         account_type: "distributor",
       };
 
-      if (
-        data.password &&
-        (!isDataLoadedFromAPI || data.password !== existingPassword)
-      ) {
-        requestData.password = data.password;
-        requestData.password_confirmation = data.confirm_password;
-      }
+      requestData.password = data.password;
+      requestData.password_confirmation = data.confirm_password;
 
       const response = await step1Personal(requestData).unwrap();
+      if (!mountedRef.current) return;
 
       if (response.status) {
         localStorage.removeItem("distributor_temp_token");
@@ -744,8 +834,7 @@ export const IdentityStep: React.FC<StepProps> = ({
         // ✅ LOCK UI FIRST
         setIsNavigating(true);
 
-        // ✅ Await API before navigating so UI is in sync
-        await fetchStepData();
+        // Step 1 POST is authoritative; do not bypass it via historical GET flags.
 
         // ✅ Navigate only once, no setTimeout
         if (!hasNavigatedRef.current) {
@@ -759,9 +848,16 @@ export const IdentityStep: React.FC<StepProps> = ({
           onNext();
         }
       } else {
+        setSubmitError(
+          verificationMessage(response, "phone", "Failed to save data"),
+        );
         dispatch(
           showToast({
-            message: response.message || "Failed to save data",
+            message: verificationMessage(
+              response,
+              "phone",
+              "Failed to save data",
+            ),
             type: "error",
           }),
         );
@@ -774,9 +870,13 @@ export const IdentityStep: React.FC<StepProps> = ({
         if (validationErrors.length > 0)
           errorMessage = validationErrors.join(", ");
       }
-      dispatch(showToast({ message: errorMessage, type: "error" }));
+      if (mountedRef.current) {
+        dispatch(showToast({ message: errorMessage, type: "error" }));
+        setSubmitError(errorMessage);
+      }
     } finally {
-      setIsSubmitting(false);
+      if (mountedRef.current) setIsSubmitting(false);
+      endRequest();
       // Don't reset isNavigating so button stays locked
     }
   };
@@ -788,45 +888,29 @@ export const IdentityStep: React.FC<StepProps> = ({
     return false;
   };
 
-  // ✅ BUTTON ENABLE LOGIC
-  const isContinueEnabled = () => {
-    if (isSubmitting || isNavigating || ageError) return false;
+  // Continue requires current-session verification of both contacts.
+  const isContinueEnabled = () =>
+    !isSubmitting &&
+    !isNavigating &&
+    !contactBusy &&
+    !stepError &&
+    !ageError &&
+    emailReady &&
+    mobileReady &&
+    !!data.full_name &&
+    !!data.date_of_birth &&
+    !!data.password &&
+    data.password.length >= 8 &&
+    data.password === data.confirm_password &&
+    !passwordMatchError;
 
-    const isEverythingAlreadyVerified =
-      isDataLoadedFromAPI &&
-      apiFields.full_name &&
-      apiFields.date_of_birth &&
-      apiFields.password &&
-      isEmailVerified &&
-      isMobileVerified &&
-      isEmailVerifiedFromAPI &&
-      isMobileVerifiedFromAPI;
-
-    // Bypass logic: Directly enable if all details are from API and verified by API
-    if (isEverythingAlreadyVerified) return true;
-
-    // Standard logic for manual filling
-    const hasRequiredFields = data.full_name && data.date_of_birth;
-
-    if (!isMobileVerified || !isEmailVerified || !hasRequiredFields)
-      return false;
-
-    if (!isDataLoadedFromAPI || !apiFields.password) {
-      if (
-        !data.password ||
-        data.password !== data.confirm_password ||
-        passwordMatchError
-      ) {
-        return false;
-      }
-    } else if (data.password && data.password !== existingPassword) {
-      if (data.password !== data.confirm_password || passwordMatchError) {
-        return false;
-      }
-    }
-
-    return true;
-  };
+  const pendingMessage = !emailReady
+    ? "Verify your email address to unlock mobile verification."
+    : contactBusy && !mobileReady
+      ? "Please wait while verification is in progress."
+      : !mobileReady
+        ? "Email verified. Enter and verify your mobile number to continue."
+        : "Both contact details verified. Complete your personal information to continue.";
 
   return (
     <>
@@ -866,7 +950,7 @@ export const IdentityStep: React.FC<StepProps> = ({
                   {isLoadingStepData && (
                     <div className="flex items-center justify-start gap-2 mt-2 text-xs sm:text-sm text-gray-500">
                       <Loader2 className="w-3 sm:w-4 h-3 sm:h-4 animate-spin" />
-                      Loading your data...
+                      Loading your registration details...
                     </div>
                   )}
                   {isDataLoadedFromAPI && (
@@ -879,7 +963,7 @@ export const IdentityStep: React.FC<StepProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowConfirmModal(true)}
-                  disabled={isNavigating}
+                  disabled={isNavigating || contactBusy || isSubmitting}
                   className="group flex-shrink-0 flex items-center justify-center gap-1 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full border border-[var(--gold)]/40 bg-[#FFFBEF] text-xs sm:text-sm font-semibold text-[var(--gold-deep)] hover:bg-[var(--gold)] hover:text-[var(--navy)] hover:border-[var(--gold)] shadow-sm hover:shadow-md transition-all duration-200 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <PlusCircle className="w-3 sm:w-4 h-3 sm:h-4" />
@@ -899,12 +983,12 @@ export const IdentityStep: React.FC<StepProps> = ({
                     <Mail className="w-3.5 sm:w-4 h-3.5 sm:h-4 flex-shrink-0" />
                     <span className="font-medium truncate">
                       {data.email}
-                      {!isEmailVerified && (
+                      {!emailReady && (
                         <span className="ml-1 sm:ml-2 text-amber-600 font-normal">
                           (Verify below)
                         </span>
                       )}
-                      {isEmailVerified && (
+                      {emailReady && (
                         <span className="ml-1 sm:ml-2 text-green-600 font-normal flex items-center gap-0.5 sm:gap-1">
                           <CheckCircle className="w-3 sm:w-3.5 h-3 sm:h-3.5" />
                           <span className="hidden xs:inline">Verified</span>
@@ -923,7 +1007,7 @@ export const IdentityStep: React.FC<StepProps> = ({
                   <h3 className="text-sm sm:text-base font-semibold text-gray-800">
                     Email Verification
                   </h3>
-                  {isEmailVerified && (
+                  {emailReady && (
                     <span className="ml-auto flex items-center gap-0.5 sm:gap-1 text-xs sm:text-sm text-green-600 font-medium">
                       <CheckCircle className="w-3 sm:w-4 h-3 sm:h-4" />
                       <span className="hidden xs:inline">Verified</span>
@@ -932,7 +1016,7 @@ export const IdentityStep: React.FC<StepProps> = ({
                   )}
                 </div>
 
-                {isEmailVerified ? (
+                {emailReady ? (
                   <div className="flex items-center justify-between bg-green-50 rounded-xl p-3 border border-green-200">
                     <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                       <div className="w-6 sm:w-8 h-6 sm:h-8 rounded-full bg-green-100 flex items-center justify-center flex-shrink-0">
@@ -955,8 +1039,8 @@ export const IdentityStep: React.FC<StepProps> = ({
                         label="Email Address"
                         type="email"
                         value={emailInput}
-                        onChange={() => { }}
-                        error={emailError}
+                        onChange={() => {}}
+                        error=""
                         placeholder="Enter your email address"
                         helperText={
                           data.email
@@ -972,10 +1056,11 @@ export const IdentityStep: React.FC<StepProps> = ({
                           type="button"
                           onClick={handleSendEmailOTP}
                           disabled={
-                            isEmailOtpSending ||
-                            !emailInput ||
-                            !emailInput.includes("@") ||
-                            isNavigating
+                            contactBusy ||
+                            !isValidEmail(emailInput) ||
+                            emailResendTimer > 0 ||
+                            isNavigating ||
+                            isSubmitting
                           }
                           className="mt-2 w-full sm:w-auto sm:absolute sm:right-3 sm:top-14 sm:-translate-y-1/2 sm:mt-0 bg-[var(--gold)] hover:bg-[var(--gold-dark)] text-[var(--navy)] font-semibold px-4 py-2 rounded-lg text-xs sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                         >
@@ -1002,20 +1087,25 @@ export const IdentityStep: React.FC<StepProps> = ({
                                 setEmailError("");
                               }
                             }}
-                            error={emailError}
+                            error=""
                             placeholder="Enter 6-digit OTP"
                             className="w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 transition-all duration-200 text-sm sm:text-base sm:pr-[100px]"
-                            disabled={isEmailVerifying || isNavigating}
+                            disabled={
+                              isEmailVerifying ||
+                              isNavigating ||
+                              contactBusy ||
+                              isSubmitting
+                            }
                           />
 
                           <button
                             type="button"
                             onClick={handleVerifyEmailOTP}
                             disabled={
-                              isEmailVerifying ||
-                              !emailOtpInput ||
-                              emailOtpInput.length < 6 ||
-                              isNavigating
+                              contactBusy ||
+                              !/^\d{6}$/.test(emailOtpInput) ||
+                              isNavigating ||
+                              isSubmitting
                             }
                             className="mt-2 w-full sm:w-auto sm:mt-0 sm:absolute sm:right-3 sm:top-14 sm:-translate-y-1/2 bg-[var(--gold)] hover:bg-[var(--gold-dark)] text-[var(--navy)] font-semibold px-4 py-2 rounded-lg text-xs sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap sm:min-w-[70px]"
                           >
@@ -1032,8 +1122,9 @@ export const IdentityStep: React.FC<StepProps> = ({
                             onClick={handleSendEmailOTP}
                             disabled={
                               emailResendTimer > 0 ||
-                              isEmailOtpSending ||
-                              isNavigating
+                              contactBusy ||
+                              isNavigating ||
+                              isSubmitting
                             }
                             className="text-[10px] sm:text-sm text-[var(--gold-deep)] hover:text-[var(--gold-dark)] disabled:text-gray-400 disabled:cursor-not-allowed font-medium"
                           >
@@ -1046,6 +1137,21 @@ export const IdentityStep: React.FC<StepProps> = ({
                     )}
                   </div>
                 )}
+                {emailError && (
+                  <p
+                    role="alert"
+                    className="mt-3 text-xs sm:text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg p-3"
+                  >
+                    {emailError}
+                  </p>
+                )}
+                {!emailReady && !emailError && (
+                  <p role="status" className="mt-3 text-xs text-gray-600">
+                    {showEmailOtp
+                      ? "Enter the OTP sent to your email address."
+                      : "Verify your email before proceeding to mobile verification."}
+                  </p>
+                )}
               </div>
 
               {/* Mobile Verification Section */}
@@ -1055,7 +1161,7 @@ export const IdentityStep: React.FC<StepProps> = ({
                   <h3 className="text-sm sm:text-base font-semibold text-gray-800">
                     Mobile Verification
                   </h3>
-                  {isMobileVerified && (
+                  {mobileReady && (
                     <span className="ml-auto flex items-center gap-0.5 sm:gap-1 text-xs sm:text-sm text-green-600 font-medium">
                       <CheckCircle className="w-3 sm:w-4 h-3 sm:h-4" />
                       <span className="hidden xs:inline">Verified</span>
@@ -1064,7 +1170,16 @@ export const IdentityStep: React.FC<StepProps> = ({
                   )}
                 </div>
 
-                {isMobileVerified ? (
+                {!emailReady && (
+                  <div
+                    role="status"
+                    className="mb-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs sm:text-sm text-amber-800"
+                  >
+                    <Lock className="w-4 h-4 shrink-0" /> Verify your email
+                    address first to unlock mobile verification.
+                  </div>
+                )}
+                {mobileReady ? (
                   <div className="flex items-center justify-between bg-green-50 rounded-xl p-3 border border-green-200">
                     <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                       <div className="w-6 sm:w-8 h-6 sm:h-8 rounded-full bg-green-100 flex items-center justify-center flex-shrink-0">
@@ -1089,14 +1204,24 @@ export const IdentityStep: React.FC<StepProps> = ({
                         maxLength={10}
                         value={mobileInput}
                         onChange={(e) => {
-                          setMobileInput(e.target.value.replace(/\D/g, ""));
+                          if (mobileLocked || stepError || showMobileOtp)
+                            return;
+                          setMobileInput(
+                            e.target.value.replace(/\D/g, "").slice(0, 10),
+                          );
                           setMobileError("");
+                          setVerifiedMobile("");
+                          setIsMobileVerified(false);
                         }}
-                        error={mobileError}
+                        error=""
                         placeholder="Enter 10-digit mobile number"
-                        helperText="We'll send OTP to verify your number"
+                        helperText={
+                          !emailReady
+                            ? "Verify your email address first."
+                            : "We'll send OTP to verify your number"
+                        }
                         className="w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 transition-all duration-200 text-sm sm:text-base sm:pr-[110px]"
-                        disabled={isNavigating}
+                        disabled={mobileLocked || !!stepError || showMobileOtp}
                       />
 
                       {!showMobileOtp && (
@@ -1104,10 +1229,10 @@ export const IdentityStep: React.FC<StepProps> = ({
                           type="button"
                           onClick={handleSendMobileOTP}
                           disabled={
-                            isMobileOtpSending ||
-                            !mobileInput ||
-                            mobileInput.length < 10 ||
-                            isNavigating
+                            mobileLocked ||
+                            !!stepError ||
+                            !isValidMobile(mobileInput) ||
+                            mobileResendTimer > 0
                           }
                           className="mt-2 w-full sm:w-auto sm:mt-0 sm:absolute sm:right-3 sm:top-1/2 sm:-translate-y-1/2 bg-[var(--gold)] hover:bg-[var(--gold-dark)] text-[var(--navy)] font-semibold px-4 py-2 rounded-lg text-xs sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                         >
@@ -1120,7 +1245,7 @@ export const IdentityStep: React.FC<StepProps> = ({
                       )}
                     </div>
 
-                    {showMobileOtp && (
+                    {emailReady && showMobileOtp && (
                       <div className="space-y-2 sm:space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
                         <div className="relative">
                           <Input
@@ -1134,20 +1259,19 @@ export const IdentityStep: React.FC<StepProps> = ({
                                 setMobileError("");
                               }
                             }}
-                            error={mobileError}
+                            error=""
                             placeholder="Enter 6-digit OTP"
                             className="w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 transition-all duration-200 text-sm sm:text-base sm:pr-[90px]"
-                            disabled={isMobileVerifying || isNavigating}
+                            disabled={mobileLocked || !!stepError}
                           />
 
                           <button
                             type="button"
                             onClick={handleVerifyMobileOTP}
                             disabled={
-                              isMobileVerifying ||
-                              !mobileOtpInput ||
-                              mobileOtpInput.length < 6 ||
-                              isNavigating
+                              mobileLocked ||
+                              !!stepError ||
+                              !/^\d{6}$/.test(mobileOtpInput)
                             }
                             className="mt-2 w-full sm:w-auto sm:mt-0 sm:absolute sm:right-3 sm:top-14 sm:-translate-y-1/2 bg-[var(--gold)] hover:bg-[var(--gold-dark)] text-[var(--navy)] font-semibold px-4 py-2 rounded-lg text-xs sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap sm:min-w-[70px]"
                           >
@@ -1164,8 +1288,8 @@ export const IdentityStep: React.FC<StepProps> = ({
                             onClick={handleSendMobileOTP}
                             disabled={
                               mobileResendTimer > 0 ||
-                              isMobileOtpSending ||
-                              isNavigating
+                              mobileLocked ||
+                              !!stepError
                             }
                             className="text-[10px] sm:text-sm text-[var(--gold-deep)] hover:text-[var(--gold-dark)] disabled:text-gray-400 disabled:cursor-not-allowed font-medium"
                           >
@@ -1178,9 +1302,22 @@ export const IdentityStep: React.FC<StepProps> = ({
                     )}
                   </div>
                 )}
+                {mobileError && (
+                  <p
+                    role="alert"
+                    className="mt-3 text-xs sm:text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg p-3"
+                  >
+                    {mobileError}
+                  </p>
+                )}
+                {emailReady && !mobileReady && !mobileError && (
+                  <p role="status" className="mt-3 text-xs text-gray-600">
+                    {showMobileOtp
+                      ? "Enter the OTP sent to your mobile number."
+                      : "Enter your mobile number and verify it with OTP."}
+                  </p>
+                )}
               </div>
-
-
 
               {/* Other Form Fields */}
               <div className="space-y-3 sm:space-y-4">
@@ -1202,7 +1339,12 @@ export const IdentityStep: React.FC<StepProps> = ({
                       : "Must match your PAN card name"
                   }
                   className="w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 transition-all duration-200 text-sm sm:text-base"
-                  disabled={isFieldDisabled("full_name") || isNavigating}
+                  disabled={
+                    isFieldDisabled("full_name") ||
+                    isNavigating ||
+                    isSubmitting ||
+                    contactBusy
+                  }
                 />
 
                 <div className="space-y-1">
@@ -1216,13 +1358,13 @@ export const IdentityStep: React.FC<StepProps> = ({
                           <span className="flex-1 text-sm sm:text-base font-medium truncate">
                             {data.date_of_birth
                               ? new Date(data.date_of_birth).toLocaleDateString(
-                                "en-IN",
-                                {
-                                  day: "2-digit",
-                                  month: "2-digit",
-                                  year: "numeric",
-                                },
-                              )
+                                  "en-IN",
+                                  {
+                                    day: "2-digit",
+                                    month: "2-digit",
+                                    year: "numeric",
+                                  },
+                                )
                               : "Not provided"}
                           </span>
                           <Calendar className="w-3.5 sm:w-4 h-3.5 sm:h-4 text-gray-400 ml-2 flex-shrink-0" />
@@ -1246,7 +1388,10 @@ export const IdentityStep: React.FC<StepProps> = ({
                       }
                       required
                       disabled={
-                        isFieldDisabled("date_of_birth") || isNavigating
+                        isFieldDisabled("date_of_birth") ||
+                        isNavigating ||
+                        isSubmitting ||
+                        contactBusy
                       }
                     />
                   )}
@@ -1281,8 +1426,8 @@ export const IdentityStep: React.FC<StepProps> = ({
                       placeholder="Create a strong password"
                       helperText="Minimum 8 characters with uppercase, lowercase and number"
                       className="w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 transition-all duration-200 outline-none text-sm sm:text-base"
-                      required={!isDataLoadedFromAPI}
-                      disabled={isNavigating}
+                      required
+                      disabled={isNavigating || contactBusy || isSubmitting}
                     />
                   )}
                 </div>
@@ -1310,18 +1455,66 @@ export const IdentityStep: React.FC<StepProps> = ({
                       onChange={handlePasswordChange}
                       error={errors.confirm_password || passwordMatchError}
                       placeholder="Confirm your password"
-                      required={!isDataLoadedFromAPI}
+                      required
                       className="w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 transition-all duration-200 outline-none text-sm sm:text-base"
-                      disabled={isNavigating}
+                      disabled={isNavigating || contactBusy || isSubmitting}
                     />
                   )}
                 </div>
 
+                {stepError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+                  >
+                    {stepError}{" "}
+                    <button
+                      type="button"
+                      disabled={contactBusy || isNavigating}
+                      onClick={async () => {
+                        if (!emailReady || !beginRequest()) return;
+                        try {
+                          await fetchStepData(verifiedEmail);
+                        } finally {
+                          endRequest();
+                        }
+                      }}
+                      className="ml-1 underline font-semibold"
+                    >
+                      Retry
+                    </button>{" "}
+                    <button
+                      type="button"
+                      disabled={contactBusy || isNavigating}
+                      onClick={onBackToMobile}
+                      className="ml-1 underline font-semibold"
+                    >
+                      Back to Email
+                    </button>
+                  </div>
+                )}
+                {submitError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+                  >
+                    {submitError}
+                  </p>
+                )}
+                {!stepError && (
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    className={`text-xs sm:text-sm ${emailReady && mobileReady ? "text-green-700" : "text-amber-700"}`}
+                  >
+                    {pendingMessage}
+                  </p>
+                )}
                 <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 sm:gap-4 pt-3 sm:pt-4">
                   <button
                     type="button"
                     onClick={onBackToMobile}
-                    disabled={isNavigating}
+                    disabled={isNavigating || contactBusy || isSubmitting}
                     className="w-full sm:w-auto text-center text-gray-600 hover:text-gray-800 font-medium text-xs sm:text-sm transition-colors duration-200 py-2 sm:py-0 disabled:opacity-50"
                   >
                     Back to Email
@@ -1375,8 +1568,8 @@ export const IdentityStep: React.FC<StepProps> = ({
               Change Email Address
             </h3>
             <p className="text-xs sm:text-sm text-gray-500 text-center mb-4 sm:mb-6 font-medium">
-              Enter your new email address. You&apos;ll need to verify it again with
-              OTP.
+              Enter your new email address. You&apos;ll need to verify it again
+              with OTP.
             </p>
             <div className="space-y-3 sm:space-y-4">
               <Input
@@ -1404,7 +1597,9 @@ export const IdentityStep: React.FC<StepProps> = ({
                 <button
                   type="button"
                   onClick={handleConfirmEmailChange}
-                  disabled={!newEmailInput || !newEmailInput.includes("@")}
+                  disabled={
+                    contactBusy || isSubmitting || !isValidEmail(newEmailInput)
+                  }
                   className="w-full sm:flex-1 bg-[var(--gold)] hover:bg-[var(--gold-dark)] text-[var(--navy)] font-semibold py-2 sm:py-2.5 rounded-xl transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_8px_20px_-6px_rgba(249,199,68,0.4)] text-sm sm:text-base order-1 sm:order-2"
                 >
                   Change Email
@@ -1457,6 +1652,7 @@ export const IdentityStep: React.FC<StepProps> = ({
               <button
                 type="button"
                 onClick={handleNewRegistration}
+                disabled={contactBusy || isSubmitting || isNavigating}
                 className="w-full sm:flex-1 bg-red-500 hover:bg-red-600 text-white font-semibold py-2 sm:py-2.5 rounded-xl transition-colors duration-200 flex items-center justify-center gap-2 shadow-[0_8px_20px_-6px_rgba(239,68,68,0.5)] text-sm sm:text-base order-1 sm:order-2"
               >
                 <PlusCircle className="w-3.5 sm:w-4 h-3.5 sm:h-4" />
