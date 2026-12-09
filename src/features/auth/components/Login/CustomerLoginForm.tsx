@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
+import IdentityCorrectionModal from "@/components/common/IdentityCorrectionModal";
 import { useDispatch } from "react-redux";
 
 import { PhoneInput } from "@/components/common/PhoneInput";
 import ConstellationBackground from "@/components/common/ConstellationBackground";
 import { Logo } from "@/components/common/Logo";
-import { useRouter } from "next/navigation";
 import { useSendOTPMutation } from "@/lib/redux/api/authApi";
 import { showToast } from "@/lib/slices/toastSlice";
 
@@ -23,6 +23,42 @@ import {
   UserCog,
   Zap,
 } from "lucide-react";
+
+const normalizeIndianPhone = (value: string): string => {
+  if (!/^[+0-9\s().-]+$/.test(value.trim())) return "";
+  let digits = value.replace(/\D/g, "");
+  if (digits.length === 14 && digits.startsWith("0091"))
+    digits = digits.slice(4);
+  else if (digits.length === 12 && digits.startsWith("91"))
+    digits = digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith("0"))
+    digits = digits.slice(1);
+  return /^[6-9]\d{9}$/.test(digits) ? `+91${digits}` : "";
+};
+
+const customerError = (value: unknown, fallback: string): string => {
+  const error = value as {
+    status?: number | string;
+    data?: {
+      message?: string;
+      errors?: Record<string, string[] | string>;
+      code?: string;
+    };
+    message?: string;
+    errors?: Record<string, string[] | string>;
+  } | null;
+  if (error?.status === 429)
+    return "Too many attempts. Please try again later.";
+  const body = error?.data ?? error;
+  const first = Object.values(body?.errors ?? {})
+    .flat()
+    .find((v) => typeof v === "string" && v.trim());
+  return (
+    (typeof body?.message === "string" && body.message.trim()) ||
+    first ||
+    fallback
+  );
+};
 
 const theme = {
   font: "'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif",
@@ -64,87 +100,83 @@ const STAR_POINTS: StarPoint[] = [
 export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
   onOTPSent,
 }) => {
-  const router = useRouter();
   const dispatch = useDispatch();
 
   const [phoneNumber, setPhoneNumber] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [correctionOpen, setCorrectionOpen] = useState(false);
+  const [conflictPhone, setConflictPhone] = useState("");
+  const [notice, setNotice] = useState("");
   const [sendOTP, { isLoading }] = useSendOTPMutation();
+  const sendingRef = useRef(false);
 
   // =========================================================
   // NORMALIZE PHONE
   // =========================================================
 
-  const normalizePhone = (value: string): string => {
-    const digits = value.replace(/\D/g, "");
-
-    // 10 digit Indian number -> +919876543210
-    if (digits.length === 10) return `+91${digits}`;
-
-    // 919876543210 -> +919876543210
-    if (digits.length === 12 && digits.startsWith("91")) {
-      return `+${digits}`;
-    }
-
-    return digits;
-  };
-
-  // =========================================================
-  // HANDLE SUBMIT
-  // =========================================================
-
+  // Keep the existing combined sign-in / first-time registration endpoint.
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (sendingRef.current || isLoading) return;
     setError(null);
-
-    const rawDigits = phoneNumber.replace(/\D/g, "");
-    const isValidIndianPhone =
-      rawDigits.length === 10 ||
-      (rawDigits.length === 12 && rawDigits.startsWith("91"));
-
-    if (!isValidIndianPhone) {
-      const errorMsg = "Please enter a valid 10-digit phone number";
-      setError(errorMsg);
-      dispatch(showToast({ message: errorMsg, type: "error" }));
+    setNotice("");
+    setConflictPhone("");
+    const cleanPhone = normalizeIndianPhone(phoneNumber);
+    if (!cleanPhone) {
+      const message = "Please enter a valid 10-digit Indian mobile number.";
+      setError(message);
+      dispatch(showToast({ message, type: "error" }));
       return;
     }
-
-    const cleanPhone = normalizePhone(phoneNumber);
-
+    sendingRef.current = true;
     try {
       const result = await sendOTP({ phone: cleanPhone }).unwrap();
-
-      if (result.status === true) {
-        dispatch(
-          showToast({
-            message: result.message || "OTP sent successfully!",
-            type: "success",
-          }),
+      if (result.status !== true) {
+        const message = customerError(
+          result,
+          "Unable to send OTP. Please try again.",
         );
-
-        // OTP sent does not mean the customer is logged in. Do not update
-        // ik_active_account here. Header updates it after auth_token is
-        // saved by the OTP verification/login flow.
-        onOTPSent?.(cleanPhone, {
-          otp: result.otp,
-          accountType: result.account_type,
-          isRegistered: result.is_registered,
-          message: result.message,
-        });
-      } else {
-        const errorMsg =
-          result.message || "Failed to send OTP. Please try again.";
-        setError(errorMsg);
-        dispatch(showToast({ message: errorMsg, type: "error" }));
+        setError(message);
+        dispatch(showToast({ message, type: "error" }));
+        return;
       }
-    } catch (err: any) {
-      const errorMsg =
-        err?.data?.message ||
-        err?.error ||
-        "Network error. Please check your connection and try again.";
-
-      setError(errorMsg);
-      dispatch(showToast({ message: errorMsg, type: "error" }));
+      // Discard previous registration proof before starting a new OTP flow.
+      for (const storage of [sessionStorage, localStorage]) {
+        storage.removeItem("temp_token");
+        storage.removeItem("verified_phone");
+        storage.removeItem("customer_otp");
+      }
+      dispatch(
+        showToast({
+          message: result.message || "OTP sent successfully!",
+          type: "success",
+        }),
+      );
+      onOTPSent?.(cleanPhone, {
+        accountType: result.account_type,
+        isRegistered: result.is_registered,
+        message: result.message,
+      });
+    } catch (err: unknown) {
+      const e = err as { data?: { code?: string } } | null;
+      if (
+        [
+          "DUPLICATE_PHONE",
+          "ACCOUNT_RECOVERY_REQUIRED",
+          "HISTORICAL_IDENTITY_CONFLICT",
+        ].includes(e?.data?.code || "")
+      ) {
+        setConflictPhone(cleanPhone);
+        setCorrectionOpen(true);
+      }
+      const message = customerError(
+        err,
+        "Unable to send OTP. Please try again.",
+      );
+      setError(message);
+      dispatch(showToast({ message, type: "error" }));
+    } finally {
+      sendingRef.current = false;
     }
   };
 
@@ -314,7 +346,9 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
               <div className="relative z-10 grid grid-cols-2 gap-4 border-t border-white/5 pt-4 text-xs">
                 <div>
                   <p className="text-lg font-semibold text-white">12K+</p>
-                  <p className="text-[10px] text-[#5C6B80]">Trusted Retailers</p>
+                  <p className="text-[10px] text-[#5C6B80]">
+                    Trusted Retailers
+                  </p>
                 </div>
                 <div className="border-l border-white/5 pl-4">
                   <p className="flex items-center gap-1 text-lg font-semibold text-white">
@@ -374,10 +408,46 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
               {error && (
                 <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50/80 p-3 text-xs font-medium text-red-700 backdrop-blur-sm sm:mb-5 sm:gap-3 sm:rounded-2xl sm:p-4 sm:text-sm">
                   <span className="flex-shrink-0 text-base sm:text-lg">❌</span>
-                  <span className="break-words">{error}</span>
+                  <span role="alert" className="break-words">
+                    {error}
+                  </span>
                 </div>
               )}
 
+              {notice && (
+                <p
+                  role="status"
+                  className="mb-4 rounded-xl bg-green-50 p-3 text-sm text-green-800"
+                >
+                  {notice}
+                </p>
+              )}
+              {conflictPhone && (
+                <button
+                  type="button"
+                  onClick={() => setCorrectionOpen(true)}
+                  className="mb-4 w-full rounded-xl border border-[#C9922A] p-3 text-sm font-semibold"
+                >
+                  Verify and update mobile number
+                </button>
+              )}
+              {correctionOpen && (
+                <IdentityCorrectionModal
+                  phone={conflictPhone || undefined}
+                  onClose={() => setCorrectionOpen(false)}
+                  onCompleted={(remaining) => {
+                    setCorrectionOpen(false);
+                    setConflictPhone("");
+                    setPhoneNumber("");
+                    setError(null);
+                    setNotice(
+                      remaining.length
+                        ? "Contact updated. Contact support to resolve remaining conflicts."
+                        : "Contact updated. Sign in again using your registered mobile number.",
+                    );
+                  }}
+                />
+              )}
               {/* FORM */}
               <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
                 {/* PHONE */}
@@ -385,7 +455,12 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
                   <PhoneInput
                     label="Phone Number"
                     value={phoneNumber}
-                    onChange={(value) => setPhoneNumber(value)}
+                    onChange={(value) => {
+                      setPhoneNumber(value);
+                      setError(null);
+                      setConflictPhone("");
+                      setNotice("");
+                    }}
                     error={error || undefined}
                     placeholder="Enter your 10-digit number"
                   />
@@ -394,15 +469,7 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
                 {/* SEND OTP */}
                 <button
                   type="submit"
-                  disabled={
-                    isLoading ||
-                    !phoneNumber ||
-                    !(
-                      phoneNumber.replace(/\D/g, "").length === 10 ||
-                      (phoneNumber.replace(/\D/g, "").length === 12 &&
-                        phoneNumber.replace(/\D/g, "").startsWith("91"))
-                    )
-                  }
+                  disabled={isLoading || !normalizeIndianPhone(phoneNumber)}
                   className="group relative flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-[var(--gold)] text-sm font-semibold text-[var(--navy)] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.5)] transition-all duration-200 hover:bg-[var(--gold-dark)] hover:shadow-[0_12px_28px_-8px_rgba(249,199,68,0.6)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 sm:h-14 sm:text-base"
                 >
                   {isLoading ? (
@@ -438,6 +505,16 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
                   )}
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConflictPhone("");
+                    setCorrectionOpen(true);
+                  }}
+                  className="w-full text-sm font-medium text-[#C9922A] underline"
+                >
+                  Have a correction code from support?
+                </button>
                 {/* SECURITY */}
                 <div className="flex items-center justify-center gap-2 pt-1 sm:pt-2">
                   <Shield className="h-3 w-3 text-gray-400 sm:h-3.5 sm:w-3.5" />
@@ -501,12 +578,54 @@ function RouteMotif() {
         strokeWidth="1.5"
         strokeDasharray="3 8"
       />
-      <circle className="route-node" style={{ animationDelay: "0s" }} cx="40" cy="250" r="4" fill="#F9C744" />
-      <circle className="route-node" style={{ animationDelay: "0.7s" }} cx="140" cy="90" r="4" fill="#F9C744" />
-      <circle className="route-node" style={{ animationDelay: "1.4s" }} cx="280" cy="70" r="4" fill="#F9C744" />
-      <circle className="route-node" style={{ animationDelay: "2.1s" }} cx="90" cy="210" r="4" fill="#F9C744" />
-      <circle className="route-node" style={{ animationDelay: "1.1s" }} cx="130" cy="280" r="4" fill="#F9C744" />
-      <circle className="route-node" style={{ animationDelay: "1.8s" }} cx="60" cy="60" r="4" fill="#F9C744" />
+      <circle
+        className="route-node"
+        style={{ animationDelay: "0s" }}
+        cx="40"
+        cy="250"
+        r="4"
+        fill="#F9C744"
+      />
+      <circle
+        className="route-node"
+        style={{ animationDelay: "0.7s" }}
+        cx="140"
+        cy="90"
+        r="4"
+        fill="#F9C744"
+      />
+      <circle
+        className="route-node"
+        style={{ animationDelay: "1.4s" }}
+        cx="280"
+        cy="70"
+        r="4"
+        fill="#F9C744"
+      />
+      <circle
+        className="route-node"
+        style={{ animationDelay: "2.1s" }}
+        cx="90"
+        cy="210"
+        r="4"
+        fill="#F9C744"
+      />
+      <circle
+        className="route-node"
+        style={{ animationDelay: "1.1s" }}
+        cx="130"
+        cy="280"
+        r="4"
+        fill="#F9C744"
+      />
+      <circle
+        className="route-node"
+        style={{ animationDelay: "1.8s" }}
+        cx="60"
+        cy="60"
+        r="4"
+        fill="#F9C744"
+      />
       <style>{`
         .route-node {
           animation: routePulse 3s ease-in-out infinite;

@@ -3,6 +3,10 @@
 "use client";
 
 import { getCustomerDomain } from "@/lib/appConfig";
+import IdentityCorrectionModal, {
+  readCorrectionChallenge,
+  type CorrectionChallenge,
+} from "@/components/common/IdentityCorrectionModal";
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { OTPInput } from "@/components/common/OTPInput";
@@ -24,8 +28,42 @@ import {
   Smartphone,
   Zap,
 } from "lucide-react";
-import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
 
+const normalizeIndianPhone = (value: string): string => {
+  if (!/^[+0-9\s().-]+$/.test(value.trim())) return "";
+  let digits = value.replace(/\D/g, "");
+  if (digits.length === 14 && digits.startsWith("0091"))
+    digits = digits.slice(4);
+  else if (digits.length === 12 && digits.startsWith("91"))
+    digits = digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith("0"))
+    digits = digits.slice(1);
+  return /^[6-9]\d{9}$/.test(digits) ? `+91${digits}` : "";
+};
+
+const customerError = (value: unknown, fallback: string): string => {
+  const error = value as {
+    status?: number | string;
+    data?: {
+      message?: string;
+      errors?: Record<string, string[] | string>;
+      code?: string;
+    };
+    message?: string;
+    errors?: Record<string, string[] | string>;
+  } | null;
+  if (error?.status === 429)
+    return "Too many attempts. Please try again later.";
+  const body = error?.data ?? error;
+  const first = Object.values(body?.errors ?? {})
+    .flat()
+    .find((v) => typeof v === "string" && v.trim());
+  return (
+    (typeof body?.message === "string" && body.message.trim()) ||
+    first ||
+    fallback
+  );
+};
 
 const theme = {
   font: "'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif",
@@ -135,6 +173,13 @@ export const CustomerOTPVerification: React.FC<
   const [isSuccess, setIsSuccess] = useState(false);
   const [redirectTarget, setRedirectTarget] = useState<string>("");
   const verificationInProgress = useRef(false);
+  const resendInProgress = useRef(false);
+  const completedRef = useRef(false);
+  const [recoveryRequired, setRecoveryRequired] = useState(false);
+  const [correction, setCorrection] = useState<CorrectionChallenge | null>(
+    null,
+  );
+  const [correctionOpen, setCorrectionOpen] = useState(false);
   const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [verifyOTP, { isLoading }] = useVerifyOTPMutation();
@@ -163,154 +208,169 @@ export const CustomerOTPVerification: React.FC<
   }, []);
 
   const handleVerifyOTP = async (otpValue: string) => {
-    if (verificationInProgress.current || isVerifying || isLoading) {
-      console.log("⚠️ Verification already in progress, skipping...");
+    if (
+      completedRef.current ||
+      verificationInProgress.current ||
+      resendInProgress.current ||
+      isVerifying ||
+      isLoading ||
+      isResending ||
+      isSuccess ||
+      recoveryRequired
+    )
+      return;
+    const phone = normalizeIndianPhone(phoneNumber);
+    if (!phone || !/^\d{6}$/.test(otpValue)) {
+      setError(
+        !phone
+          ? "Invalid mobile number. Go back and enter your number again."
+          : "Please enter a valid 6-digit OTP.",
+      );
       return;
     }
-
-    if (!otpValue || otpValue.length !== 6) {
-      setError("Please enter a valid 6-digit OTP");
-      return;
-    }
-
-    console.log("🔵🔵🔵 SENDING OTP VERIFICATION REQUEST");
-    console.log("📱 Phone:", phoneNumber);
-    console.log("🔑 OTP:", otpValue);
-
     verificationInProgress.current = true;
     setIsVerifying(true);
     setError(null);
-
     try {
-      const result = await verifyOTP({
-        phone: phoneNumber,
-        otp: otpValue,
-      }).unwrap();
-
-      console.log("✅ OTP verification API call successful:", result);
-
-      if (result.status === true) {
-        // ✅ Store phone number and temp token from response
-        if (result.phone) {
-          localStorage.setItem("verified_phone", result.phone);
-          sessionStorage.setItem("verified_phone", result.phone);
-          console.log("📱 Phone stored:", result.phone);
-        }
-
-        if (result.temp_token) {
-          localStorage.setItem("temp_token", result.temp_token);
-          sessionStorage.setItem("temp_token", result.temp_token);
-          console.log("🔑 Temp token stored");
-        }
-
-        // ✅ Check if user needs registration
-        if (result.requires_registration === true) {
-          console.log("📝 New user - needs registration, redirecting to registration...");
-          setRedirectTarget("registration");
-          setIsSuccess(true);
-
-          if (redirectTimerRef.current) {
-            clearTimeout(redirectTimerRef.current);
-          }
-
-          redirectTimerRef.current = setTimeout(() => {
-            const phoneToPass = result.phone || phoneNumber;
-            router.push(`/register?phone=${encodeURIComponent(phoneToPass)}`);
-          }, 1500);
-        } else {
-          // ✅ User is already registered - check token
-          console.log("👤 Existing user - checking token...");
-
-          // Check if token exists
-          const token = TokenManager.getAccessToken();
-
-          if (token) {
-            console.log("🔑 Token found, redirecting to home page...");
-            setRedirectTarget("home");
-            setIsSuccess(true);
-
-            if (redirectTimerRef.current) {
-              clearTimeout(redirectTimerRef.current);
-            }
-            redirectTimerRef.current = setTimeout(() => {
-              console.log("📍 Redirecting to home page...");
-              window.location.href = getCustomerDomain();
-            }, 1500);
-          } else {
-            // ✅ No token - user is registered but not logged in
-            // Redirect to login page instead of registration
-            console.log("🔑 No token found - redirecting to login page...");
-            setRedirectTarget("login");
-            setIsSuccess(true);
-
-            if (redirectTimerRef.current) {
-              clearTimeout(redirectTimerRef.current);
-            }
-            redirectTimerRef.current = setTimeout(() => {
-              console.log("📍 Redirecting to login page...");
-              router.push("/login");
-            }, 1500);
-          }
-        }
-      } else {
-        setError(result.message || "Invalid OTP. Please try again.");
-        verificationInProgress.current = false;
-        setIsVerifying(false);
-        setIsSuccess(false);
+      const result = await verifyOTP({ phone, otp: otpValue }).unwrap();
+      if (result.status !== true) {
+        setError(customerError(result, "Invalid OTP. Please try again."));
+        return;
       }
+      if (result.requires_registration === true) {
+        const confirmedPhone = normalizeIndianPhone(result.phone || "");
+        if (!result.temp_token || confirmedPhone !== phone) {
+          setError(
+            "Verification session could not be confirmed. Please request a new OTP.",
+          );
+          return;
+        }
+        // The temporary token and verified number must come from the same response.
+        for (const storage of [localStorage, sessionStorage]) {
+          storage.setItem("verified_phone", confirmedPhone);
+          storage.setItem("temp_token", result.temp_token);
+        }
+        completedRef.current = true;
+        setRedirectTarget("registration");
+        setIsSuccess(true);
+        redirectTimerRef.current = setTimeout(() => {
+          router.push(`/register?phone=${encodeURIComponent(confirmedPhone)}`);
+        }, 1500);
+        return;
+      }
+      // Never treat a stale token from an earlier account as a successful login.
+      const response = result as typeof result & {
+        token?: string;
+        access_token?: string;
+      };
+      const issuedToken = response.token || response.access_token;
+      if (
+        result.requires_registration !== false ||
+        !issuedToken ||
+        TokenManager.getAccessToken() !== issuedToken
+      ) {
+        setError(
+          "Unable to establish your login session. Please request a new OTP or contact support.",
+        );
+        return;
+      }
+      for (const storage of [localStorage, sessionStorage]) {
+        storage.removeItem("temp_token");
+        storage.removeItem("verified_phone");
+        storage.removeItem("customer_otp");
+      }
+      completedRef.current = true;
+      setRedirectTarget("home");
+      setIsSuccess(true);
+      redirectTimerRef.current = setTimeout(() => {
+        window.location.href = getCustomerDomain();
+      }, 1500);
     } catch (err: unknown) {
-      console.error("❌ OTP Verification Error:", err);
-      setError(readCaughtMessage(err, "data", "message") || "Invalid OTP. Please try again.");
+      const next = readCorrectionChallenge(err);
+      if (next) {
+        setCorrection(next);
+        setCorrectionOpen(true);
+        setRecoveryRequired(true);
+        setOtp("");
+        return;
+      }
+      const response = err as {
+        status?: number;
+        data?: { code?: string };
+      } | null;
+      if (
+        response?.status === 409 ||
+        [
+          "DUPLICATE_PHONE",
+          "ACCOUNT_RECOVERY_REQUIRED",
+          "CONTACT_OWNERSHIP_CONFLICT",
+        ].includes(response?.data?.code || "")
+      )
+        setRecoveryRequired(true);
+      setError(customerError(err, "Unable to verify OTP. Please try again."));
+    } finally {
       verificationInProgress.current = false;
       setIsVerifying(false);
-      setIsSuccess(false);
     }
   };
 
   const handleComplete = (value: string) => {
     setOtp(value);
-    if (
-      value.length === 6 &&
-      !verificationInProgress.current &&
-      !isVerifying &&
-      !isLoading
-    ) {
-      handleVerifyOTP(value);
-    }
+    if (/^\d{6}$/.test(value)) void handleVerifyOTP(value);
   };
 
   const handleVerifyClick = () => {
-    if (otp.length === 6) {
-      handleVerifyOTP(otp);
-    } else {
-      setError("Please enter a complete 6-digit OTP");
-    }
+    void handleVerifyOTP(otp);
   };
 
   const handleResend = async () => {
-    if (isResending) return;
-
+    if (
+      completedRef.current ||
+      !canResend ||
+      isResending ||
+      resendInProgress.current ||
+      verificationInProgress.current ||
+      isLoading ||
+      isVerifying ||
+      recoveryRequired ||
+      isSuccess
+    )
+      return;
+    const phone = normalizeIndianPhone(phoneNumber);
+    if (!phone) {
+      setError("Invalid mobile number. Please go back.");
+      return;
+    }
+    resendInProgress.current = true;
     setError(null);
     setOtp("");
-    setIsSuccess(false);
-    verificationInProgress.current = false;
-    setIsVerifying(false);
-
     try {
-      const result = await sendOTP({
-        phone: phoneNumber,
-      }).unwrap();
-
+      const result = await sendOTP({ phone }).unwrap();
       if (result.status === true) {
         setTimeLeft(30);
         setCanResend(false);
-        console.log("✅ OTP resent successfully!");
       } else {
-        setError(result.message || "Failed to resend OTP. Please try again.");
+        setError(
+          customerError(result, "Failed to resend OTP. Please try again."),
+        );
       }
     } catch (err: unknown) {
-      console.error("Resend OTP error:", err);
-      setError(readCaughtMessage(err, "data", "message") || "Failed to resend OTP. Please try again.");
+      const response = err as {
+        status?: number;
+        data?: { code?: string };
+      } | null;
+      if (
+        response?.status === 409 ||
+        [
+          "DUPLICATE_PHONE",
+          "ACCOUNT_RECOVERY_REQUIRED",
+          "CONTACT_OWNERSHIP_CONFLICT",
+        ].includes(response?.data?.code || "")
+      )
+        setRecoveryRequired(true);
+      setError(customerError(err, "Failed to resend OTP. Please try again."));
+    } finally {
+      resendInProgress.current = false;
     }
   };
 
@@ -401,9 +461,9 @@ export const CustomerOTPVerification: React.FC<
                     key={i}
                     className="absolute w-1.5 h-1.5 bg-[#F9C744] rounded-full"
                     style={{
-                      top: `${((i * 37 + 11) % 101) / 101 * 100}%`,
-                      left: `${((i * 53 + 24) % 101) / 101 * 100}%`,
-                      animation: `pulse 3s ease-in-out ${((i * 69 + 37) % 101) / 101 * 3}s infinite`,
+                      top: `${(((i * 37 + 11) % 101) / 101) * 100}%`,
+                      left: `${(((i * 53 + 24) % 101) / 101) * 100}%`,
+                      animation: `pulse 3s ease-in-out ${(((i * 69 + 37) % 101) / 101) * 3}s infinite`,
                     }}
                   />
                 ))}
@@ -431,8 +491,8 @@ export const CustomerOTPVerification: React.FC<
                   </h2>
 
                   <p className="text-[#8291A6] text-sm leading-relaxed">
-                    We&apos;ve sent a 6-digit verification code to your phone. Enter
-                    it below to complete your verification.
+                    We&apos;ve sent a 6-digit verification code to your phone.
+                    Enter it below to complete your verification.
                   </p>
 
                   <div className="space-y-2.5">
@@ -535,7 +595,12 @@ export const CustomerOTPVerification: React.FC<
                       value={otp}
                       onChange={setOtp}
                       onComplete={handleComplete}
-                      disabled={isLoading || isVerifying}
+                      disabled={
+                        isLoading ||
+                        isVerifying ||
+                        isResending ||
+                        recoveryRequired
+                      }
                     />
                   </div>
 
@@ -544,15 +609,49 @@ export const CustomerOTPVerification: React.FC<
                       <span className="text-base sm:text-lg flex-shrink-0">
                         ❌
                       </span>
-                      <span className="break-words">{error}</span>
+                      <span role="alert" className="break-words">
+                        {error}
+                      </span>
                     </div>
                   )}
 
+                  {recoveryRequired && (
+                    <button
+                      type="button"
+                      className="mb-4 w-full rounded-xl border border-[#C9922A] p-3 text-sm font-semibold"
+                      onClick={() => setCorrectionOpen(true)}
+                    >
+                      Verify and update account details
+                    </button>
+                  )}
+                  {correctionOpen && (
+                    <IdentityCorrectionModal
+                      initial={correction}
+                      phone={phoneNumber}
+                      onClose={() => setCorrectionOpen(false)}
+                      onCompleted={(remaining) => {
+                        setCorrection(null);
+                        setCorrectionOpen(false);
+                        setRecoveryRequired(true);
+                        setError(
+                          remaining.length
+                            ? "Contact updated. Contact support for remaining conflicts."
+                            : "Contact updated. Return to login and sign in again.",
+                        );
+                      }}
+                    />
+                  )}
                   <div className="space-y-3 sm:space-y-4">
                     <button
                       type="button"
                       onClick={handleVerifyClick}
-                      disabled={otp.length !== 6 || isLoading || isVerifying}
+                      disabled={
+                        !/^\d{6}$/.test(otp) ||
+                        isLoading ||
+                        isVerifying ||
+                        isResending ||
+                        recoveryRequired
+                      }
                       className="w-full bg-[var(--gold)] hover:bg-[var(--gold-dark)] text-[var(--navy)] font-semibold h-12 sm:h-14 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-all duration-200 shadow-[0_8px_20px_-6px_rgba(249,199,68,0.5)] hover:shadow-[0_12px_28px_-8px_rgba(249,199,68,0.6)] active:scale-[0.98] text-sm sm:text-base"
                     >
                       {isLoading || isVerifying ? (
@@ -591,7 +690,7 @@ export const CustomerOTPVerification: React.FC<
                       <button
                         type="button"
                         onClick={onBack}
-                        disabled={isLoading || isVerifying}
+                        disabled={isLoading || isVerifying || isResending}
                         className="text-sm text-gray-500 hover:text-gray-700 transition-colors duration-200 flex items-center gap-1.5 font-medium disabled:opacity-50 disabled:cursor-not-allowed order-2 sm:order-1"
                       >
                         <ArrowLeft className="w-4 h-4" />
@@ -602,7 +701,12 @@ export const CustomerOTPVerification: React.FC<
                         <button
                           type="button"
                           onClick={handleResend}
-                          disabled={isResending || isLoading || isVerifying}
+                          disabled={
+                            isResending ||
+                            isLoading ||
+                            isVerifying ||
+                            recoveryRequired
+                          }
                           className="text-sm text-[var(--gold-deep)] hover:text-[var(--gold-dark)] font-semibold transition-colors duration-200 flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed order-1 sm:order-2"
                         >
                           <RefreshCw

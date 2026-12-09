@@ -1,6 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import IdentityCorrectionModal, {
+  readCorrectionChallenge,
+  type CorrectionChallenge,
+} from "@/components/common/IdentityCorrectionModal";
 import Link from "next/link";
 import Image from "next/image";
 
@@ -86,8 +90,7 @@ const getSharedCookieDomain = () => {
 
   const hostname = window.location.hostname.toLowerCase();
   const isIndieKonnectDomain =
-    hostname === "indiekonnect.com" ||
-    hostname.endsWith(".indiekonnect.com");
+    hostname === "indiekonnect.com" || hostname.endsWith(".indiekonnect.com");
 
   return isIndieKonnectDomain ? "; Domain=.indiekonnect.com" : "";
 };
@@ -125,9 +128,7 @@ const getProfileDisplayName = (profile: any): string | null => {
     profile?.profile,
     profile?.data,
     profile,
-  ].filter(
-    (item) => item && typeof item === "object" && !Array.isArray(item),
-  );
+  ].filter((item) => item && typeof item === "object" && !Array.isArray(item));
 
   const keys = [
     "full_name",
@@ -146,7 +147,10 @@ const getProfileDisplayName = (profile: any): string | null => {
       if (typeof value === "string" && value.trim()) {
         if (key === "first_name" || key === "firstName") {
           const lastName =
-            candidate?.last_name || candidate?.lastName || candidate?.lastname || "";
+            candidate?.last_name ||
+            candidate?.lastName ||
+            candidate?.lastname ||
+            "";
           return `${value.trim()} ${String(lastName).trim()}`.trim();
         }
         return value.trim();
@@ -164,6 +168,10 @@ export const DistributorLogin: React.FC = () => {
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [offerRecovery, setOfferRecovery] = useState(false);
+  const [correction, setCorrection] = useState<CorrectionChallenge | null>(
+    null,
+  );
+  const [correctionOpen, setCorrectionOpen] = useState(false);
 
   const [formData, setFormData] = useState<LoginFormData>({
     login: "",
@@ -206,6 +214,16 @@ export const DistributorLogin: React.FC = () => {
 
     if (!loginValue) {
       newErrors.login = "Email or Distributor ID is required";
+    } else if (
+      loginValue.includes("@") &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginValue)
+    ) {
+      newErrors.login = "Please enter a valid email address";
+    } else if (
+      !loginValue.includes("@") &&
+      !/^[A-Za-z0-9]+(?:-001)?$/i.test(loginValue)
+    ) {
+      newErrors.login = "Please enter a valid BA ID";
     }
 
     if (!formData.password) {
@@ -248,7 +266,7 @@ export const DistributorLogin: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (isLoading) return;
+    if (isLoading || correctionOpen) return;
 
     setFormError(null);
     setOfferRecovery(false);
@@ -269,10 +287,21 @@ export const DistributorLogin: React.FC = () => {
       localStorage.removeItem("distributor_refresh_token");
 
       // Token storage is handled by distributorAuthApi / TokenManager.
-      const response = await distributorLogin({
-        login: formData.login.trim(),
+      const loginValue = formData.login.trim();
+      const isEmail = loginValue.includes("@");
+      const normalizedLogin = isEmail
+        ? loginValue.toLowerCase()
+        : loginValue.toUpperCase();
+      // Keep login for compatibility with the existing RTK mutation contract.
+      // The HTTP body must contain exactly one of email or distributor_id.
+      const payload = {
+        login: normalizedLogin,
+        ...(isEmail
+          ? { email: normalizedLogin }
+          : { distributor_id: normalizedLogin }),
         password: formData.password,
-      }).unwrap();
+      };
+      const response = await distributorLogin(payload).unwrap();
 
       if (response.status !== true) {
         setFormError(INVALID_LOGIN_MESSAGE);
@@ -289,6 +318,16 @@ export const DistributorLogin: React.FC = () => {
         return;
       }
 
+      // Fail closed if an older backend still returns the former advisory response.
+      if ((response as any)?.contact_review_required === true) {
+        localStorage.removeItem("distributor_token");
+        localStorage.removeItem("distributor_refresh_token");
+        setFormError(
+          "Account contact details require correction. Please contact support.",
+        );
+        setFormData((prev) => ({ ...prev, password: "" }));
+        return;
+      }
       // Save Distributor profile for Header profile name/avatar.
       const distributorProfile = (response as any)?.distributor_profile;
 
@@ -297,6 +336,8 @@ export const DistributorLogin: React.FC = () => {
           "distributor_profile",
           JSON.stringify(distributorProfile),
         );
+      } else {
+        localStorage.removeItem("distributor_profile");
       }
 
       // Remember login ID when requested.
@@ -308,13 +349,21 @@ export const DistributorLogin: React.FC = () => {
 
       // Mark Distributor as the active account only after API login succeeds.
       // This cookie contains no access token and is shared with the Customer app.
-      const distributorName = getProfileDisplayName(distributorProfile);
+      const distributorName =
+        getProfileDisplayName((response as any)?.user) ||
+        getProfileDisplayName(distributorProfile);
       setDistributorActiveAccountCookie(distributorName);
 
-      // Redirect to the Distributor dashboard on the configured domain.
-      const distributorDomain = getDistributorDomain().replace(/\/+$/, "");
-      window.location.replace(`${distributorDomain}/home/`);
+      redirectToPortal();
     } catch (err: unknown) {
+      const next = readCorrectionChallenge(err);
+      if (next) {
+        setCorrection(next);
+        setCorrectionOpen(true);
+        setOfferRecovery(false);
+        setFormData((prev) => ({ ...prev, password: "" }));
+        return;
+      }
       const apiError = err as {
         status?: number | string;
         originalStatus?: number;
@@ -332,7 +381,20 @@ export const DistributorLogin: React.FC = () => {
       // Never send OTP automatically.
       setOfferRecovery(true);
 
-      if (status === 429) {
+      if (code === "IDENTITY_REVIEW_REQUIRED") {
+        setOfferRecovery(false);
+        setFormError(
+          "Account ownership requires verification. Please contact support.",
+        );
+      } else if (code === "ACCOUNT_RECOVERY_REQUIRED" || status === 409) {
+        setOfferRecovery(false);
+        setFormError(
+          formData.login.includes("@")
+            ? "Unable to sign in with this email. Please use your BA ID and password or contact support."
+            : "Unable to sign in with this BA ID. Please contact support to verify account ownership.",
+        );
+      } else if (status === 429) {
+        setOfferRecovery(false);
         setFormError("Too many sign-in attempts. Please try again later.");
       } else if (status === 401 || code === "INVALID_CREDENTIALS") {
         setFormError(INVALID_LOGIN_MESSAGE);
@@ -341,6 +403,7 @@ export const DistributorLogin: React.FC = () => {
           "Unable to sign in. Check your login details or reset your password.",
         );
       } else if (status === 403) {
+        setOfferRecovery(false);
         setFormError(
           "Unable to sign in. If the problem continues, contact support.",
         );
@@ -356,8 +419,13 @@ export const DistributorLogin: React.FC = () => {
      FORGOT PASSWORD
   ===================================================== */
 
+  const redirectToPortal = () => {
+    const distributorDomain = getDistributorDomain().replace(/\/+$/, "");
+    window.location.replace(`${distributorDomain}/home/`);
+  };
+
   const openForgotPassword = () => {
-    if (isLoading) return;
+    if (isLoading || correctionOpen) return;
     setFormSuccess(null);
     setShowForgotPassword(true);
   };
@@ -370,7 +438,10 @@ export const DistributorLogin: React.FC = () => {
     setShowPassword(false);
     setFormData((prev) => ({
       ...prev,
-      login: email || prev.login,
+      login:
+        prev.login.trim() && !prev.login.includes("@")
+          ? prev.login
+          : email || prev.login,
       password: "",
     }));
     setFormSuccess(
@@ -480,7 +551,12 @@ export const DistributorLogin: React.FC = () => {
               <div className="relative z-10">
                 <div className="flex items-center gap-3">
                   <div className="rounded-xl border border-white/10 bg-white/10 p-2.5 backdrop-blur-sm">
-                    <Image src={Logo} alt="Indiekonnect Logo" width={32} height={32} />
+                    <Image
+                      src={Logo}
+                      alt="Indiekonnect Logo"
+                      width={32}
+                      height={32}
+                    />
                   </div>
                   <span className="text-[10px] font-light uppercase tracking-[0.2em] text-white/40">
                     Indiekonnect
@@ -611,6 +687,7 @@ export const DistributorLogin: React.FC = () => {
                     onChange={handleChange}
                     error={errors.login}
                     placeholder="Enter Email or BA ID"
+                    helperText="If you share an email or phone with another account, sign in using your own BA ID."
                     required
                     className="h-14 w-full rounded-xl border-gray-200 px-4 text-black transition-all duration-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20"
                     autoComplete="username"
@@ -636,7 +713,9 @@ export const DistributorLogin: React.FC = () => {
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
                       className="absolute right-4 top-[46px] text-gray-400 transition-colors duration-200 hover:text-gray-600"
-                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      aria-label={
+                        showPassword ? "Hide password" : "Show password"
+                      }
                     >
                       {showPassword ? (
                         <EyeOff className="h-5 w-5" />
@@ -706,6 +785,17 @@ export const DistributorLogin: React.FC = () => {
                   </p>
                 </div>
 
+                <button
+                  type="button"
+                  className="w-full text-sm font-medium text-[#C9922A] underline"
+                  onClick={() => {
+                    setCorrection(null);
+                    setCorrectionOpen(true);
+                  }}
+                >
+                  Have a correction code from support?
+                </button>
+
                 {/* SECURITY */}
                 <div className="flex items-center justify-center gap-2 pt-2">
                   <Shield className="h-3.5 w-3.5 text-gray-400" />
@@ -735,6 +825,26 @@ export const DistributorLogin: React.FC = () => {
         </div>
       </div>
 
+      {correctionOpen && (
+        <IdentityCorrectionModal
+          initial={correction}
+          onClose={() => {
+            setCorrection(null);
+            setCorrectionOpen(false);
+          }}
+          onCompleted={(remaining) => {
+            setCorrection(null);
+            setCorrectionOpen(false);
+            setFormError(null);
+            setFormData((prev) => ({ ...prev, password: "" }));
+            setFormSuccess(
+              remaining.length
+                ? "Contact updated. Please contact support for remaining conflicts."
+                : "Contact updated. Sign in again with your current BA ID or email.",
+            );
+          }}
+        />
+      )}
       {/* FORGOT PASSWORD */}
       <ForgotPasswordModal
         isOpen={showForgotPassword}
@@ -742,6 +852,11 @@ export const DistributorLogin: React.FC = () => {
         initialEmail={
           /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.login.trim())
             ? formData.login.trim()
+            : ""
+        }
+        initialBaId={
+          /^[A-Za-z0-9]+(?:-001)?$/i.test(formData.login.trim())
+            ? formData.login.trim().toUpperCase()
             : ""
         }
         onSuccess={handlePasswordResetSuccess}

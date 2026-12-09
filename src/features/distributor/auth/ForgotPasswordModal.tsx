@@ -22,20 +22,39 @@ import {
 const OTP_SENT_MESSAGE =
   "If your account is eligible, a verification code will be sent to your registered email.";
 
+function recoveryCode(err: unknown): string | undefined {
+  const value = err as { data?: { code?: unknown } } | null;
+  return typeof value?.data?.code === "string" ? value.data.code : undefined;
+}
+
 function recoveryError(err: unknown, fallback: string): string {
+  const value = err as {
+    status?: number | string;
+    originalStatus?: number;
+  } | null;
   const status =
-    typeof err === "object" && err !== null && "status" in err
-      ? err.status
-      : undefined;
-  return status === 429
-    ? "Too many attempts. Please try again later."
-    : fallback;
+    value?.status === "PARSING_ERROR" ? value.originalStatus : value?.status;
+  const code = recoveryCode(err);
+  if (status === 429) return "Too many attempts. Please try again later.";
+  if (
+    code === "ACCOUNT_RECOVERY_REQUIRED" ||
+    code === "IDENTITY_REVIEW_REQUIRED" ||
+    status === 409
+  ) {
+    return "Unable to recover this account online. Please contact support to verify ownership.";
+  }
+  if (code === "RESET_PROOF_REQUIRED")
+    return "Verification expired. Please request a new OTP.";
+  if (code === "INVALID_OTP")
+    return "Invalid or expired OTP. Please try again.";
+  return fallback;
 }
 
 interface ForgotPasswordModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialEmail?: string;
+  initialBaId?: string;
   onSuccess?: (email?: string) => void;
 }
 
@@ -46,6 +65,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   onClose,
   onSuccess,
   initialEmail = "",
+  initialBaId = "",
 }) => {
   // Step management
   const [currentStep, setCurrentStep] = useState<Step>("email");
@@ -53,7 +73,13 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   // Form data
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
-  const [otpVerified, setOtpVerified] = useState(false);
+  // Only the backend-issued one-time proof authorizes password reset.
+  const [resetToken, setResetToken] = useState("");
+  const [resetExpiresAt, setResetExpiresAt] = useState(0);
+  const clearResetProof = () => {
+    setResetToken("");
+    setResetExpiresAt(0);
+  };
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
@@ -74,6 +100,17 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
     useResetPasswordMutation();
 
   const busy = isEmailLoading || isOtpLoading || isResetLoading;
+  const accountSelector = initialBaId ? { distributor_id: initialBaId } : {};
+
+  const restartRecovery = (message: string) => {
+    clearResetProof();
+    setOtp("");
+    setPassword("");
+    setConfirmPassword("");
+    setSuccess(null);
+    setError(message);
+    setCurrentStep("email");
+  };
 
   // Timer for OTP resend
   useEffect(() => {
@@ -93,7 +130,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
     if (isOpen) {
       setCurrentStep("email");
       setEmail(initialEmail);
-      setOtpVerified(false);
+      clearResetProof();
       setShowPassword(false);
       setShowConfirmPassword(false);
       setOtp("");
@@ -104,12 +141,12 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
       setOtpTimer(60);
       setCanResend(false);
     }
-  }, [isOpen, initialEmail]);
+  }, [isOpen, initialEmail, initialBaId]);
 
   // Handle modal close
   const handleClose = () => {
     if (!busy) {
-      setOtpVerified(false);
+      clearResetProof();
       setOtp("");
       setPassword("");
       setConfirmPassword("");
@@ -123,15 +160,18 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
     if (busy) return;
     setError(null);
     setSuccess(null);
-    const address = email.trim();
+    const address = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
       setError("Please enter a valid email address");
       return;
     }
-    setOtpVerified(false);
+    clearResetProof();
     setOtp("");
     try {
-      const response = await forgotPassword({ email: address }).unwrap();
+      const response = await forgotPassword({
+        email: address,
+        ...accountSelector,
+      }).unwrap();
       if (response.status === true) {
         setEmail(address);
         setSuccess(OTP_SENT_MESSAGE);
@@ -151,13 +191,13 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
     }
   };
 
-  // Step 2: Verify OTP without a separate reset token.
+  // Step 2: Verify OTP and obtain a one-time reset token.
   const handleVerifyOTP = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
     setError(null);
     setSuccess(null);
-    setOtpVerified(false);
+    clearResetProof();
     if (!/^\d{6}$/.test(otp)) {
       setError("Please enter a valid 6-digit OTP");
       return;
@@ -166,33 +206,71 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
       // Existing API uses a numeric OTP. Backend must generate six-digit numbers (100000–999999).
       const response = await verifyResetOTP({
         email,
+        ...accountSelector,
         otp: Number(otp),
       }).unwrap();
       if (response.status !== true) {
         setError("Invalid or expired OTP. Please try again.");
         return;
       }
-      // Keep the verified OTP in memory for the final server-side check.
-      setOtpVerified(true);
+      const result = response as {
+        status: boolean;
+        reset_token?: unknown;
+        expires_in?: unknown;
+      };
+      if (
+        typeof result.reset_token !== "string" ||
+        !/^[a-f0-9]{64}$/i.test(result.reset_token)
+      ) {
+        setError(
+          "Unable to start secure password reset. Request a new OTP or contact support.",
+        );
+        return;
+      }
+      const ttl =
+        typeof result.expires_in === "number" && result.expires_in > 0
+          ? Math.min(result.expires_in, 300)
+          : 300;
+      setResetToken(result.reset_token);
+      setResetExpiresAt(Date.now() + ttl * 1000);
+      setOtp("");
       setSuccess("OTP verified successfully");
       setCurrentStep("reset");
     } catch (err: unknown) {
-      setError(recoveryError(err, "Invalid or expired OTP. Please try again."));
+      if (recoveryCode(err) === "RESET_PROOF_REQUIRED") {
+        restartRecovery("Verification expired. Please request a new OTP.");
+      } else {
+        setError(
+          recoveryError(err, "Invalid or expired OTP. Please try again."),
+        );
+      }
     }
   };
 
-  // Step 3: Submit the original OTP; the server must revalidate and consume it.
+  // Step 3: Submit the server-issued reset token; never send the consumed OTP.
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
     setError(null);
     setSuccess(null);
-    if (!otpVerified || !/^\d{6}$/.test(otp)) {
-      setError("Verification expired. Request a new OTP.");
+    if (!resetToken || Date.now() >= resetExpiresAt) {
+      restartRecovery("Verification expired. Request a new OTP.");
       return;
     }
     if (password.length < 8) {
       setError("Password must be at least 8 characters");
+      return;
+    }
+    if (
+      new TextEncoder().encode(password).length > 72 ||
+      !/[a-z]/.test(password) ||
+      !/[A-Z]/.test(password) ||
+      !/[0-9]/.test(password) ||
+      !/[^A-Za-z0-9]/.test(password)
+    ) {
+      setError(
+        "Use uppercase, lowercase, a number and a symbol. Maximum 72 bytes.",
+      );
       return;
     }
     if (password !== confirmPassword) {
@@ -202,13 +280,14 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
     try {
       const payload = {
         email,
-        otp: Number(otp),
+        ...accountSelector,
+        reset_token: resetToken,
         password,
         password_confirmation: confirmPassword,
       };
       const response = await resetPassword(payload).unwrap();
       if (response.status === true) {
-        setOtpVerified(false);
+        clearResetProof();
         setOtp("");
         setPassword("");
         setConfirmPassword("");
@@ -220,12 +299,21 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
         );
       }
     } catch (err: unknown) {
-      setError(
-        recoveryError(
-          err,
-          "Unable to reset password. Check the password requirements or request a new OTP.",
-        ),
-      );
+      const code = recoveryCode(err);
+      if (
+        code === "RESET_PROOF_REQUIRED" ||
+        code === "ACCOUNT_RECOVERY_REQUIRED" ||
+        code === "IDENTITY_REVIEW_REQUIRED"
+      ) {
+        restartRecovery(recoveryError(err, "Please request a new OTP."));
+      } else {
+        setError(
+          recoveryError(
+            err,
+            "Unable to reset password. Check the password requirements or request a new OTP.",
+          ),
+        );
+      }
     }
   };
 
@@ -237,9 +325,12 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
     setCanResend(false);
     setOtpTimer(60);
     setOtp("");
-    setOtpVerified(false);
+    clearResetProof();
     try {
-      const response = await forgotPassword({ email }).unwrap();
+      const response = await forgotPassword({
+        email,
+        ...accountSelector,
+      }).unwrap();
       if (response.status === true) {
         setSuccess(OTP_SENT_MESSAGE);
       } else {
@@ -258,7 +349,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   // Returning clears local verification and requires a fresh OTP request.
   const goBack = () => {
     if (busy) return;
-    setOtpVerified(false);
+    clearResetProof();
     setOtp("");
     setPassword("");
     setConfirmPassword("");
@@ -322,6 +413,11 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
           </p>
         </div>
 
+        {initialBaId && (
+          <p className="mb-3 text-center text-xs text-gray-600">
+            Recovering BA ID: <strong>{initialBaId}</strong>
+          </p>
+        )}
         {/* Error Message */}
         {error && (
           <div className="mb-4 bg-red-50 p-3 rounded-xl border border-red-200 text-sm text-red-700 flex items-start gap-2">
@@ -347,7 +443,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               disabled={busy}
-              placeholder="Enter Your mail"
+              placeholder="Enter your registered email"
               required
               className="w-full h-12 px-4 text-black rounded-xl border-gray-200 focus:border-[#F9C744] focus:ring-2 focus:ring-[#F9C744]/20 transition-all duration-200"
               autoComplete="email"
@@ -528,18 +624,14 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
 
             <div className="text-xs text-gray-400 space-y-1">
               <p>Password must be at least 8 characters</p>
-              <p>
-                For a stronger password, use a mix of letters, numbers, and
-                symbols.
-              </p>
+              <p>Use uppercase and lowercase letters, a number and a symbol.</p>
             </div>
 
             <button
               type="submit"
               disabled={
                 busy ||
-                !otpVerified ||
-                !/^\d{6}$/.test(otp) ||
+                !resetToken ||
                 !password ||
                 !confirmPassword ||
                 password.length < 8 ||

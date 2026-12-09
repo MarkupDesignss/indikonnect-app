@@ -1,7 +1,6 @@
-
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useDispatch } from "react-redux";
 import { Input } from "@/components/common/Input";
@@ -30,6 +29,42 @@ import {
 /* =========================================================
    THEME
 ========================================================= */
+
+const normalizeIndianPhone = (value: string): string => {
+  if (!/^[+0-9\s().-]+$/.test(value.trim())) return "";
+  let digits = value.replace(/\D/g, "");
+  if (digits.length === 14 && digits.startsWith("0091"))
+    digits = digits.slice(4);
+  else if (digits.length === 12 && digits.startsWith("91"))
+    digits = digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith("0"))
+    digits = digits.slice(1);
+  return /^[6-9]\d{9}$/.test(digits) ? `+91${digits}` : "";
+};
+
+const customerError = (value: unknown, fallback: string): string => {
+  const error = value as {
+    status?: number | string;
+    data?: {
+      message?: string;
+      errors?: Record<string, string[] | string>;
+      code?: string;
+    };
+    message?: string;
+    errors?: Record<string, string[] | string>;
+  } | null;
+  if (error?.status === 429)
+    return "Too many attempts. Please try again later.";
+  const body = error?.data ?? error;
+  const first = Object.values(body?.errors ?? {})
+    .flat()
+    .find((v) => typeof v === "string" && v.trim());
+  return (
+    (typeof body?.message === "string" && body.message.trim()) ||
+    first ||
+    fallback
+  );
+};
 
 const theme = {
   font: "'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif",
@@ -222,8 +257,8 @@ const PolicyModal: React.FC<PolicyModalProps> = ({
               </h3>
 
               <p className="max-w-sm text-sm text-gray-500">
-                Something went wrong while fetching this information. Please
-                try again later.
+                Something went wrong while fetching this information. Please try
+                again later.
               </p>
             </div>
           ) : !page || sortedBlocks.length === 0 ? (
@@ -243,10 +278,7 @@ const PolicyModal: React.FC<PolicyModalProps> = ({
           ) : (
             <div className="space-y-7">
               {sortedBlocks.map((block, index) => (
-                <section
-                  key={block.id ?? index}
-                  className="policy-content"
-                >
+                <section key={block.id ?? index} className="policy-content">
                   {block.heading && (
                     <div
                       className="mb-3 text-[#06101E]"
@@ -406,10 +438,8 @@ export const CustomerRegistrationForm: React.FC<
   const dispatch = useDispatch();
   const searchParams = useSearchParams();
 
-  const [
-    confirmRegistration,
-    { isLoading: isSubmitting },
-  ] = useConfirmRegistrationMutation();
+  const [confirmRegistration, { isLoading: isSubmitting }] =
+    useConfirmRegistrationMutation();
 
   // CMS contents API
   const {
@@ -462,19 +492,12 @@ export const CustomerRegistrationForm: React.FC<
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const submitLock = useRef(false);
+  const completedRef = useRef(false);
 
   /* =========================================================
      PHONE HELPERS
   ========================================================= */
-
-  const cleanPhoneNumber = (phone: string): string => {
-    if (!phone) return "";
-
-    let cleaned = phone.replace(/^\+91/, "");
-    cleaned = cleaned.replace(/[^\d]/g, "");
-
-    return cleaned;
-  };
 
   /* =========================================================
      BACK TO LOGIN
@@ -505,107 +528,41 @@ export const CustomerRegistrationForm: React.FC<
   ========================================================= */
 
   useEffect(() => {
-    const hasTempToken =
-      typeof window !== "undefined" &&
-      Boolean(
-        localStorage.getItem("temp_token") ||
-          sessionStorage.getItem("temp_token"),
-      );
-
-    const hasVerifiedPhone =
-      typeof window !== "undefined" &&
-      Boolean(
-        localStorage.getItem("verified_phone") ||
-          sessionStorage.getItem("verified_phone"),
-      );
-
-    const urlPhone = searchParams.get("phone");
-
-    if (!hasTempToken && !hasVerifiedPhone && !urlPhone && !propPhoneNumber) {
+    // URL/props alone do not prove OTP verification. Require a matching token/phone pair.
+    const supplied = [propPhoneNumber, searchParams.get("phone")].filter(
+      Boolean,
+    ) as string[];
+    const proofs = [sessionStorage, localStorage].map((storage) => ({
+      token: storage.getItem("temp_token"),
+      phone: normalizeIndianPhone(storage.getItem("verified_phone") || ""),
+    }));
+    const proof = proofs.find(
+      (candidate) =>
+        candidate.token &&
+        candidate.phone &&
+        supplied.every(
+          (value) => normalizeIndianPhone(value) === candidate.phone,
+        ),
+    );
+    if (!proof || !proof.token) {
+      setTempToken(null);
+      setIsPhoneVerified(false);
       setFormError("Please verify your phone number first.");
-
       dispatch(
         showToast({
           message: "Please verify your phone number first.",
           type: "error",
         }),
       );
-
-      setTimeout(() => {
-        router.push(ROUTES.auth.customer.login);
-      }, 1000);
-    } else {
-      setIsPageLoading(false);
+      router.replace(ROUTES.auth.customer.login);
+      return;
     }
-  }, [router, searchParams, propPhoneNumber, dispatch]);
-
-  /* =========================================================
-     SET VERIFIED PHONE AND TEMP TOKEN
-  ========================================================= */
-
-  useEffect(() => {
-    let token: string | null = null;
-    let phone: string | null = null;
-
-    // 1. Phone from props
-    if (propPhoneNumber) {
-      phone = propPhoneNumber;
-    }
-
-    // 2. Phone from URL
-    if (!phone) {
-      phone = searchParams.get("phone");
-    }
-
-    // 3. Phone from localStorage
-    if (!phone && typeof window !== "undefined") {
-      phone = localStorage.getItem("verified_phone");
-    }
-
-    // 4. Phone from sessionStorage
-    if (!phone && typeof window !== "undefined") {
-      phone = sessionStorage.getItem("verified_phone");
-    }
-
-    // Get temporary token
-    if (typeof window !== "undefined") {
-      token = localStorage.getItem("temp_token");
-
-      if (!token) {
-        token = sessionStorage.getItem("temp_token");
-      }
-    }
-
-    const cleanPhone = phone ? cleanPhoneNumber(phone) : "";
-
-    if (token) {
-      setTempToken(token);
-    }
-
-    if (cleanPhone) {
-      setVerifiedPhone(cleanPhone);
-      setIsPhoneVerified(true);
-
-      setFormData((prev) => ({
-        ...prev,
-        phone: cleanPhone,
-      }));
-    } else {
-      setFormError(
-        "Phone number not found. Please verify your phone again.",
-      );
-
-      dispatch(
-        showToast({
-          message: "Phone number not found. Please verify your phone again.",
-          type: "error",
-        }),
-      );
-
-      setTimeout(() => {
-        router.push(ROUTES.auth.customer.login);
-      }, 2000);
-    }
+    const digits = proof.phone.slice(3);
+    setTempToken(proof.token);
+    setVerifiedPhone(digits);
+    setIsPhoneVerified(true);
+    setFormData((prev) => ({ ...prev, phone: digits }));
+    setIsPageLoading(false);
   }, [propPhoneNumber, router, searchParams, dispatch]);
 
   /* =========================================================
@@ -618,8 +575,7 @@ export const CustomerRegistrationForm: React.FC<
     if (!formData.full_name.trim()) {
       newErrors.full_name = "Full name is required";
     } else if (formData.full_name.trim().split(/\s+/).length < 2) {
-      newErrors.full_name =
-        "Please enter your full name (First and Last name)";
+      newErrors.full_name = "Please enter your full name (First and Last name)";
     }
 
     if (!formData.email.trim()) {
@@ -628,11 +584,14 @@ export const CustomerRegistrationForm: React.FC<
       newErrors.email = "Please enter a valid email address";
     }
 
-    const cleanPhone = formData.phone.replace(/\D/g, "");
+    const cleanPhone = normalizeIndianPhone(formData.phone);
 
     if (!formData.phone) {
       newErrors.phone = "Phone number is required";
-    } else if (cleanPhone.length < 10) {
+    } else if (
+      !cleanPhone ||
+      cleanPhone !== normalizeIndianPhone(verifiedPhone)
+    ) {
       newErrors.phone = "Please enter a valid 10-digit phone number";
     }
 
@@ -657,11 +616,11 @@ export const CustomerRegistrationForm: React.FC<
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
+    if (submitLock.current || completedRef.current || isSubmitting) return;
     if (!validateForm()) return;
 
-    if (!tempToken) {
-      const message =
-        "Session expired. Please verify your phone number again.";
+    if (!tempToken || !isPhoneVerified) {
+      const message = "Session expired. Please verify your phone number again.";
 
       setFormError(message);
 
@@ -682,12 +641,16 @@ export const CustomerRegistrationForm: React.FC<
     setFormError(null);
     setSuccessMessage(null);
 
-    const phoneDigits = formData.phone.replace(/\D/g, "");
-    const phoneForApi = `+91${phoneDigits}`;
+    const phoneForApi = normalizeIndianPhone(verifiedPhone);
+    if (!phoneForApi || phoneForApi !== normalizeIndianPhone(formData.phone)) {
+      setFormError("Please verify your phone number again.");
+      return;
+    }
+    submitLock.current = true;
 
     try {
       const requestBody = {
-        email: formData.email.trim(),
+        email: formData.email.trim().toLowerCase(),
         account_type: "customer",
         temp_token: tempToken,
         full_name: formData.full_name.trim(),
@@ -699,6 +662,7 @@ export const CustomerRegistrationForm: React.FC<
       const result = await confirmRegistration(requestBody).unwrap();
 
       if (result.status && result.token) {
+        completedRef.current = true;
         dispatch(
           showToast({
             message: result.message || "Account created successfully!",
@@ -708,11 +672,12 @@ export const CustomerRegistrationForm: React.FC<
 
         localStorage.setItem("auth_token", result.token);
 
-        if (result.data?.user) {
-          localStorage.setItem(
-            "user_data",
-            JSON.stringify(result.data.user),
-          );
+        const response = result as typeof result & { user?: unknown };
+        const registeredUser = response.user || result.data?.user;
+        if (registeredUser) {
+          localStorage.setItem("user_data", JSON.stringify(registeredUser));
+        } else {
+          localStorage.removeItem("user_data");
         }
 
         // Clear temporary OTP data
@@ -745,33 +710,41 @@ export const CustomerRegistrationForm: React.FC<
           }),
         );
       }
-    } catch (err: any) {
-      console.error("Registration error:", err);
-
-      let errorMsg = "Registration failed. Please try again later.";
-
-      const apiMessage = err?.data?.message;
-
-      if (apiMessage) {
-        if (apiMessage.toLowerCase().includes("email")) {
-          errorMsg =
-            "This email is already registered. Please use a different email.";
-        } else if (apiMessage.toLowerCase().includes("phone")) {
-          errorMsg =
-            "This phone number is already registered. Please use a different number.";
-        } else {
-          errorMsg = apiMessage;
+    } catch (err: unknown) {
+      const message = customerError(
+        err,
+        "Registration failed. Please try again later.",
+      );
+      const response = err as {
+        data?: { code?: string; errors?: Record<string, string[] | string> };
+      } | null;
+      const fields: Record<string, string> = {};
+      for (const [key, value] of Object.entries(response?.data?.errors || {})) {
+        if (
+          [
+            "email",
+            "phone",
+            "full_name",
+            "country",
+            "terms_condition",
+          ].includes(key)
+        ) {
+          fields[key] = Array.isArray(value) ? value.join(" ") : value;
         }
       }
-
-      setFormError(errorMsg);
-
-      dispatch(
-        showToast({
-          message: errorMsg,
-          type: "error",
-        }),
-      );
+      if (
+        ["DUPLICATE_EMAIL", "EMAIL_ALREADY_IN_USE"].includes(
+          response?.data?.code || "",
+        )
+      )
+        fields.email = fields.email || message;
+      if (response?.data?.code === "DUPLICATE_PHONE")
+        fields.phone = fields.phone || message;
+      setErrors((prev) => ({ ...prev, ...fields }));
+      setFormError(message);
+      dispatch(showToast({ message, type: "error" }));
+    } finally {
+      submitLock.current = false;
     }
   };
 
@@ -784,6 +757,7 @@ export const CustomerRegistrationForm: React.FC<
   ) => {
     const { name, value, type } = e.target;
     const checked = (e.target as HTMLInputElement).checked;
+    setFormError(null);
 
     setFormData((prev) => ({
       ...prev,
@@ -804,6 +778,7 @@ export const CustomerRegistrationForm: React.FC<
   ========================================================= */
 
   const handlePhoneChange = (value: string) => {
+    if (isPhoneVerified) return;
     let cleanedValue = value;
 
     if (cleanedValue.startsWith("+91")) {
@@ -879,8 +854,8 @@ export const CustomerRegistrationForm: React.FC<
         shootingStarCount={5}
         glowIntensity={1.2}
         interactive={true}
-        onStarClick={(starId) => {
-          console.log(`Star ${starId} clicked`);
+        onStarClick={() => {
+          // Decorative interaction only.
         }}
       />
 
@@ -918,9 +893,9 @@ export const CustomerRegistrationForm: React.FC<
                     key={i}
                     className="absolute w-1.5 h-1.5 bg-[#F9C744] rounded-full"
                     style={{
-                      top: `${((i * 37 + 11) % 101)}%`,
-                      left: `${((i * 53 + 24) % 101)}%`,
-                      animation: `pulse 3s ease-in-out ${((i * 69 + 37) % 101) / 101 * 3}s infinite`,
+                      top: `${(i * 37 + 11) % 101}%`,
+                      left: `${(i * 53 + 24) % 101}%`,
+                      animation: `pulse 3s ease-in-out ${(((i * 69 + 37) % 101) / 101) * 3}s infinite`,
                     }}
                   />
                 ))}
@@ -1077,11 +1052,11 @@ export const CustomerRegistrationForm: React.FC<
               {/* Error Message */}
               {formError && (
                 <div className="mb-4 bg-red-50/80 backdrop-blur-sm p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-red-200 text-xs sm:text-sm text-red-700 flex items-start gap-2 sm:gap-3 font-medium">
-                  <span className="text-base sm:text-lg flex-shrink-0">
-                    ❌
-                  </span>
+                  <span className="text-base sm:text-lg flex-shrink-0">❌</span>
 
-                  <span className="break-words">{formError}</span>
+                  <span role="alert" className="break-words">
+                    {formError}
+                  </span>
                 </div>
               )}
 
@@ -1204,20 +1179,15 @@ export const CustomerRegistrationForm: React.FC<
                     />
 
                     <span className="text-xs sm:text-sm text-gray-600 leading-relaxed">
-                      I agree to the{" "}
-
-                      {/* Dynamic Terms Popup */}
+                      I agree to the {/* Dynamic Terms Popup */}
                       <button
                         type="button"
                         onClick={() => openPolicy("terms-of-use")}
                         className="text-[var(--gold-deep)] hover:underline font-semibold transition-colors"
                       >
                         Terms of Service
-                      </button>
-
-                      {" "}and{" "}
-
-                      {/* Dynamic Privacy Popup */}
+                      </button>{" "}
+                      and {/* Dynamic Privacy Popup */}
                       <button
                         type="button"
                         onClick={() => openPolicy("privacy-policy")}
@@ -1242,6 +1212,8 @@ export const CustomerRegistrationForm: React.FC<
                   type="submit"
                   disabled={
                     isSubmitting ||
+                    Boolean(successMessage) ||
+                    !isPhoneVerified ||
                     !formData.terms_condition ||
                     !tempToken
                   }
@@ -1270,7 +1242,6 @@ export const CustomerRegistrationForm: React.FC<
                           d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                         />
                       </svg>
-
                       Creating Account...
                     </>
                   ) : (
@@ -1288,7 +1259,6 @@ export const CustomerRegistrationForm: React.FC<
                 <div className="text-center pt-2">
                   <p className="text-xs sm:text-sm text-gray-500 font-medium">
                     Already have an account?{" "}
-
                     <Link
                       href={ROUTES.auth.customer.login}
                       className="text-[var(--gold-deep)] font-semibold hover:underline transition-colors"
