@@ -1,7 +1,13 @@
+
 "use client";
 
 import { useMemo } from "react";
-import { Coins, ShoppingBag, Wallet, TrendingUp } from "lucide-react";
+import {
+  Coins,
+  ShoppingBag,
+  Wallet,
+  TrendingUp,
+} from "lucide-react";
 
 import {
   useGetUserDashboardQuery,
@@ -19,14 +25,16 @@ import {
 import { formatCV } from "@/features/distributor/routes/profile/pending-cv-breakdown/Penidngcv.parts/support";
 
 /* =========================================================
-   CURRENT SALES WEEK FROM BACKEND
+   CURRENT SALES WEEK
 ========================================================= */
 
 function getCurrentSalesWeek(dashboardData: unknown) {
-  const calendar = trackObj(trackObj(dashboardData).sales_calendar);
+  const calendar = trackObj(
+    trackObj(dashboardData).sales_calendar
+  );
 
   const weeks = trackList(calendar.all_months).flatMap((month) =>
-    trackList(month.weeks),
+    trackList(month.weeks)
   );
 
   const current =
@@ -35,7 +43,9 @@ function getCurrentSalesWeek(dashboardData: unknown) {
 
   const year = Number(current.year ?? calendar.year);
 
-  const week_no = Number(current.week_no ?? current.weekNo ?? current.week);
+  const week_no = Number(
+    current.week_no ?? current.weekNo ?? current.week
+  );
 
   if (
     !Number.isInteger(year) ||
@@ -55,7 +65,7 @@ function getCurrentSalesWeek(dashboardData: unknown) {
 }
 
 /* =========================================================
-   MONEY HELPERS
+   MONEY HELPER
 ========================================================= */
 
 function parseAmount(value: unknown): number | null {
@@ -65,7 +75,9 @@ function parseAmount(value: unknown): number | null {
 
   if (String(value).trim() === "") return null;
 
-  const amount = Number(String(value).replace(/[₹$,\s]/g, ""));
+  const amount = Number(
+    String(value).replace(/[₹$,\s]/g, "")
+  );
 
   return Number.isFinite(amount) ? amount : null;
 }
@@ -79,12 +91,24 @@ function money(value: number | string | null | undefined) {
 }
 
 /* =========================================================
-   EXTENDED DASHBOARD TYPE
+   WEEKLY CV TYPE
 ========================================================= */
 
+type WeeklyCV = {
+  year?: number | string | null;
+  week_no?: number | string | null;
+  week_label?: string | null;
+  left_cv?: number | string | null;
+  right_cv?: number | string | null;
+  total_cv?: number | string | null;
+  transaction_count?: number | string | null;
+  status?: string | null;
+};
+
 type DashboardWithCV = ExtendedIgnite & {
-  floating_cv_left?: number | string | null;
-  floating_cv_right?: number | string | null;
+  weekly_cv?: WeeklyCV | null;
+  weekly_left_cv?: number | string | null;
+  weekly_right_cv?: number | string | null;
 };
 
 /* =========================================================
@@ -105,16 +129,55 @@ export function QuickStatsCards({
 
   const currentWeek = useMemo(
     () => getCurrentSalesWeek(dashboardQuery.data?.data),
-    [dashboardQuery.data?.data],
+    [dashboardQuery.data?.data]
   );
 
   /* =========================================================
-     FLOATING CV
+     WEEKLY CV FROM API
+     ignite.weekly_cv.left_cv
+     ignite.weekly_cv.right_cv
+     ignite.weekly_cv.transaction_count
   ========================================================= */
 
-  const leftCV = parseAmount(info?.floating_cv_left) ?? 0;
+  const weeklyCV = info?.weekly_cv;
 
-  const rightCV = parseAmount(info?.floating_cv_right) ?? 0;
+  const leftCV =
+    parseAmount(weeklyCV?.left_cv) ??
+    parseAmount(info?.weekly_left_cv) ??
+    0;
+
+  const rightCV =
+    parseAmount(weeklyCV?.right_cv) ??
+    parseAmount(info?.weekly_right_cv) ??
+    0;
+
+  const transactionCount = Math.max(
+    0,
+    Math.trunc(parseAmount(weeklyCV?.transaction_count) ?? 0)
+  );
+
+  const weekNo =
+    parseAmount(weeklyCV?.week_no) ??
+    currentWeek?.week_no;
+
+  const weekYear =
+    parseAmount(weeklyCV?.year) ??
+    currentWeek?.year;
+
+  const weekLabel =
+    weeklyCV?.week_label ||
+    (weekNo && weekYear
+      ? `Sales Week ${weekNo} · ${weekYear}`
+      : "Current Sales Week");
+
+  const showDateRange =
+    Boolean(
+      currentWeek &&
+      currentWeek.start &&
+      currentWeek.end &&
+      currentWeek.week_no === weekNo &&
+      currentWeek.year === weekYear
+    );
 
   /* =========================================================
      EARNINGS CARDS
@@ -158,9 +221,8 @@ export function QuickStatsCards({
       </h2>
 
       <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
-        {/* ============================================
-            CASH WALLET, RETAIL PROFIT, WEEKLY PAIRING
-        ============================================ */}
+
+        {/* CASH WALLET, RETAIL PROFIT, WEEKLY PAIRING */}
 
         {cards.map((item) => {
           const Icon = item.icon;
@@ -190,16 +252,13 @@ export function QuickStatsCards({
           );
         })}
 
-        {/* ============================================
-            COMPACT WEEKLY CV CARD
-        ============================================ */}
+        {/* WEEKLY CV CARD */}
 
         <div className={cardClass}>
+
           {/* HEADER */}
 
           <div className="flex items-start justify-between gap-1.5">
-            {/* LEFT SIDE: WEEKLY CV */}
-
             <div className="flex min-w-0 items-center gap-1.5">
               <span className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-[#F4EDFF] text-[#8754BF] sm:flex">
                 <Coins size={16} strokeWidth={2} />
@@ -210,16 +269,12 @@ export function QuickStatsCards({
               </p>
             </div>
 
-            {/* RIGHT SIDE: SALES WEEK AND DATE */}
-
             <div className="min-w-0 text-right">
               <p className="text-[10px] font-bold leading-tight text-[#526179]">
-                {currentWeek
-                  ? `Sales Week ${currentWeek.week_no} · ${currentWeek.year}`
-                  : "Current Sales Week"}
+                {weekLabel}
               </p>
 
-              {currentWeek?.start && currentWeek?.end && (
+              {showDateRange && currentWeek && (
                 <p className="mt-0.5 text-[9px] font-medium leading-tight text-[#8995A7]">
                   {trackDate(currentWeek.start)}
                   {" – "}
@@ -232,6 +287,7 @@ export function QuickStatsCards({
           {/* LEFT AND RIGHT CV */}
 
           <div className="mt-2 grid grid-cols-2 gap-1.5">
+
             {/* LEFT CV */}
 
             <div className="min-w-0 rounded-[9px] bg-[#EAF8F0] px-2 py-1.5">
@@ -256,6 +312,26 @@ export function QuickStatsCards({
               </p>
             </div>
           </div>
+
+          {/* CV TRANSACTIONS */}
+
+          <div className="mt-2 flex items-center justify-between rounded-[9px] border border-[#E9E2F8] bg-[#F9F6FF] px-2.5 py-1.5">
+            <div className="flex items-center gap-1.5">
+              <Coins
+                size={13}
+                className="text-[#8754BF]"
+              />
+
+              <span className="text-[10px] font-bold text-[#68518D]">
+                CV Transactions
+              </span>
+            </div>
+
+            <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#8754BF] shadow-sm">
+              {transactionCount}
+            </span>
+          </div>
+
         </div>
       </div>
     </section>
