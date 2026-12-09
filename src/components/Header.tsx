@@ -211,14 +211,6 @@ export default function Header() {
 
   const joinOptions = [
     {
-      name: "Customer Login / Signup",
-      description: "Shop, track orders & manage purchases",
-      icon: FiUser,
-      iconBg: "bg-blue-100",
-      iconColor: "text-blue-700",
-      type: "customer" as const,
-    },
-    {
       name: "Distributor Login / Signup",
       description: "Manage network, commissions & team",
       icon: FiUsers,
@@ -226,6 +218,15 @@ export default function Header() {
       iconColor: "text-amber-700",
       type: "distributor" as const,
     },
+    {
+      name: "Customer Login / Signup",
+      description: "Shop, track orders & manage purchases",
+      icon: FiUser,
+      iconBg: "bg-blue-100",
+      iconColor: "text-blue-700",
+      type: "customer" as const,
+    },
+    
   ];
 
   /* =========================================================
