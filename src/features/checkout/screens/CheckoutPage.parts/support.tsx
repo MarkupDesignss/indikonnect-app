@@ -122,16 +122,7 @@ export type AxisPgPaymentTarget = {
 
 // Razorpay is intentionally first and is the default selected gateway.
 export const PAYMENT_GATEWAY_OPTIONS: PaymentGatewayOption[] = [
-  {
-    id: "razorpay-axis",
-    settingKey: "Razorpay (Axis)",
-    title: "Razorpay",
-    description: "Pay securely via Razorpay checkout gateway.",
-    paymentGateway: "razorpay",
-    kind: "razorpay",
-    icon: "razorpay",
-    tag: "Axis",
-  },
+  
   {
     id: "hdfc-ie",
     settingKey: "HDFC_IE",
@@ -153,6 +144,17 @@ export const PAYMENT_GATEWAY_OPTIONS: PaymentGatewayOption[] = [
     icon: "hdfc",
     tag: "Singapore",
     disabled: false,
+  },
+  {
+    id: "razorpay-axis",
+    settingKey: "Razorpay (Axis)",
+    title: "Razorpay",
+    description: "Pay securely via Razorpay checkout gateway.",
+    paymentGateway: "razorpay",
+    kind: "razorpay",
+    icon: "razorpay",
+    tag: "Axis",
+    disabled: true,
   },
   {
     id: "freecharge-axis",
