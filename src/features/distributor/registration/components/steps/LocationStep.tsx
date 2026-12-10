@@ -358,6 +358,8 @@ export const LocationStep: React.FC<StepProps> = ({
   // ============================================================
   const clearAllRegistrationData = () => {
     apiPhoneRef.current = null;
+    sessionStorage.removeItem("distributor_temp_token");
+    sessionStorage.removeItem("distributor_placement_access_token");
     const itemsToRemove = [
       "verified_phone",
       "phone_verified",

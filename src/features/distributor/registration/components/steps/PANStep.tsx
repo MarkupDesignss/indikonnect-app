@@ -411,6 +411,8 @@ export const PANStep: React.FC<StepProps> = ({
   }, [data.email]);
 
   const clearAllRegistrationData = () => {
+    sessionStorage.removeItem("distributor_temp_token");
+    sessionStorage.removeItem("distributor_placement_access_token");
     const itemsToRemove = [
       "verified_phone",
       "phone_verified",

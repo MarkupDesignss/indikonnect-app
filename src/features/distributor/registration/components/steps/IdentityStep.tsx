@@ -14,6 +14,9 @@ import {
   useStep1PersonalMutation,
   useLazyGetStepDataQuery,
   distributorAuthApi,
+  saveRegistrationToken,
+  clearRegistrationToken,
+  getRegistrationToken,
 } from "@/lib/redux/api/distributor/distributorauthApis";
 import {
   CheckCircle,
@@ -274,6 +277,7 @@ export const IdentityStep: React.FC<StepProps> = ({
     ];
 
     itemsToClear.forEach((key) => localStorage.removeItem(key));
+    clearRegistrationToken();
     sessionStorage.clear();
 
     if (clearCache) resetDistributorAPI();
@@ -327,8 +331,9 @@ export const IdentityStep: React.FC<StepProps> = ({
         mobile: !!userData.phone,
         password: false, // Never load a password or password hash into the form.
       });
-      if (userData.phone) {
-        setMobileInput(normalizeMobile(userData.phone));
+      if (userData.phone && normalizeMobile(userData.phone) !== mobileInput) {
+        setStepError("Registration details do not match the verified mobile. Please verify again.");
+        return;
       }
       if (userData.full_name) {
         onChange({
@@ -489,6 +494,7 @@ export const IdentityStep: React.FC<StepProps> = ({
     localStorage.removeItem("distributor_verified_email");
     localStorage.removeItem("distributor_email_verified");
     localStorage.removeItem("distributor_email");
+    clearRegistrationToken();
 
     resetDistributorAPI();
     setShowChangeEmailModal(false);
@@ -539,11 +545,20 @@ export const IdentityStep: React.FC<StepProps> = ({
       } as any).unwrap();
       if (!mountedRef.current) return;
       if (response.status) {
+        if (!response.temp_token || response.temp_token !== tempToken) {
+          clearRegistrationToken();
+          setTempToken("");
+          setIsEmailVerified(false);
+          setVerifiedEmail("");
+          setEmailResendTimer(0);
+          setMobileError("Registration session changed. Verify your email again.");
+          return;
+        }
         setShowMobileOtp(true);
         setMobileResendTimer(60);
         if (response.temp_token) {
           setTempToken(response.temp_token);
-          localStorage.setItem("distributor_temp_token", response.temp_token);
+          saveRegistrationToken(response.temp_token);
         }
         dispatch(
           showToast({
@@ -598,6 +613,15 @@ export const IdentityStep: React.FC<StepProps> = ({
       } as any).unwrap();
       if (!mountedRef.current) return;
       if (response.status) {
+        if (!response.temp_token || response.temp_token !== tempToken) {
+          clearRegistrationToken();
+          setTempToken("");
+          setIsEmailVerified(false);
+          setVerifiedEmail("");
+          setEmailResendTimer(0);
+          setMobileError("Registration session changed. Verify your email again.");
+          return;
+        }
         setVerifiedMobile(mobileInput);
         setIsMobileVerified(true);
         setShowMobileOtp(false);
@@ -606,8 +630,10 @@ export const IdentityStep: React.FC<StepProps> = ({
         localStorage.setItem("distributor_phone_verified", "true");
         if (response.temp_token) {
           setTempToken(response.temp_token);
-          localStorage.setItem("distributor_temp_token", response.temp_token);
+          saveRegistrationToken(response.temp_token);
         }
+        await fetchStepData(verifiedEmail);
+        if (!mountedRef.current) return;
         dispatch(
           showToast({
             message:
@@ -662,17 +688,22 @@ export const IdentityStep: React.FC<StepProps> = ({
       "distributor_temp_token",
     ])
       localStorage.removeItem(key);
+    clearRegistrationToken();
     setTempToken("");
     try {
       // Start email verification independently; do not reuse an unrelated saved draft token.
       const response = await sendOTP({ email, type: "email" } as any).unwrap();
       if (!mountedRef.current) return;
       if (response.status) {
+        if (!response.temp_token) {
+          setEmailError("Registration session unavailable. Please request a new OTP.");
+          return;
+        }
         setShowEmailOtp(true);
         setEmailResendTimer(60);
         if (response.temp_token) {
           setTempToken(response.temp_token);
-          localStorage.setItem("distributor_temp_token", response.temp_token);
+          saveRegistrationToken(response.temp_token);
         }
         dispatch(
           showToast({
@@ -716,7 +747,7 @@ export const IdentityStep: React.FC<StepProps> = ({
       } as any).unwrap();
       if (!mountedRef.current) return;
       if (response.status) {
-        const nextToken = response.temp_token || tempToken;
+        const nextToken = response.temp_token;
         if (!nextToken) {
           setEmailError(
             "Email verification session could not be established. Please request a new OTP.",
@@ -726,14 +757,13 @@ export const IdentityStep: React.FC<StepProps> = ({
           return;
         }
         setTempToken(nextToken);
-        localStorage.setItem("distributor_temp_token", nextToken);
+        saveRegistrationToken(nextToken);
         setVerifiedEmail(email);
         setIsEmailVerified(true);
         setShowEmailOtp(false);
         onChange({ target: { name: "email", value: email } } as any);
         localStorage.setItem("distributor_verified_email", email);
         localStorage.setItem("distributor_email_verified", "true");
-        await fetchStepData(email);
         if (mountedRef.current)
           dispatch(
             showToast({
@@ -767,6 +797,10 @@ export const IdentityStep: React.FC<StepProps> = ({
       return;
     }
     if (stepError || ageError) return;
+    if (!tempToken || getRegistrationToken() !== tempToken) {
+      setSubmitError("Registration session expired or changed. Please verify both contacts again.");
+      return;
+    }
     setPasswordMatchError("");
 
     // Standard Validation if not bypassing
@@ -815,8 +849,7 @@ export const IdentityStep: React.FC<StepProps> = ({
       if (!mountedRef.current) return;
 
       if (response.status) {
-        localStorage.removeItem("distributor_temp_token");
-        setTempToken("");
+        // Keep the verified registration token until final submission or explicit restart.
         localStorage.removeItem("distributor_step_data");
         localStorage.setItem("distributor_step_completed", "1");
 
@@ -1472,7 +1505,7 @@ export const IdentityStep: React.FC<StepProps> = ({
                       type="button"
                       disabled={contactBusy || isNavigating}
                       onClick={async () => {
-                        if (!emailReady || !beginRequest()) return;
+                        if (!mobileReady || !beginRequest()) return;
                         try {
                           await fetchStepData(verifiedEmail);
                         } finally {

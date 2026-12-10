@@ -281,6 +281,8 @@ export const ReviewStep: React.FC<StepProps> = ({
 
   // Clear registration-only data and redirect after successful submission.
   const clearNavigationHistory = () => {
+    sessionStorage.removeItem("distributor_temp_token");
+    sessionStorage.removeItem("distributor_placement_access_token");
     const keysToRemove = [
       "distributor_verified_phone",
       "distributor_mobile",
@@ -684,7 +686,7 @@ export const ReviewStep: React.FC<StepProps> = ({
         } as any,
       ).unwrap();
 
-      if (response?.status || response?.success) {
+      if (response?.status === true || response?.success === true) {
         setSubmitSuccess(true);
         setApplicationData(response.data || {});
 
@@ -751,23 +753,6 @@ export const ReviewStep: React.FC<StepProps> = ({
       }
     } catch (error: any) {
       console.error("Application submission error:", error);
-
-      const httpStatus = error?.status;
-      if (httpStatus === 200 || httpStatus === 201) {
-        setSubmitSuccess(true);
-        setApplicationData(error?.data?.data || {});
-        dispatch(
-          showToast({
-            message:
-              error?.data?.message || "Application submitted successfully!",
-            type: "success",
-          }),
-        );
-        setTimeout(() => {
-          clearNavigationHistory();
-        }, 2000);
-        return;
-      }
 
       const errorMessage =
         error?.data?.message ||

@@ -102,6 +102,8 @@ export const EmailCheckScreen: React.FC<MobileCheckScreenProps> = ({
   const clearAllLocalStorage = () => {
     console.log("🗑️ Clearing all localStorage items...");
 
+    sessionStorage.removeItem("distributor_temp_token");
+    sessionStorage.removeItem("distributor_placement_access_token");
     const itemsToClear = [
       "distributor_mobile",
       "distributor_email",

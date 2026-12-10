@@ -313,6 +313,8 @@ export const AadhaarStep: React.FC<StepProps> = ({
   // CLEAR REGISTRATION DATA
   // ==========================================
   const clearAllRegistrationData = () => {
+    sessionStorage.removeItem("distributor_temp_token");
+    sessionStorage.removeItem("distributor_placement_access_token");
     const itemsToRemove = [
       "verified_phone",
       "phone_verified",

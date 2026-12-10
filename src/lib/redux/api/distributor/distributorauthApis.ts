@@ -169,15 +169,30 @@ export type Step2PlacementResponse = Omit<
 };
 
 // Prefer the registration session token; never hardcode a token.
-function registrationHeaders(): Record<string, string> {
-  const token =
-    typeof window !== "undefined"
-      ? (
-          localStorage.getItem("distributor_temp_token") ||
-          localStorage.getItem("temp_token") ||
-          ""
-        ).trim()
-      : "";
+// Keep the current registration session isolated to this browser tab.
+// The localStorage mirror is only for compatibility with the existing parent UI.
+const REGISTRATION_TOKEN_KEY = "distributor_temp_token";
+
+export function saveRegistrationToken(token: string): void {
+  if (typeof window === "undefined" || !token.trim()) return;
+  sessionStorage.setItem(REGISTRATION_TOKEN_KEY, token.trim());
+  localStorage.setItem(REGISTRATION_TOKEN_KEY, token.trim());
+}
+
+export function clearRegistrationToken(): void {
+  if (typeof window === "undefined") return;
+  sessionStorage.removeItem(REGISTRATION_TOKEN_KEY);
+  sessionStorage.removeItem("distributor_placement_access_token");
+  localStorage.removeItem(REGISTRATION_TOKEN_KEY);
+  localStorage.removeItem("temp_token");
+}
+
+export function getRegistrationToken(): string {
+  if (typeof window === "undefined") return "";
+  return (sessionStorage.getItem(REGISTRATION_TOKEN_KEY) || "").trim();
+}
+
+function registrationHeaders(token = getRegistrationToken()): Record<string, string> {
   return {
     Accept: "application/json",
     "Content-Type": "application/json",
@@ -301,9 +316,12 @@ export const distributorAuthApi = baseApi.injectEndpoints({
     // =================================================
 
     getStepData: builder.query<GetStepDataResponse, GetStepDataRequest>({
+      keepUnusedDataFor: 0,
       query: ({ step, phone }) => ({
         url: `/distributor/step-data/${step}/${encodeURIComponent(phone)}`,
         method: "GET",
+        headers: registrationHeaders(),
+        cache: "no-store",
       }),
       providesTags: (_result, _error, { step }) => [
         { type: DISTRIBUTOR_TAGS.STEP_DATA, id: String(step) },
@@ -475,7 +493,7 @@ export const distributorAuthApi = baseApi.injectEndpoints({
           body.password_confirmation = data.password_confirmation;
         }
 
-        return { url: "/distributor/step1-personal", method: "POST", body };
+        return { url: "/distributor/step1-personal", method: "POST", headers: registrationHeaders(), body };
       },
       invalidatesTags: [
         ...stepChainTags(1),
@@ -626,7 +644,7 @@ export const distributorAuthApi = baseApi.injectEndpoints({
           body.aadhaar_number = String(data.aadhaar_number).trim();
         }
 
-        return { url: "/distributor/step4-pan", method: "POST", body };
+        return { url: "/distributor/step4-pan", method: "POST", headers: registrationHeaders(), body };
       },
       invalidatesTags: [
         ...stepChainTags(4),
@@ -645,6 +663,7 @@ export const distributorAuthApi = baseApi.injectEndpoints({
       query: (data) => ({
         url: "/distributor/step5-bank",
         method: "POST",
+        headers: registrationHeaders(),
         body: {
           phone: data.phone,
           bank_holder_name: data.bank_holder_name,
@@ -678,6 +697,7 @@ export const distributorAuthApi = baseApi.injectEndpoints({
       query: (data) => ({
         url: "/distributor/step6-location",
         method: "POST",
+        headers: registrationHeaders(),
         body: {
           phone: data.phone,
           location_consent: data.location_consent,
@@ -697,6 +717,7 @@ export const distributorAuthApi = baseApi.injectEndpoints({
       query: (data) => ({
         url: "/distributor/step7-submit",
         method: "POST",
+        headers: registrationHeaders(),
         body: {
           phone: data.phone,
           accept_terms: data.accept_terms,
@@ -718,12 +739,12 @@ export const distributorAuthApi = baseApi.injectEndpoints({
 
     forgotPassword: builder.mutation<
       ForgotPasswordResponse,
-      ForgotPasswordRequest
+      ForgotPasswordRequest & { distributor_id?: string }
     >({
       query: (data) => ({
         url: "/distributor/forgot-password",
         method: "POST",
-        body: { email: data.email.trim() },
+        body: { email: data.email.trim(), ...(data.distributor_id ? { distributor_id: data.distributor_id } : {}) },
       }),
       invalidatesTags: [],
     }),
@@ -753,12 +774,12 @@ export const distributorAuthApi = baseApi.injectEndpoints({
 
     verifyResetOTP: builder.mutation<
       SecureVerifyResetOTPResponse,
-      VerifyResetOTPRequest
+      VerifyResetOTPRequest & { distributor_id?: string }
     >({
       query: (data) => ({
         url: "/distributor/verify-reset-otp",
         method: "POST",
-        body: { email: data.email.trim(), otp: data.otp },
+        body: { email: data.email.trim(), otp: data.otp, ...(data.distributor_id ? { distributor_id: data.distributor_id } : {}) },
       }),
       invalidatesTags: [],
     }),
@@ -769,13 +790,14 @@ export const distributorAuthApi = baseApi.injectEndpoints({
 
     resetPassword: builder.mutation<
       ResetPasswordResponse,
-      SecureResetPasswordRequest
+      SecureResetPasswordRequest & { distributor_id?: string }
     >({
       query: (data) => ({
         url: "/distributor/reset-password",
         method: "POST",
         body: {
           email: data.email.trim(),
+          ...(data.distributor_id ? { distributor_id: data.distributor_id } : {}),
           reset_token: data.reset_token,
           password: data.password,
           password_confirmation: data.password_confirmation,
