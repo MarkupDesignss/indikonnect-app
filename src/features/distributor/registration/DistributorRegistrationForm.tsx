@@ -2,12 +2,10 @@
 
 "use client";
 
-import { getCustomerDomain } from "@/lib/appConfig";
 import React, { useState } from "react";
-import { useRouter } from "next/navigation";
 import { useDispatch } from "react-redux";
 import { useDistributorCheckStatusMutation } from "@/lib/redux/api/distributor/distributorauthApis";
-import { distributorAuthApi } from "@/lib/redux/api/distributor/distributorauthApis";
+import { distributorAuthApi, clearRegistrationToken } from "@/lib/redux/api/distributor/distributorauthApis";
 
 import { DistributorFormData, Step } from "@/features/distributor/registration/types/index";
 import { RegistrationLayout } from "@/features/distributor/registration/components/steps/RegistrationLayout";
@@ -28,7 +26,7 @@ import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
 const steps: Step[] = [
   { title: "Identity", component: IdentityStep },
   { title: "Sponsor", component: SponsorStep },
-  { title: "Aadhaar", component: AadhaarStep },
+  { title: "DigiLocker", component: AadhaarStep },
   { title: "PAN", component: PANStep },
   { title: "Bank", component: BankStep },
   { title: "Location", component: LocationStep },
@@ -36,7 +34,6 @@ const steps: Step[] = [
 ];
 
 export const DistributorRegistrationFlow: React.FC = () => {
-  const router = useRouter();
   const dispatch = useDispatch();
   const [currentStep, setCurrentStep] = useState(-1);
   const [isLoading, setIsLoading] = useState(false);
@@ -194,9 +191,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
       "registration_step",
       "registration_data",
       "registration_completed",
-      "auth_token",
-      "auth_user",
-      "auth_verified",
+      
       "otp_timer",
       "otp_attempts",
       "otp_resend_timer",
@@ -208,7 +203,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
       }
     });
 
-    sessionStorage.clear();
+    clearRegistrationToken();
 
     if (resetAPI) {
       resetDistributorAPI();
@@ -259,7 +254,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
 
     try {
       const result = await checkStatus({ email: emailAddress }).unwrap();
-      console.log("✅ Check Status Response:", result);
+
 
       if (result.status || result.success) {
         localStorage.setItem(
@@ -267,12 +262,13 @@ export const DistributorRegistrationFlow: React.FC = () => {
           JSON.stringify(result),
         );
         localStorage.setItem("distributor_email", emailAddress);
-        localStorage.setItem("temp_token", result.temp_token || "");
+        clearRegistrationToken();
 
         setFormData((prev) => ({
           ...prev,
           email: emailAddress,
-          email_verified: true,
+          email_verified: false,
+          mobile_verified: false,
         }));
 
         setEmail(emailAddress);
@@ -299,31 +295,11 @@ export const DistributorRegistrationFlow: React.FC = () => {
           return; // ←←← YE RETURN JUMP ROKEGA
         }
 
-        // ✅ Sirf PARTIAL registration (step 1-6) ke liye jump karo
+        // Public check-status is not authentication. Always verify both contacts first.
         setCheckResponse(result);
-
-        const stepFromApi = result.current_step || 1;
-        let targetStep = stepFromApi - 1;
-        if (targetStep < 0) targetStep = 0;
-        if (targetStep >= steps.length) targetStep = steps.length - 1;
-
-        setCurrentStep(targetStep);
-
-        const stepName = steps[targetStep]?.title || "";
-        setStatusMessage(
-          `✅ ${result.message || "Status verified"} - Continuing from Step ${stepFromApi}: ${stepName}`,
-        );
-        setStatusType("success");
-
-        if (result.user_data) {
-          if (result.user_data.full_name) {
-            setFormData((prev) => ({
-              ...prev,
-              full_name: result.user_data.full_name || prev.full_name,
-              mobile: result.user_data.mobile || prev.mobile,
-            }));
-          }
-        }
+        setCurrentStep(0);
+        setStatusMessage("Verify your email and mobile to continue.");
+        setStatusType("info");
       } else {
         setStatusMessage(`❌ ${result.message || "Failed to check status"}`);
         setStatusType("error");
@@ -346,147 +322,23 @@ export const DistributorRegistrationFlow: React.FC = () => {
     setCheckResponse(null); // ✅ NEW
   };
 
-  // ========== VALIDATE STEP ==========
-  const validateStep = (step: number): boolean => {
-    const newErrors: Record<string, string> = {};
-
-    if (step === 0) {
-      if (!formData.full_name.trim())
-        newErrors.full_name = "Full name is required";
-      if (!formData.date_of_birth)
-        newErrors.date_of_birth = "Date of birth is required";
-      if (!formData.email) newErrors.email = "Email is required";
-      else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email))
-        newErrors.email = "Please enter a valid email";
-      if (!formData.password) newErrors.password = "Password is required";
-      else if (formData.password.length < 8)
-        newErrors.password = "Password must be at least 8 characters";
-      if (formData.password !== formData.confirm_password)
-        newErrors.confirm_password = "Passwords do not match";
-    }
-
-    if (step === 1) {
-      if (!formData.sponsor_id || formData.sponsor_id.trim().length === 0) {
-        newErrors.sponsor_id = "Sponsor ID is required";
-      }
-    }
-
-    if (step === 2) {
-      const isFromAPI = formData.aadhaar_number?.includes("*") || false;
-      if (!formData.aadhaar_verified) {
-        if (!formData.aadhaar_number) {
-          newErrors.aadhaar_number = "Aadhaar number is required";
-        } else if (
-          !isFromAPI &&
-          formData.aadhaar_number.replace(/\D/g, "").length !== 12
-        ) {
-          newErrors.aadhaar_number =
-            "Please enter a valid 12-digit Aadhaar number";
-        }
-        if (!formData.aadhaar_consent) {
-          newErrors.aadhaar_consent =
-            "You must consent to Aadhaar verification";
-        }
-      }
-    }
-
-    if (step === 3) {
-      const isFromAPI = formData.pan_number?.includes("*") || false;
-      if (!formData.pan_verified) {
-        if (!formData.pan_number) {
-          newErrors.pan_number = "PAN number is required";
-        } else if (
-          !isFromAPI &&
-          formData.pan_number.replace(/[^A-Z0-9]/gi, "").length !== 10
-        ) {
-          newErrors.pan_number = "Please enter a valid 10-character PAN";
-        }
-      }
-    }
-
-    if (step === 4) {
-      if (!formData.bank_verified) {
-        if (!formData.bank_account_holder_name)
-          newErrors.bank_account_holder_name =
-            "Account holder name is required";
-        if (!formData.bank_name) newErrors.bank_name = "Bank name is required";
-        if (!formData.bank_account_number)
-          newErrors.bank_account_number = "Account number is required";
-        if (
-          formData.bank_account_number !== formData.bank_confirm_account_number
-        ) {
-          newErrors.bank_confirm_account_number =
-            "Account numbers do not match";
-        }
-        if (!formData.bank_ifsc_code)
-          newErrors.bank_ifsc_code = "IFSC code is required";
-        if (!formData.bank_account_type)
-          newErrors.bank_account_type = "Please select account type";
-      }
-    }
-
-    if (step === 5) {
-      if (!formData.location_verified && !formData.location_consent) {
-        newErrors.location_consent = "You must consent to location capture";
-      }
-    }
-
-    if (step === 6) {
-      if (!formData.terms_accepted)
-        newErrors.terms_accepted = "You must accept the Terms of Use";
-      if (!formData.agreement_accepted)
-        newErrors.agreement_accepted =
-          "You must accept the Distributor Agreement";
-      if (!formData.code_of_conduct_accepted)
-        newErrors.code_of_conduct_accepted =
-          "You must accept the Code of Conduct";
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  // ========== HANDLE NEXT ==========
+  // Child steps call onNext only after their own successful backend operation.
   const handleNext = () => {
-    const isStepCompleted = () => {
-      switch (currentStep) {
-        case 0:
-          return formData.aadhaar_verified || false;
-        case 1:
-          return formData.sponsor_id && formData.sponsor_id.trim().length > 0;
-        case 2:
-          return formData.aadhaar_verified || false;
-        case 3:
-          return formData.pan_verified || false;
-        case 4:
-          return formData.bank_verified || false;
-        case 5:
-          return formData.location_verified || false;
-        default:
-          return false;
-      }
-    };
-
-    if (isStepCompleted()) {
-      console.log("✅ Step already completed, moving to next");
-      setCurrentStep((prev) => prev + 1);
-      setFormError(null);
-      return;
-    }
-
-    if (validateStep(currentStep)) {
-      setCurrentStep((prev) => prev + 1);
-      setFormError(null);
-    }
-  };
-
-  const handleBack = () => {
-    setCurrentStep((prev) => prev - 1);
+    if (currentStep === 0) setFormData(prev => ({ ...prev, password: "", confirm_password: "" }));
+    setCurrentStep((prev) => prev === currentStep ? (prev === 2 || prev === 3 ? 4 : Math.min(prev + 1, 6)) : prev);
     setFormError(null);
   };
-
+  const handleResume = (step: number) => {
+    // IdentityStep calls this only after BOTH OTPs and authenticated step-data.
+    if (currentStep === 0 && (step === 1 || step === 2)) setCurrentStep(step);
+  };
+  const handleBack = () => {
+    setCurrentStep((prev) => prev === 4 ? 2 : Math.max(0, prev - 1));
+    setFormError(null);
+  };
   const handleStepClick = (index: number) => {
-    setCurrentStep(index);
+    if (index < 0 || index > currentStep) return;
+    setCurrentStep(index === 3 ? 2 : index);
     setFormError(null);
   };
 
@@ -510,73 +362,8 @@ export const DistributorRegistrationFlow: React.FC = () => {
     }
   };
 
-  const handleSubmit = async () => {
-    if (!validateStep(6)) return;
-
-    setIsLoading(true);
-    setFormError(null);
-    setSuccessMessage(null);
-
-    try {
-      const payload = {
-        full_name: formData.full_name,
-        date_of_birth: formData.date_of_birth,
-        email: formData.email,
-        mobile: formData.mobile,
-        sponsor_id: formData.sponsor_id || undefined,
-        placement_leg: formData.placement_leg,
-        aadhaar_number: formData.aadhaar_number,
-        aadhaar_verified: formData.aadhaar_verified,
-        pan_number: formData.pan_number,
-        pan_verified: formData.pan_verified,
-        bank_details: {
-          account_holder_name: formData.bank_account_holder_name,
-          account_number: formData.bank_account_number,
-          ifsc_code: formData.bank_ifsc_code,
-          bank_name: formData.bank_name,
-          branch: formData.bank_branch,
-          account_type: formData.bank_account_type,
-        },
-        location: formData.location_consent
-          ? {
-            latitude: formData.latitude,
-            longitude: formData.longitude,
-            consent_granted: true,
-          }
-          : { consent_granted: false },
-        terms_accepted: {
-          terms_of_use: true,
-          distributor_agreement: true,
-          code_of_conduct: true,
-          accepted_at: new Date().toISOString(),
-        },
-        account_type: "distributor",
-      };
-
-      console.log("Distributor Registration Payload:", payload);
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-
-      setSuccessMessage(
-        "Your distributor application has been submitted successfully! Our team will review and contact you within 3-5 business days.",
-      );
-
-      localStorage.setItem(
-        "distributor_application",
-        JSON.stringify({
-          status: "submitted",
-          submitted_at: new Date().toISOString(),
-        }),
-      );
-
-      setTimeout(() => {
-        window.location.href = getCustomerDomain();
-      }, 3000);
-    } catch (err: unknown) {
-      setFormError(readCaughtMessage(err, "message") || "Submission failed. Please try again.");
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  // ReviewStep performs the only real final submission and its success redirect.
+  const handleSubmit = () => { setSuccessMessage("Application submitted. Await admin approval."); };
 
   const showEmailCheck = currentStep === -1;
   const StepComponent = !showEmailCheck ? steps[currentStep]?.component : null;
@@ -639,6 +426,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
                 errors={errors}
                 onChange={handleChange}
                 onNext={handleNext}
+                onResume={handleResume}
                 onBack={handleBack}
                 onSubmit={handleSubmit}
                 isLoading={isLoading}

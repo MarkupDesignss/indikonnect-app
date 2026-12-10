@@ -86,6 +86,7 @@ export const IdentityStep: React.FC<StepProps> = ({
   errors,
   onChange,
   onNext,
+  onResume,
   onBackToMobile,
 }) => {
   const dispatch = useAppDispatch();
@@ -278,7 +279,6 @@ export const IdentityStep: React.FC<StepProps> = ({
 
     itemsToClear.forEach((key) => localStorage.removeItem(key));
     clearRegistrationToken();
-    sessionStorage.clear();
 
     if (clearCache) resetDistributorAPI();
   };
@@ -351,6 +351,10 @@ export const IdentityStep: React.FC<StepProps> = ({
         );
       }
       setIsDataLoadedFromAPI(true);
+      const savedStep = Number(userData.registration_step || 0);
+      if (savedStep >= 1 && userData.account_type === "distributor" && userData.full_name && userData.date_of_birth && userData.phone && response.completed_steps?.step_1_personal_info === true) {
+        onResume?.(savedStep >= 2 && response.completed_steps?.step_2_sponsor === true ? 2 : 1);
+      }
     } catch (error: unknown) {
       if (mountedRef.current)
         setStepError(
@@ -626,6 +630,7 @@ export const IdentityStep: React.FC<StepProps> = ({
         setIsMobileVerified(true);
         setShowMobileOtp(false);
         onChange({ target: { name: "mobile", value: mobileInput } } as any);
+        onChange({ target: { name: "mobile_verified", value: true } } as any);
         localStorage.setItem("distributor_verified_phone", mobileInput);
         localStorage.setItem("distributor_phone_verified", "true");
         if (response.temp_token) {
@@ -762,6 +767,7 @@ export const IdentityStep: React.FC<StepProps> = ({
         setIsEmailVerified(true);
         setShowEmailOtp(false);
         onChange({ target: { name: "email", value: email } } as any);
+        onChange({ target: { name: "email_verified", value: true } } as any);
         localStorage.setItem("distributor_verified_email", email);
         localStorage.setItem("distributor_email_verified", "true");
         if (mountedRef.current)
@@ -854,10 +860,7 @@ export const IdentityStep: React.FC<StepProps> = ({
         localStorage.setItem("distributor_step_completed", "1");
 
         if (response.user) {
-          localStorage.setItem(
-            "distributor_user_data",
-            JSON.stringify(response.user),
-          );
+          localStorage.removeItem("distributor_user_data");
           if (response.user.email)
             localStorage.setItem("distributor_email", response.user.email);
           if (response.user.phone)

@@ -7,7 +7,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Logo } from "@/components/common/Logo";
 import { MobileCheckScreenProps } from "@/features/distributor/registration/types/index";
 import { useDispatch } from "react-redux";
-import { distributorAuthApi } from "@/lib/redux/api/distributor/distributorauthApis";
+import { distributorAuthApi, clearRegistrationToken } from "@/lib/redux/api/distributor/distributorauthApis";
 import {
   X,
   AlertCircle,
@@ -147,8 +147,8 @@ export const EmailCheckScreen: React.FC<MobileCheckScreenProps> = ({
       }
     });
 
-    sessionStorage.clear();
-    console.log("✅ SessionStorage cleared");
+    clearRegistrationToken();
+
   };
 
   const handleCheck = () => {

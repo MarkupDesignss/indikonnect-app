@@ -268,15 +268,7 @@ export const SponsorStep: React.FC<StepProps> = ({
       setBaIdError("");
       setBaIdValidationAttempted(false);
       updateField("sponsor_id", "");
-      const savedPhone =
-        normalizeSponsorPhone(
-          localStorage.getItem("distributor_verified_phone"),
-        ) || normalizeSponsorPhone(localStorage.getItem("distributor_mobile"));
-      setPhoneNumber(savedPhone);
-      if (savedPhone) {
-        localStorage.setItem("distributor_verified_phone", savedPhone);
-        localStorage.setItem("distributor_mobile", savedPhone);
-      }
+      setPhoneNumber("");
       const email =
         data.email || localStorage.getItem("distributor_email") || "";
       try {

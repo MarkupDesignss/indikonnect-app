@@ -22,6 +22,8 @@ import { useAppDispatch } from "@/lib/redux/hooks";
 import { showToast } from "@/lib/slices/toastSlice";
 import {
   useStep7SubmitMutation,
+  clearRegistrationToken,
+  normalizeSponsorPhone,
   useLazyGetStepDataQuery,
 } from "@/lib/redux/api/distributor/distributorauthApis";
 import { InfoBox } from "@/features/distributor/registration/components/InfoBox";
@@ -92,23 +94,7 @@ export const ReviewStep: React.FC<StepProps> = ({
   const [acceptRefundPolicyTextLocal, setAcceptRefundPolicyTextLocal] =
     useState("");
 
-  const [phoneNumber, setPhoneNumber] = useState<string>(() => {
-    if (typeof window === "undefined") return "";
-
-    const candidates = [
-      localStorage.getItem("distributor_verified_phone"),
-      localStorage.getItem("distributor_mobile"),
-      localStorage.getItem("distributor_phone"),
-      localStorage.getItem("verified_phone"),
-      localStorage.getItem("phone"),
-    ].filter(Boolean) as string[];
-
-    const saved = candidates[0] || "";
-    if (!saved) return "";
-
-    const cleaned = saved.replace(/\s+/g, "").replace(/^0+/, "");
-    return cleaned.startsWith("+") ? cleaned : `+91${cleaned}`;
-  });
+  const [phoneNumber, setPhoneNumber] = useState<string>("");
 
   const [step7Submit] = useStep7SubmitMutation();
   const [submitSuccess, setSubmitSuccess] = useState(false);
@@ -135,32 +121,15 @@ export const ReviewStep: React.FC<StepProps> = ({
     }
   }, [data]);
 
-  // Phone number fallback.
-  useEffect(() => {
-    if (phoneNumber) return;
-
-    const emailFallback =
-      data.email || localStorage.getItem("distributor_email") || "";
-
-    if (emailFallback) {
-      console.warn(
-        "No phone in localStorage. Falling back to email:",
-        emailFallback,
-      );
-      setPhoneNumber(emailFallback);
-    } else {
-      console.error(
-        "No phone and no email found. Submit button will stay disabled.",
-      );
-    }
-  }, [data.email, phoneNumber]);
-
   // Fetch the saved application data for the review screen.
   useEffect(() => {
     const fetchData = async () => {
       const email =
         localStorage.getItem("distributor_email") || data.email || "";
       if (!email) return;
+      setIsDataLoaded(false);
+      setCompletedSteps(null);
+      setPhoneNumber("");
 
       try {
         const response = await getStepData({
@@ -169,6 +138,7 @@ export const ReviewStep: React.FC<StepProps> = ({
         }).unwrap();
 
         if (response.status && response.step_data) {
+          setPhoneNumber(normalizeSponsorPhone(response.step_data.user?.phone));
           setUserData(response.step_data.user);
           setProfileData(response.step_data.distributor_profile);
           setCompletedSteps(response.completed_steps);
@@ -262,7 +232,7 @@ export const ReviewStep: React.FC<StepProps> = ({
           );
         }
       } catch (error: any) {
-        console.error("Error fetching review data:", error);
+        
         if (error?.status !== 404) {
           dispatch(
             showToast({
@@ -281,8 +251,7 @@ export const ReviewStep: React.FC<StepProps> = ({
 
   // Clear registration-only data and redirect after successful submission.
   const clearNavigationHistory = () => {
-    sessionStorage.removeItem("distributor_temp_token");
-    sessionStorage.removeItem("distributor_placement_access_token");
+    clearRegistrationToken();
     const keysToRemove = [
       "distributor_verified_phone",
       "distributor_mobile",
@@ -318,9 +287,7 @@ export const ReviewStep: React.FC<StepProps> = ({
       "registration_step",
       "registration_data",
       "registration_completed",
-      "auth_token",
-      "auth_user",
-      "auth_verified",
+
       "otp_timer",
       "otp_attempts",
       "otp_resend_timer",
@@ -330,11 +297,7 @@ export const ReviewStep: React.FC<StepProps> = ({
 
     keysToRemove.forEach((key) => localStorage.removeItem(key));
 
-    try {
-      sessionStorage.clear();
-    } catch (error) {
-      console.warn("sessionStorage clear failed:", error);
-    }
+
 
     if (typeof window !== "undefined") {
       window.location.href = LOGIN_REDIRECT_URL;
@@ -353,43 +316,12 @@ export const ReviewStep: React.FC<StepProps> = ({
     };
   }, [completedSteps]);
 
-  const profileChecks = useMemo(() => {
-    const profile = profileData || {};
-    return {
-      aadhaar: isTruthy(profile.aadhaar_verified),
-      pan: isTruthy(profile.pan_verified),
-      bank: isTruthy(profile.bank_verified),
-      location: isTruthy(profile.location_consent),
-    };
-  }, [profileData]);
-
-  const dataChecks = useMemo(() => {
-    return {
-      aadhaar: isTruthy((data as any).aadhaar_verified),
-      pan: isTruthy((data as any).pan_verified),
-      bank: isTruthy((data as any).bank_verified),
-      location:
-        isTruthy((data as any).location_verified) ||
-        isTruthy((data as any).location_consent),
-    };
-  }, [data]);
-
-  const step1Verified =
-    apiStepChecks.step1 ||
-    (!!(userData?.full_name || data.full_name) &&
-      !!(userData?.email || data.email) &&
-      !!(userData?.phone || data.mobile));
-
-  const step2Verified =
-    apiStepChecks.step2 || !!(userData?.sponsor_id || data.sponsor_id);
-  const step3Verified =
-    apiStepChecks.step3 || profileChecks.aadhaar || dataChecks.aadhaar;
-  const step4Verified =
-    apiStepChecks.step4 || profileChecks.pan || dataChecks.pan;
-  const step5Verified =
-    apiStepChecks.step5 || profileChecks.bank || dataChecks.bank;
-  const step6Verified =
-    apiStepChecks.step6 || profileChecks.location || dataChecks.location;
+  const step1Verified = isDataLoaded && apiStepChecks.step1;
+  const step2Verified = isDataLoaded && apiStepChecks.step2;
+  const step3Verified = isDataLoaded && apiStepChecks.step3 && isTruthy(profileData?.aadhaar_verified);
+  const step4Verified = isDataLoaded && apiStepChecks.step4 && isTruthy(profileData?.pan_verified);
+  const step5Verified = isDataLoaded && apiStepChecks.step5 && isTruthy(profileData?.bank_verified);
+  const step6Verified = isDataLoaded && apiStepChecks.step6;
 
   const isAllStepsVerified =
     step1Verified &&
@@ -686,16 +618,17 @@ export const ReviewStep: React.FC<StepProps> = ({
         } as any,
       ).unwrap();
 
-      if (response?.status === true || response?.success === true) {
+      if (response?.status === true && response.registration_status === "pending_approval" && isTruthy(response.user?.is_registered)) {
+        const submitted = { ...response.data, distributor_id: response.user?.distributor_id ?? response.data?.distributor_id, status: "pending_approval" };
         setSubmitSuccess(true);
-        setApplicationData(response.data || {});
+        setApplicationData(submitted);
 
         localStorage.setItem(
           "distributor_application_data",
           JSON.stringify({
             application_id: response.data?.application_id,
-            distributor_id: response.data?.distributor_id,
-            status: response.data?.status || "submitted",
+            distributor_id: submitted.distributor_id,
+            status: submitted.status,
             submitted_at: new Date().toISOString(),
           }),
         );
@@ -722,11 +655,11 @@ export const ReviewStep: React.FC<StepProps> = ({
           } as any);
         }
 
-        if (response.data?.distributor_id) {
+        if (submitted.distributor_id) {
           onChange({
             target: {
               name: "distributor_id",
-              value: response.data.distributor_id,
+              value: submitted.distributor_id,
             },
           } as any);
         }
@@ -752,7 +685,7 @@ export const ReviewStep: React.FC<StepProps> = ({
         setIsNavigating(false);
       }
     } catch (error: any) {
-      console.error("Application submission error:", error);
+      
 
       const errorMessage =
         error?.data?.message ||

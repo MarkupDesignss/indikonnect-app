@@ -96,7 +96,7 @@ export const BankStep: React.FC<StepProps> = ({
     const cleanPhone = String(phone || "").trim();
     if (!cleanPhone) return "";
     if (cleanPhone.startsWith("+")) return cleanPhone;
-    return "+91" + cleanPhone.replace(/^0+/, "");
+    return /^91\d{10}$/.test(cleanPhone) ? `+${cleanPhone}` : "+91" + cleanPhone.replace(/^0+/, "");
   };
 
   /* ==========================================
@@ -124,17 +124,15 @@ export const BankStep: React.FC<StepProps> = ({
       if (phoneFromAPI) {
         setPhoneNumber(formatPhoneNumber(phoneFromAPI));
       } else {
-        // Fallback to localStorage if API didn't return phone
-        const fallbackPhone =
-          localStorage.getItem("distributor_verified_phone") ||
-          localStorage.getItem("distributor_mobile") ||
-          localStorage.getItem("verified_phone") ||
-          localStorage.getItem("distributor_phone") ||
-          "";
-        if (fallbackPhone) setPhoneNumber(formatPhoneNumber(fallbackPhone));
+        setPhoneNumber("");
       }
 
-      if (!profileData?.bank_name) return;
+      if (!profileData?.bank_name || profileData.bank_verified !== true || response.completed_steps?.step_5_bank !== true) {
+        setHasBankData(false);
+        setIsDataLoadedFromAPI(false);
+        onChange({ target: { name: "bank_verified", value: false } } as any);
+        return;
+      }
 
       setHasBankData(true);
 
@@ -389,18 +387,8 @@ export const BankStep: React.FC<StepProps> = ({
     setIsVerifying(true);
 
     try {
-      const phoneForApi =
-        phoneNumber ||
-        formatPhoneNumber(
-          (data as any).phone ||
-            (data as any).mobile ||
-            (data as any).phone_number ||
-            localStorage.getItem("distributor_verified_phone") ||
-            localStorage.getItem("distributor_mobile") ||
-            localStorage.getItem("verified_phone") ||
-            localStorage.getItem("distributor_phone") ||
-            "",
-        );
+      const phoneForApi = phoneNumber;
+      if (!phoneForApi) { setBankError("Verified phone could not be loaded. Verify your contacts again."); return; }
 
       const response = await step5Bank({
         phone: phoneForApi,
@@ -418,7 +406,7 @@ export const BankStep: React.FC<StepProps> = ({
           companyValue || data.bank_account_holder_name?.trim() || "NA",
       }).unwrap();
 
-      if (response.status) {
+      if (response.status === true && response.bank_verified === true) {
         const successMessage =
           response.message || "Bank details verified successfully.";
         dispatch(showToast({ message: successMessage, type: "success" }));

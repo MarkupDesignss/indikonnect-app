@@ -173,10 +173,12 @@ export type Step2PlacementResponse = Omit<
 // The localStorage mirror is only for compatibility with the existing parent UI.
 const REGISTRATION_TOKEN_KEY = "distributor_temp_token";
 
+export type DigiLockerResult = { status: boolean; state?: "created" | "pending" | "verified" | "failed" | "expired"; session_id?: string; authorization_url?: string; aadhaar_verified?: boolean; pan_verified?: boolean; next_step?: number; message?: string };
+
 export function saveRegistrationToken(token: string): void {
   if (typeof window === "undefined" || !token.trim()) return;
   sessionStorage.setItem(REGISTRATION_TOKEN_KEY, token.trim());
-  localStorage.setItem(REGISTRATION_TOKEN_KEY, token.trim());
+  localStorage.removeItem(REGISTRATION_TOKEN_KEY);
 }
 
 export function clearRegistrationToken(): void {
@@ -581,6 +583,13 @@ export const distributorAuthApi = baseApi.injectEndpoints({
     // STEP 3 - AADHAAR
     // =================================================
 
+    initiateDigiLocker: builder.mutation<DigiLockerResult, { phone: string; consent: boolean }>({
+      query: (body) => ({ url: "/distributor/kyc/digilocker/initiate", method: "POST", headers: registrationHeaders(), body, cache: "no-store" }),
+    }),
+    completeDigiLocker: builder.mutation<DigiLockerResult, { phone: string; session_id: string }>({
+      query: (body) => ({ url: "/distributor/kyc/digilocker/complete", method: "POST", headers: registrationHeaders(), body, cache: "no-store" }),
+      invalidatesTags: (result) => result?.status === true && result.state === "verified" ? stepChainTags(3) : [],
+    }),
     step3Aadhaar: builder.mutation<
       Step3AadhaarResponse,
       Step3AadhaarUploadRequest
@@ -825,6 +834,8 @@ export const {
   useVerifySponsorMutation,
   useVerifyDistributorPlacementMutation,
   useStep2SponsorMutation,
+  useInitiateDigiLockerMutation,
+  useCompleteDigiLockerMutation,
   useStep3AadhaarMutation,
   useStep4PANMutation,
   useStep5BankMutation,

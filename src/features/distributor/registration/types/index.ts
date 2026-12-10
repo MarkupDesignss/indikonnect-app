@@ -45,6 +45,7 @@ export interface StepProps {
   errors: Record<string, string>;
   onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
   onNext?: () => void;
+  onResume?: (step: number) => void;
   onBack?: () => void;
   onSubmit?: () => void;
   onBackToMobile?: () => void;

@@ -313,6 +313,8 @@ export interface Step5BankRequest {
 }
 
 export interface Step5BankResponse {
+  bank_verified?: boolean;
+  next_step?: number;
   status: boolean;
   message?: string;
   data?: {
@@ -355,6 +357,9 @@ export interface Step7SubmitRequest {
 }
 
 export interface Step7SubmitResponse {
+  registration_status?: string;
+  user?: { id?: number; distributor_id?: string | null; is_registered?: boolean | number; };
+
   status: boolean;
   success?: boolean;
   message?: string;
