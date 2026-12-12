@@ -84,7 +84,7 @@ function validReviewImage(file: FormDataEntryValue | null): boolean {
     file instanceof File &&
     file.size > 0 &&
     file.size <= 1024 * 1024 &&
-    ["image/jpeg", "image/png"].includes(file.type)
+ ["image/jpeg", "image/png", "application/pdf"].includes(file.type)
   );
 }
 
