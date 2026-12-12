@@ -15,64 +15,67 @@ import { isRegistrationProofError } from "../../resume";
 
 const LOGIN_REDIRECT_URL = "https://distributor.indiekonnect.com/distributor/login/";
 
-  // End the browser registration session without touching unrelated app data.
-const clearNavigationHistory = () => {
-    if (typeof window === "undefined") return;
-    clearRegistrationToken();
-    const keysToRemove = [
-      "distributor_verified_phone",
-      "distributor_mobile",
-      "distributor_application_data",
-      "distributor_application_status",
-      "distributor_registration_data",
-      "distributor_step_data",
-      "distributor_form_data",
-      "distributor_current_step",
-      "distributor_registration_step",
-      "distributor_temp_data",
-      "verified_phone",
-      "phone_verified",
-      "distributor_email",
-      "verified_email",
-      "email_verified",
-      "temp_token",
-      "distributor_check_status",
-      "distributor_phone",
-      "distributor_exists",
-      "distributor_status",
-      "user_data",
-      "customer_otp",
-      "customer_phone",
-      "distributor_application",
-      "distributor_phone_verified",
-      "distributor_verified_email",
-      "distributor_email_verified",
-      "distributor_temp_token",
-      "distributor_step_completed",
-      "distributor_fresh_registration",
-      "distributor_user_data",
-      "registration_step",
-      "registration_data",
-      "registration_completed",
+// End the browser registration session without touching unrelated app data.
+const clearRegistrationSession = () => {
+  if (typeof window === "undefined") return;
+  clearRegistrationToken();
+  const keysToRemove = [
+    "distributor_verified_phone",
+    "distributor_mobile",
+    "distributor_application_data",
+    "distributor_application_status",
+    "distributor_registration_data",
+    "distributor_step_data",
+    "distributor_form_data",
+    "distributor_current_step",
+    "distributor_registration_step",
+    "distributor_temp_data",
+    "verified_phone",
+    "phone_verified",
+    "distributor_email",
+    "verified_email",
+    "email_verified",
+    "temp_token",
+    "distributor_check_status",
+    "distributor_phone",
+    "distributor_exists",
+    "distributor_status",
+    "user_data",
+    "customer_otp",
+    "customer_phone",
+    "distributor_application",
+    "distributor_phone_verified",
+    "distributor_verified_email",
+    "distributor_email_verified",
+    "distributor_temp_token",
+    "distributor_step_completed",
+    "distributor_fresh_registration",
+    "distributor_user_data",
+    "registration_step",
+    "registration_data",
+    "registration_completed",
 
-      "otp_timer",
-      "otp_attempts",
-      "otp_resend_timer",
-      "distributor_accept_terms_text",
-      "distributor_accept_refund_policy_text",
-    ];
+    "otp_timer",
+    "otp_attempts",
+    "otp_resend_timer",
+    "distributor_accept_terms_text",
+    "distributor_accept_refund_policy_text",
+  ];
 
-    for (const storage of [window.localStorage, window.sessionStorage]) {
-      // Include registration-specific keys introduced by other wizard steps.
-      const registrationKeys = Object.keys(storage).filter((key) =>
-        /^(distributor_(registration|application|step|form|temp|verified|accept|otp|phone|mobile|email|current_step|fresh_registration)|registration_|otp_)/.test(key)
-      );
-      for (const key of new Set([...keysToRemove, ...registrationKeys])) {
-        storage.removeItem(key);
-      }
+  for (const storage of [window.localStorage, window.sessionStorage]) {
+    // Include registration-specific keys introduced by other wizard steps.
+    const registrationKeys = Object.keys(storage).filter((key) =>
+      /^(distributor_(registration|application|step|form|temp|verified|accept|otp|phone|mobile|email|current_step|fresh_registration)|registration_|otp_)/.test(key)
+    );
+    for (const key of new Set([...keysToRemove, ...registrationKeys])) {
+      storage.removeItem(key);
     }
-    window.location.replace(LOGIN_REDIRECT_URL);
-  };
+  }
+};
+const clearNavigationHistory = () => {
+  clearRegistrationSession();
+  window.location.replace(LOGIN_REDIRECT_URL);
+};
 
 class RegistrationSessionRequired extends Error { }
 
@@ -255,12 +258,12 @@ export function KycStep(props: StepProps) {
     setSnapshot(result);
     setPending(result.state === "pending_review");
     setSubmitted(
-      result.pending_application_submitted === true &&
+      (result.pending_application_submitted === true || result.application_submitted === true) &&
       result.application_completed !== false &&
       result.registration_completed !== true,
     );
     setView(
-      result.pending_application_submitted
+      (result.pending_application_submitted || result.application_submitted)
         ? 5
         : result.bank_proof_saved === true && result.bank_duplicate_checked_at
           ? result.location_saved_at
@@ -290,6 +293,8 @@ export function KycStep(props: StepProps) {
     terms: false, agreement: false, "code-of-conduct": false,
   });
   const [termsConfirmation, setTermsConfirmation] = useState("");
+  const [acceptanceModal, setAcceptanceModal] = useState<"terms" | "refund" | null>(null);
+  const [termsDraft, setTermsDraft] = useState("");
   const [refundAccepted, setRefundAccepted] = useState(false);
   const [refundConfirmation, setRefundConfirmation] = useState("");
   const [consentToken, setConsentToken] = useState<string | null>(null);
@@ -302,6 +307,7 @@ export function KycStep(props: StepProps) {
     termsConfirmation.trim() === "I accept these Terms and Conditions." &&
     refundConfirmation.trim() === "I accept the Refund Policy.";
 
+  const allAccepted = !!consentToken && consentReady(consentToken);
   const lock = useRef(false);
   const lastNavigation = useRef<typeof props.manualNavigation>(null);
   useEffect(() => {
@@ -324,6 +330,8 @@ export function KycStep(props: StepProps) {
     setRefundConfirmation("");
     setConsentToken(null);
     setLegalType(null);
+    setAcceptanceModal(null);
+    setTermsDraft("");
     setRegistrationResult(null);
     setError("");
     setSessionRequired(false);
@@ -356,6 +364,10 @@ export function KycStep(props: StepProps) {
       setView(props.manualNavigation.step);
     }
   }, [props.manualNavigation, mode, maxStep]);
+  const receiptConfirmed = mode === "manual_review" && isSubmittedForReview(snapshot) && !registrationResult;
+  useEffect(() => {
+    if (receiptConfirmed) clearRegistrationSession();
+  }, [receiptConfirmed]);
   if (sessionRequired)
     return (
       <div className="space-y-4 text-gray-900">
@@ -500,6 +512,20 @@ export function KycStep(props: StepProps) {
     body: FormData,
   ) => {
     if (lock.current) return;
+    if (action === "submit_application") {
+      const token = getRegistrationToken();
+      if (!token || !acknowledged || !consentReady(token)) {
+        setError("Accept all agreements and confirm the application before submitting.");
+        return;
+      }
+      body.set("acknowledge_pending", "1");
+      body.set("accept_terms", "1");
+      body.set("accept_agreement", "1");
+      body.set("accept_code_of_conduct", "1");
+      body.set("accept_terms_text", termsConfirmation.trim());
+      body.set("accept_refund_policy", "1");
+      body.set("accept_refund_policy_text", refundConfirmation.trim());
+    }
     if (
       action === "save_pending_bank" ||
       action === "save_pending_bank_proof"
@@ -549,7 +575,7 @@ export function KycStep(props: StepProps) {
         throw new Error("Location was not confirmed.");
       if (
         action === "submit_application" &&
-        (!result.pending_application_submitted ||
+        (!(result.pending_application_submitted || result.application_submitted) ||
           result.application_completed !== true ||
           result.manual_application_stage !== "submitted_for_review" ||
           result.registration_completed !== false)
@@ -605,6 +631,8 @@ export function KycStep(props: StepProps) {
         accept_agreement: agreements.agreement ? 1 : 0,
         accept_code_of_conduct: agreements["code-of-conduct"] ? 1 : 0,
         accept_terms_text: termsConfirmation.trim(),
+        accept_refund_policy: refundAccepted ? 1 : 0,
+        accept_refund_policy_text: refundConfirmation.trim(),
       };
       const submitResponse = await fetch(
         `${API_BASE_URL.replace(/\/+$/, "")}/step7-submit`,
@@ -763,8 +791,59 @@ export function KycStep(props: StepProps) {
       {bank.gst_in && savedField("GSTIN (masked)", bank.gst_in)}
     </dl>
   );
+  const markConsent = () => setConsentToken(getRegistrationToken() || null);
+  const checkClass = "h-4 w-4 shrink-0 accent-[#C9922A]";
+  const agreementFields = (
+    <fieldset disabled={busy} className="rounded-xl border border-gray-200 p-4 space-y-3 text-gray-900">
+      <legend className="font-semibold text-sm">Terms &amp; Conditions</legend>
+      {([["terms", "Terms of Use"], ["agreement", "Distributor Agreement"], ["code-of-conduct", "Code of Conduct"]] as const).map(([type, label]) => (
+        <div key={type} className="flex items-center gap-2 text-sm">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" className={checkClass} checked={agreements[type]} onChange={e => {
+              const checked = e.target.checked;
+              if (type === "terms" && checked) { setTermsDraft(""); setAcceptanceModal("terms"); return; }
+              markConsent();
+              setAgreements(old => ({ ...old, [type]: checked }));
+              if (type === "terms") setTermsConfirmation("");
+            }} /> I accept the {label}
+          </label>
+          <button type="button" className="underline" onClick={() => setLegalType(type)}>Read</button>
+        </div>
+      ))}
+      <div className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" className={checkClass} checked={refundAccepted} onChange={e => {
+            if (e.target.checked) { setAcceptanceModal("refund"); return; }
+            setRefundAccepted(false); setRefundConfirmation("");
+          }} /> I accept the Refund Policy.
+        </label>
+        <button type="button" className="underline" onClick={() => setAcceptanceModal("refund")}>Read</button>
+      </div>
+    </fieldset>
+  );
+
   return (
     <section className="space-y-4 text-gray-900">
+      {acceptanceModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div role="dialog" aria-modal="true" aria-label={acceptanceModal === "terms" ? "Accept Terms of Use" : "Refund Policy"} className="w-full max-w-md rounded-2xl bg-white p-5 space-y-4 text-gray-900">
+            <h3 className="font-bold">{acceptanceModal === "terms" ? "Accept Terms of Use" : "Refund Policy"}</h3>
+            {acceptanceModal === "terms" ? <>
+              <button type="button" className="underline text-sm" onClick={() => { setAcceptanceModal(null); setLegalType("terms"); }}>Read Terms of Use</button>
+              <label className="block text-sm">Type: I accept these Terms and Conditions.
+                <input autoFocus className={inputClass} value={termsDraft} onChange={e => setTermsDraft(e.target.value)} onPaste={e => e.preventDefault()} />
+              </label>
+            </> : <p className="text-sm leading-relaxed">In the event of a refund, a 5% deduction will be applied to the total refundable amount towards administrative and processing charges. By proceeding with a purchase, the customer acknowledges and agrees to this refund policy as outlined in our Service Level Agreement (SLA).</p>}
+            <button type="button" className={buttonClass} disabled={acceptanceModal === "terms" && termsDraft.trim() !== "I accept these Terms and Conditions."} onClick={() => {
+              markConsent();
+              if (acceptanceModal === "terms") { setTermsConfirmation(termsDraft.trim()); setAgreements(old => ({ ...old, terms: true })); }
+              else { setRefundAccepted(true); setRefundConfirmation("I accept the Refund Policy."); }
+              setAcceptanceModal(null);
+            }}>I Agree</button>
+            <button type="button" className="w-full text-sm underline" onClick={() => setAcceptanceModal(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
       <LegalModal isOpen={legalType !== null} type={legalType} onClose={() => setLegalType(null)} />
       <h2 className="text-xl font-semibold text-gray-900">
         {
@@ -1134,37 +1213,8 @@ export function KycStep(props: StepProps) {
                     </div>
                   ) : (
                     <>
-                      <fieldset disabled={busy} className="rounded-lg border p-3 space-y-3">
-                        <legend className="font-semibold text-sm">Registration agreements</legend>
-                        <p className="text-sm">Read and accept these before submitting your verified registration.</p>
-                        {([["terms", "Terms of Use"], ["agreement", "Distributor Agreement"], ["code-of-conduct", "Code of Conduct"]] as const).map(([type, label]) => (
-                          <div key={type} className="flex items-center gap-2 text-sm">
-                            <label className="flex items-center gap-2">
-                              <input type="checkbox" checked={agreements[type]} onChange={e => {
-                                const checked = e.target.checked;
-                                setConsentToken(previous => previous ?? (getRegistrationToken() || null));
-                                setAgreements(old => ({ ...old, [type]: checked }));
-                              }} /> I accept the {label}
-                            </label>
-                            <button type="button" className="underline" onClick={() => setLegalType(type)}>Read</button>
-                          </div>
-                        ))}
-                        <label className="block text-sm">Type: I accept these Terms and Conditions.
-                          <input className={inputClass} value={termsConfirmation} onChange={e => {
-                            setConsentToken(previous => previous ?? (getRegistrationToken() || null)); setTermsConfirmation(e.target.value);
-                          }} />
-                        </label>
-                        <p className="text-sm">In the event of a refund, a 5% deduction will be applied to the total refundable amount towards administrative and processing charges. By proceeding with a purchase, the customer acknowledges and agrees to this refund policy as outlined in our Service Level Agreement (SLA).</p>
-                        <label className="flex gap-2 text-sm"><input type="checkbox" checked={refundAccepted} onChange={e => {
-                          setConsentToken(previous => previous ?? (getRegistrationToken() || null)); setRefundAccepted(e.target.checked);
-                        }} /> I accept the Refund Policy.</label>
-                        <label className="block text-sm">Type: I accept the Refund Policy.
-                          <input className={inputClass} value={refundConfirmation} onChange={e => {
-                            setConsentToken(previous => previous ?? (getRegistrationToken() || null)); setRefundConfirmation(e.target.value);
-                          }} />
-                        </label>
-                      </fieldset>
-                      <button type="button" disabled={busy} className={buttonClass} onClick={() => void submitRegistration()}>
+                      {agreementFields}
+                      <button type="button" disabled={busy || !allAccepted} className={buttonClass} onClick={() => void submitRegistration()}>
                         {busy ? "Submitting registration…" : "Submit registration"}
                       </button>
                     </>
@@ -1173,8 +1223,10 @@ export function KycStep(props: StepProps) {
                 </>
               ) : (
                 <>
+                  {agreementFields}
                   <label className="flex gap-2 text-sm">
                     <input
+                      className="h-4 w-4 shrink-0 accent-[#C9922A]"
                       type="checkbox"
                       checked={acknowledged}
                       disabled={busy}
@@ -1186,7 +1238,7 @@ export function KycStep(props: StepProps) {
                   </label>
                   <button
                     type="button"
-                    disabled={!acknowledged || busy}
+                    disabled={!acknowledged || !allAccepted || busy}
                     className={buttonClass}
                     onClick={() => {
                       const body = new FormData();

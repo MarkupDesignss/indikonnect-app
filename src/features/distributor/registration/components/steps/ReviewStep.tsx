@@ -361,11 +361,20 @@ export const ReviewStep: React.FC<StepProps> = ({
     step5Verified &&
     step6Verified;
 
+  const [acceptanceOverrides, setAcceptanceOverrides] = useState<Record<string, boolean>>({});
+  const accepted = (name: string) =>
+    acceptanceOverrides[name] ?? isTruthy((data as any)[name]);
+
+  const updateAcceptance = (name: string, checked: boolean) => {
+    setAcceptanceOverrides(previous => ({ ...previous, [name]: checked }));
+    onChange({ target: { name, value: checked, checked, type: "checkbox" } } as any);
+  };
+
   const isAllAccepted =
-    isTruthy((data as any).terms_accepted) &&
-    isTruthy((data as any).agreement_accepted) &&
-    isTruthy((data as any).code_of_conduct_accepted) &&
-    isTruthy((data as any).refund_policy_accepted);
+    accepted("terms_accepted") &&
+    accepted("agreement_accepted") &&
+    accepted("code_of_conduct_accepted") &&
+    accepted("refund_policy_accepted");
 
   const isSubmitDisabled =
     isNavigating ||
@@ -433,9 +442,7 @@ export const ReviewStep: React.FC<StepProps> = ({
   // The Refund Policy is accepted by clicking "I Agree" after reading it.
   // No typing or copy/paste confirmation is required for this policy.
   const handleRefundPolicyAccept = () => {
-    onChange({
-      target: { name: "refund_policy_accepted", value: true },
-    } as any);
+    updateAcceptance("refund_policy_accepted", true);
     onChange({
       target: {
         name: "accept_refund_policy_text",
@@ -481,9 +488,7 @@ export const ReviewStep: React.FC<StepProps> = ({
       return;
     }
 
-    onChange({
-      target: { name: "terms_accepted", value: true },
-    } as any);
+    updateAcceptance("terms_accepted", true);
     onChange({
       target: { name: "accept_terms_text", value: trimmedTyped },
     } as any);
@@ -510,23 +515,23 @@ export const ReviewStep: React.FC<StepProps> = ({
     label: string;
     type: AcceptanceType;
   }[] = [
-    { name: "terms_accepted", label: "Terms of Use", type: "terms" },
-    {
-      name: "agreement_accepted",
-      label: "Distributor Agreement",
-      type: "agreement",
-    },
-    {
-      name: "code_of_conduct_accepted",
-      label: "Code of Conduct",
-      type: "code-of-conduct",
-    },
-    {
-      name: "refund_policy_accepted",
-      label: "Refund Policy",
-      type: "refund-policy",
-    },
-  ];
+      { name: "terms_accepted", label: "Terms of Use", type: "terms" },
+      {
+        name: "agreement_accepted",
+        label: "Distributor Agreement",
+        type: "agreement",
+      },
+      {
+        name: "code_of_conduct_accepted",
+        label: "Code of Conduct",
+        type: "code-of-conduct",
+      },
+      {
+        name: "refund_policy_accepted",
+        label: "Refund Policy",
+        type: "refund-policy",
+      },
+    ];
 
   const handleCheckboxChange = (
     checkbox: { name: string; label: string; type: AcceptanceType },
@@ -543,9 +548,7 @@ export const ReviewStep: React.FC<StepProps> = ({
       return;
     }
 
-    onChange({
-      target: { name: checkbox.name, value: checked },
-    } as any);
+    updateAcceptance(checkbox.name, checked);
 
     if (!checked && checkbox.name === "terms_accepted") {
       setAcceptTermsTextLocal("");
@@ -616,10 +619,16 @@ export const ReviewStep: React.FC<StepProps> = ({
 
     const resolvedTermsText =
       acceptTermsTextLocal.trim() ||
-      ((data as any)?.accept_terms_text || "").trim();
+      String((data as any)?.accept_terms_text || "").trim();
     const resolvedRefundPolicyText =
       acceptRefundPolicyTextLocal.trim() ||
-      ((data as any)?.accept_refund_policy_text || "").trim();
+      String((data as any)?.accept_refund_policy_text || "").trim();
+
+    if (resolvedTermsText !== TERMS_CONDITIONS_TEXT ||
+      resolvedRefundPolicyText !== REFUND_POLICY_ACCEPTANCE_TEXT) {
+      dispatch(showToast({ message: "Please confirm the Terms of Use and Refund Policy again.", type: "error" }));
+      return;
+    }
 
     // Lock the button before making the request to prevent duplicate submits.
     hasNavigatedRef.current = true;
@@ -631,19 +640,15 @@ export const ReviewStep: React.FC<StepProps> = ({
       const response = await step7Submit(
         {
           phone: phoneNumber,
-          accept_terms: isTruthy((data as any).terms_accepted) ? 1 : 0,
-          accept_agreement: isTruthy((data as any).agreement_accepted) ? 1 : 0,
-          accept_code_of_conduct: isTruthy(
-            (data as any).code_of_conduct_accepted,
-          )
+          accept_terms: accepted("terms_accepted") ? 1 : 0,
+          accept_agreement: accepted("agreement_accepted") ? 1 : 0,
+          accept_code_of_conduct: accepted("code_of_conduct_accepted")
             ? 1
             : 0,
           accept_terms_text: resolvedTermsText,
           // New refund policy acceptance fields. The backend should store these
           // against the distributor application for the acceptance record.
-          accept_refund_policy: isTruthy(
-            (data as any).refund_policy_accepted,
-          )
+          accept_refund_policy: accepted("refund_policy_accepted")
             ? 1
             : 0,
           accept_refund_policy_text: resolvedRefundPolicyText,
@@ -729,7 +734,7 @@ export const ReviewStep: React.FC<StepProps> = ({
         setIsNavigating(false);
       }
     } catch (error: any) {
-      
+
 
       const errorMessage =
         error?.data?.message ||
@@ -786,7 +791,7 @@ export const ReviewStep: React.FC<StepProps> = ({
           "--navy-soft": theme.navySoft,
         } as React.CSSProperties
       }
-      className="min-h-[60vh] flex items-center justify-center px-3 sm:px-4 py-6 sm:py-10"
+      className="text-[#06101E] min-h-[60vh] flex items-center justify-center px-3 sm:px-4 py-6 sm:py-10"
     >
       <div className="w-full max-w-lg mx-auto">
         <div className="relative rounded-[20px] sm:rounded-[28px] bg-white/90 backdrop-blur-xl border border-[var(--navy)]/[0.06] shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] px-4 sm:px-6 md:px-9 py-6 sm:py-8 md:py-10">
@@ -954,8 +959,8 @@ export const ReviewStep: React.FC<StepProps> = ({
                     <span className="text-xs sm:text-sm font-medium text-gray-800">
                       {userData?.account_last4 || data.bank_account_number
                         ? `****${(
-                            userData?.account_last4 || data.bank_account_number
-                          )?.slice(-4)}`
+                          userData?.account_last4 || data.bank_account_number
+                        )?.slice(-4)}`
                         : "-"}
                     </span>
                   </div>
@@ -979,17 +984,16 @@ export const ReviewStep: React.FC<StepProps> = ({
               </div>
 
               {checkboxes.map((checkbox) => {
-                const checked = isTruthy((data as any)[checkbox.name]);
+                const checked = accepted(checkbox.name);
                 const isRefundPolicy = checkbox.type === "refund-policy";
 
                 return (
                   <label
                     key={checkbox.name}
-                    className={`flex items-start gap-2 sm:gap-3 ${
-                      isSubmitting || isNavigating || submitSuccess
+                    className={`flex items-start gap-2 sm:gap-3 ${isSubmitting || isNavigating || submitSuccess
                         ? "cursor-not-allowed opacity-70"
                         : "cursor-pointer"
-                    } p-1.5 sm:p-2 rounded-lg hover:bg-gray-50 transition-colors`}
+                      } p-1.5 sm:p-2 rounded-lg hover:bg-gray-50 transition-colors`}
                   >
                     <input
                       type="checkbox"
@@ -999,7 +1003,7 @@ export const ReviewStep: React.FC<StepProps> = ({
                         handleCheckboxChange(checkbox, event.target.checked)
                       }
                       disabled={isSubmitting || isNavigating || submitSuccess}
-                      className="mt-0.5 sm:mt-1 w-3.5 sm:w-4 h-3.5 sm:h-4 rounded border-gray-300 text-[var(--gold)] focus:ring-[var(--gold)] flex-shrink-0"
+                      className="mt-0.5 sm:mt-1 w-3.5 sm:w-4 h-3.5 sm:h-4 appearance-auto rounded border-gray-300 accent-[#C9922A] focus:ring-[var(--gold)] flex-shrink-0"
                     />
 
                     <span className="text-[11px] sm:text-sm text-gray-600 leading-relaxed">
@@ -1032,12 +1036,12 @@ export const ReviewStep: React.FC<StepProps> = ({
                 errors.agreement_accepted ||
                 errors.code_of_conduct_accepted ||
                 (errors as any).refund_policy_accepted) && (
-                <p className="text-[10px] sm:text-xs text-red-500 flex items-center gap-1">
-                  <AlertTriangle className="w-3 sm:w-3.5 h-3 sm:h-3.5" />
-                  You must accept all terms, agreements, and the refund policy
-                  before submitting your application.
-                </p>
-              )}
+                  <p className="text-[10px] sm:text-xs text-red-500 flex items-center gap-1">
+                    <AlertTriangle className="w-3 sm:w-3.5 h-3 sm:h-3.5" />
+                    You must accept all terms, agreements, and the refund policy
+                    before submitting your application.
+                  </p>
+                )}
 
               {submissionError && (
                 <div className="bg-red-50/80 backdrop-blur-sm p-2.5 sm:p-3 rounded-xl border border-red-200 text-[11px] sm:text-sm text-red-700 flex items-start gap-1.5 sm:gap-2">
