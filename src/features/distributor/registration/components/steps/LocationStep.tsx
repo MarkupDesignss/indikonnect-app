@@ -13,9 +13,9 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/common/Button";
-import { InfoBox } from "@/features/distributor/registration/components/InfoBox";
-import { FormActions } from "@/features/distributor/registration/components/FormActions";
-import { StepProps } from "@/features/distributor/registration/types/index";
+import { InfoBox } from "../InfoBox";
+import { FormActions } from "../FormActions";
+import { StepProps } from "../../types";
 import { useAppDispatch } from "@/lib/redux/hooks";
 import { showToast } from "@/lib/slices/toastSlice";
 

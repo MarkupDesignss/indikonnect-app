@@ -481,6 +481,12 @@ const baseQueryWithReauth: BaseQueryFn<
     if (isAuthRequest(args)) {
       return result;
     }
+    // Registration uses its own contact-proof token. A rejected draft request
+    // should be handled by the registration screen, not log out the portal.
+    if (typeof args !== "string" && new Headers(args.headers as HeadersInit | undefined).has("X-Registration-Token")) {
+      const path = args.url.split("?")[0].replace(/\/+$/, "");
+      if (/\/distributor\/(?:step-data\/|step[1-7]-|verify-sponsor$|verify-placement$|kyc\/digilocker\/)/i.test(path)) return result;
+    }
 
     // 2. If request started without a token,
     //    do not clear the current session.

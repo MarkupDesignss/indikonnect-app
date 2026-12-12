@@ -5,9 +5,12 @@
 import { getDistributorDomain } from "@/lib/appConfig";
 import React, { useEffect, useRef, useState } from "react";
 import { Logo } from "@/components/common/Logo";
-import { MobileCheckScreenProps } from "@/features/distributor/registration/types/index";
+import { MobileCheckScreenProps } from "../../types";
 import { useDispatch } from "react-redux";
-import { distributorAuthApi, clearRegistrationToken } from "@/lib/redux/api/distributor/distributorauthApis";
+import {
+  distributorAuthApi,
+  clearRegistrationToken,
+} from "@/lib/redux/api/distributor/distributorauthApis";
 import {
   X,
   AlertCircle,
@@ -21,7 +24,6 @@ import {
   Calendar,
   Phone,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
 
 const theme = {
   font: "'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif",
@@ -49,145 +51,63 @@ export const EmailCheckScreen: React.FC<MobileCheckScreenProps> = ({
   const [showRegisteredModal, setShowRegisteredModal] = useState(false);
   const [registeredUserData, setRegisteredUserData] = useState<any>(null);
   const [isFocused, setIsFocused] = useState(false);
-  const router = useRouter();
+  const [sessionReady, setSessionReady] = useState(false);
+  const initialResponse = useRef(checkResponse);
+  const [cleanupError, setCleanupError] = useState("");
 
+  // Clear browser session data on entry, not only on button click.
+  const clearAllLocalStorage = () => {
+    clearRegistrationToken();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  };
 
-  // ---------------------------------------------------------------------------
-  // ✅ SINGLE SOURCE OF TRUTH
-  // is_registered === true  →  SIRF modal kholo.
-  //                          NA navigate, NA step jump, NA redirect.
-  // ---------------------------------------------------------------------------
   useEffect(() => {
-    if (!checkResponse) {
+    if (!isFirstRender.current) return;
+    isFirstRender.current = false;
+    try {
+      clearAllLocalStorage();
+      dispatch(distributorAuthApi.util.resetApiState());
+      setMobile("");
+      onClear?.();
+      setClearStatus("");
+      setShowRegisteredModal(false);
+      setRegisteredUserData(null);
+      setSessionReady(true);
+    } catch {
+      setCleanupError(
+        "Unable to clear the previous session. Please reload the page.",
+      );
+    }
+    // Run once per mount; parent callback changes must not clear new input.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (
+      !sessionReady ||
+      checkResponse === initialResponse.current ||
+      !checkResponse
+    ) {
       setShowRegisteredModal(false);
       setRegisteredUserData(null);
       return;
     }
-
     const isFullyRegistered =
       checkResponse.is_registered === true && checkResponse.exists === true;
-
-    if (isFullyRegistered) {
-      const user =
-        checkResponse.user_data?.user || checkResponse.user_data || {};
-
-      console.log(
-        "⛔ is_registered = true → SIRF modal. NO navigation, NO step jump.",
-      );
-
-      setRegisteredUserData(user);
-      setShowRegisteredModal(true);
-    } else {
-      setShowRegisteredModal(false);
-      setRegisteredUserData(null);
-    }
-  }, [checkResponse]);
-
-  useEffect(() => {
-    if (isFirstRender.current) {
-      console.log("🚀 Component Mounted - EmailCheckScreen");
-      console.log("🔍 API Reducer Path:", distributorAuthApi.reducerPath);
-      console.log("🔍 API util available:", !!distributorAuthApi.util);
-      console.log(
-        "🔍 resetApiState available:",
-        !!distributorAuthApi.util?.resetApiState,
-      );
-      isFirstRender.current = false;
-    }
-  }, []);
-
-  // ---------------------------------------------------------------------------
-  // Clear all localStorage items (only on explicit user action)
-  // ---------------------------------------------------------------------------
-  const clearAllLocalStorage = () => {
-    console.log("🗑️ Clearing all localStorage items...");
-
-    sessionStorage.removeItem("distributor_temp_token");
-    sessionStorage.removeItem("distributor_placement_access_token");
-    const itemsToClear = [
-      "distributor_mobile",
-      "distributor_email",
-      "distributor_verified_phone",
-      "distributor_phone_verified",
-      "distributor_verified_email",
-      "distributor_email_verified",
-      "distributor_temp_token",
-      "distributor_exists",
-      "distributor_status",
-      "distributor_step_data",
-      "distributor_step_completed",
-      "distributor_fresh_registration",
-      "distributor_user_data",
-      "customer_otp",
-      "customer_phone",
-      "customer_verified",
-      "user_data",
-      "user_token",
-      "user_email",
-      "user_phone",
-      "otp_timer",
-      "otp_attempts",
-      "otp_resend_timer",
-      "registration_step",
-      "registration_data",
-      "registration_completed",
-      "auth_token",
-      "auth_user",
-      "auth_verified",
-      "app_theme",
-      "app_language",
-      "last_visited",
-      "distributor_check_status",
-    ];
-
-    itemsToClear.forEach((key) => {
-      if (localStorage.getItem(key) !== null) {
-        localStorage.removeItem(key);
-        console.log(`✅ Removed: ${key}`);
-      }
-    });
-
-    clearRegistrationToken();
-
-  };
+    setRegisteredUserData(
+      isFullyRegistered
+        ? checkResponse.user_data?.user || checkResponse.user_data || {}
+        : null,
+    );
+    setShowRegisteredModal(isFullyRegistered);
+  }, [checkResponse, sessionReady]);
 
   const handleCheck = () => {
-    const trimmedEmail = mobile?.trim();
-
-    if (trimmedEmail && trimmedEmail.length > 0) {
-      console.log("🔄 ===== Clearing All Data Before Check =====");
-
-      try {
-        clearAllLocalStorage();
-        dispatch(distributorAuthApi.util.resetApiState());
-        console.log("✅ resetApiState dispatched");
-
-        dispatch(
-          distributorAuthApi.util.invalidateTags([
-            "DistributorCheckStatus",
-            "DistributorStepData",
-            "User",
-            "Auth",
-            "Registration",
-          ]),
-        );
-        console.log("✅ invalidateTags dispatched");
-      } catch (err) {
-        console.error("❌ Error clearing data:", err);
-        setClearStatus("❌ Error clearing data");
-      }
-
-      localStorage.setItem("distributor_email", trimmedEmail);
-      console.log("💾 Email stored in localStorage:", trimmedEmail);
-
-      setTimeout(() => {
-        console.log("📞 Calling onCheckStatus with email:", trimmedEmail);
-        onCheckStatus(trimmedEmail);
-      }, 200);
-    } else {
-      console.warn("⚠️ Email is empty or invalid");
-      onClear?.();
-    }
+    if (!sessionReady || isLoading) return;
+    const trimmedEmail = mobile?.trim().toLowerCase();
+    if (trimmedEmail) void onCheckStatus(trimmedEmail);
+    else onClear?.();
   };
 
   const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -207,7 +127,6 @@ export const EmailCheckScreen: React.FC<MobileCheckScreenProps> = ({
     }
 
     if (val.length === 0) {
-      dispatch(distributorAuthApi.util.resetApiState());
       setShowRegisteredModal(false);
       setRegisteredUserData(null);
     }
@@ -223,13 +142,14 @@ export const EmailCheckScreen: React.FC<MobileCheckScreenProps> = ({
     setShowRegisteredModal(false);
     clearAllLocalStorage();
     dispatch(distributorAuthApi.util.resetApiState());
-    window.location.href = `${getDistributorDomain()}/distributor/login/`;
+    window.location.replace(`${getDistributorDomain()}/distributor/login/`);
   };
 
   const handleUseDifferentEmail = () => {
     setShowRegisteredModal(false);
     setRegisteredUserData(null);
     clearAllLocalStorage();
+    dispatch(distributorAuthApi.util.resetApiState());
     setMobile("");
     onClear?.();
   };
@@ -254,6 +174,17 @@ export const EmailCheckScreen: React.FC<MobileCheckScreenProps> = ({
   // ✅ API ka message hi dikhao
   const registeredMessage =
     checkResponse?.message || "Distributor already registered.";
+
+  if (!sessionReady) {
+    return (
+      <div
+        role={cleanupError ? "alert" : "status"}
+        className="p-6 text-center text-gray-700"
+      >
+        {cleanupError || "Preparing a fresh session…"}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -296,28 +227,32 @@ export const EmailCheckScreen: React.FC<MobileCheckScreenProps> = ({
                   </label>
                   <div className="relative">
                     <div
-                      className={`flex items-center w-full h-14 rounded-2xl border bg-white transition-all duration-200 ${error
-                        ? "border-red-400 ring-2 ring-red-100"
-                        : isFocused
-                          ? "border-[var(--gold)] ring-2 ring-[var(--gold)]/25 shadow-[0_6px_18px_-6px_rgba(249,199,68,0.45)]"
-                          : "border-gray-200 shadow-sm"
-                        }`}
+                      className={`flex items-center w-full h-14 rounded-2xl border bg-white transition-all duration-200 ${
+                        error
+                          ? "border-red-400 ring-2 ring-red-100"
+                          : isFocused
+                            ? "border-[var(--gold)] ring-2 ring-[var(--gold)]/25 shadow-[0_6px_18px_-6px_rgba(249,199,68,0.45)]"
+                            : "border-gray-200 shadow-sm"
+                      }`}
                     >
                       <div
-                        className={`flex items-center gap-1.5 px-3.5 border-r h-full min-w-[56px] sm:min-w-[64px] justify-center flex-shrink-0 transition-colors duration-200 ${isFocused
-                          ? "bg-[var(--gold)]/10 border-[var(--gold)]/30"
-                          : "bg-gray-50/70 border-gray-200"
-                          }`}
+                        className={`flex items-center gap-1.5 px-3.5 border-r h-full min-w-[56px] sm:min-w-[64px] justify-center flex-shrink-0 transition-colors duration-200 ${
+                          isFocused
+                            ? "bg-[var(--gold)]/10 border-[var(--gold)]/30"
+                            : "bg-gray-50/70 border-gray-200"
+                        }`}
                       >
                         <Mail
-                          className={`w-4 h-4 transition-colors duration-200 ${isFocused
-                            ? "text-[var(--gold-deep)]"
-                            : "text-gray-400"
-                            }`}
+                          className={`w-4 h-4 transition-colors duration-200 ${
+                            isFocused
+                              ? "text-[var(--gold-deep)]"
+                              : "text-gray-400"
+                          }`}
                         />
                       </div>
                       <input
                         type="email"
+                        disabled={isLoading}
                         value={mobile}
                         onChange={handleEmailChange}
                         onKeyDown={handleKeyPress}
@@ -359,12 +294,13 @@ export const EmailCheckScreen: React.FC<MobileCheckScreenProps> = ({
                     )}
                     {statusMessage && !showRegisteredModal && (
                       <p
-                        className={`text-xs mt-1.5 text-left flex items-center gap-1 font-medium ${statusType === "success"
-                          ? "text-emerald-600"
-                          : statusType === "error"
-                            ? "text-red-500"
-                            : "text-blue-600"
-                          }`}
+                        className={`text-xs mt-1.5 text-left flex items-center gap-1 font-medium ${
+                          statusType === "success"
+                            ? "text-emerald-600"
+                            : statusType === "error"
+                              ? "text-red-500"
+                              : "text-blue-600"
+                        }`}
                       >
                         {statusType === "success" && (
                           <CheckCircle className="w-3.5 h-3.5 flex-shrink-0" />
@@ -387,7 +323,9 @@ export const EmailCheckScreen: React.FC<MobileCheckScreenProps> = ({
                       console.log("🔗 Explicit click → distributor login");
                       clearAllLocalStorage();
                       dispatch(distributorAuthApi.util.resetApiState());
-                      window.location.href = `${getDistributorDomain()}/distributor/login/`;
+                      window.location.replace(
+                        `${getDistributorDomain()}/distributor/login/`,
+                      );
                     }}
                     className="text-sm text-gray-500 hover:text-[var(--gold-deep)] underline font-medium transition-colors duration-200 inline-flex items-center justify-center gap-1.5"
                   >

@@ -14,9 +14,9 @@ import {
 } from "lucide-react";
 
 import { Input } from "@/components/common/Input";
-import { PasswordInput } from "@/features/distributor/registration/components/PasswordInput";
-import { InfoBox } from "@/features/distributor/registration/components/InfoBox";
-import { StepProps } from "@/features/distributor/registration/types/index";
+import { PasswordInput } from "../PasswordInput";
+import { InfoBox } from "../InfoBox";
+import { StepProps } from "../../types";
 import { useAppDispatch } from "@/lib/redux/hooks";
 import { showToast } from "@/lib/slices/toastSlice";
 
@@ -27,6 +27,9 @@ import {
 } from "@/lib/redux/api/distributor/distributorauthApis";
 
 import authApi from "@/lib/redux/api/authApi";
+import { KycStep } from "./KycStep";
+import { API_BASE_URL } from "@/lib/redux/api/baseApi";
+import { getRegistrationToken, normalizeSponsorPhone } from "@/lib/redux/api/distributor/distributorauthApis";
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
 
 
@@ -39,7 +42,7 @@ const theme = {
   navySoft: "#0B1B2E",
 };
 
-export const BankStep: React.FC<StepProps> = ({
+const VerifiedBankStep: React.FC<StepProps> = ({
   data,
   errors,
   onChange,
@@ -1208,4 +1211,29 @@ const BankAccountTypeSelector: React.FC<BankAccountTypeSelectorProps> = ({
   );
 };
 
+// Server mode is authoritative; manual uploads use the existing authenticated KYC endpoint.
+export const BankStep: React.FC<StepProps> = (props) => {
+  const phone = normalizeSponsorPhone(props.data.mobile);
+  const [mode, setMode] = useState<"manual_review" | "digilocker" | null>(null);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setMode(null); setError("");
+    const token = getRegistrationToken();
+    if (!token || !phone) { setError("Sign in again to continue your registration."); return; }
+    const body = new FormData(); body.set("phone", phone); body.set("action", "status");
+    void fetch(`${API_BASE_URL}/distributor/step3-aadhaar`, { method: "POST", headers: { Accept: "application/json", "X-Registration-Token": token }, body, signal: controller.signal, cache: "no-store", credentials: "omit" })
+      .then(async response => {
+        const result = await response.json();
+        if (controller.signal.aborted) return;
+        if (getRegistrationToken() !== token || !response.ok || result.status !== true || !["manual_review", "digilocker"].includes(result.mode)) throw new Error("Unable to confirm registration mode. Sign in again or retry.");
+        setMode(result.mode);
+      }).catch(() => { if (!controller.signal.aborted) setError("Unable to load registration mode. Please retry or sign in again."); });
+    return () => controller.abort();
+  }, [phone, retry]);
+  if (mode === "manual_review") return <KycStep {...props} />;
+  if (mode === "digilocker") return <VerifiedBankStep {...props} />;
+  return <div className="space-y-3 text-gray-900"><p role="status">{error || "Loading bank details…"}</p>{error && <button type="button" onClick={() => setRetry(v => v + 1)} className="underline">Retry</button>}<button type="button" onClick={props.onBack} className="block underline">Back</button></div>;
+};
 export default BankStep;

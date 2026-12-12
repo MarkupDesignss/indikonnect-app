@@ -16,8 +16,7 @@ import {
   Building2,
   User,
 } from "lucide-react";
-import { getDistributorDomain } from "@/lib/appConfig";
-import { StepProps } from "@/features/distributor/registration/types/index";
+import { StepProps } from "../../types";
 import { useAppDispatch } from "@/lib/redux/hooks";
 import { showToast } from "@/lib/slices/toastSlice";
 import {
@@ -26,7 +25,7 @@ import {
   normalizeSponsorPhone,
   useLazyGetStepDataQuery,
 } from "@/lib/redux/api/distributor/distributorauthApis";
-import { InfoBox } from "@/features/distributor/registration/components/InfoBox";
+import { InfoBox } from "../InfoBox";
 import { LegalModal } from "@/features/distributor/shell/LegalModal";
 
 const theme = {
@@ -39,7 +38,7 @@ const theme = {
 };
 
 /** Final redirect target after successful submission. */
-const LOGIN_REDIRECT_URL = `${getDistributorDomain()}/distributor/login/`;
+const LOGIN_REDIRECT_URL = "https://distributor.indiekonnect.com/distributor/login/";
 
 type LegalType = "terms" | "agreement" | "code-of-conduct";
 type AcceptanceType = LegalType | "refund-policy";
@@ -59,6 +58,22 @@ const REFUND_POLICY_ACCEPTANCE_TEXT = "I accept the Refund Policy.";
 
 const isTruthy = (value: any): boolean =>
   value === true || value === 1 || value === "1" || value === "true" || value === "on";
+
+// A saved manual application is a receipt, not a completed registration.
+function isSubmittedForReview(value: any): boolean {
+  return (
+    value?.status === true &&
+    value.mode === "manual_review" &&
+    value.state === "pending_review" &&
+    value.manual_application_stage === "submitted_for_review" &&
+    value.application_completed === true &&
+    (value.pending_application_submitted === true ||
+      value.application_submitted === true) &&
+    value.registration_completed === false &&
+    value.can_submit_registration === false &&
+    value.can_login === false
+  );
+}
 
 export const ReviewStep: React.FC<StepProps> = ({
   data,
@@ -98,6 +113,7 @@ export const ReviewStep: React.FC<StepProps> = ({
 
   const [step7Submit] = useStep7SubmitMutation();
   const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [manualReviewReceipt, setManualReviewReceipt] = useState(false);
   const [applicationData, setApplicationData] = useState<any>(null);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
@@ -123,9 +139,11 @@ export const ReviewStep: React.FC<StepProps> = ({
 
   // Fetch the saved application data for the review screen.
   useEffect(() => {
+    let cancelled = false;
+    setManualReviewReceipt(false);
     const fetchData = async () => {
       const email =
-        localStorage.getItem("distributor_email") || data.email || "";
+        data.email || localStorage.getItem("distributor_email") || "";
       if (!email) return;
       setIsDataLoaded(false);
       setCompletedSteps(null);
@@ -136,6 +154,12 @@ export const ReviewStep: React.FC<StepProps> = ({
           step: "7",
           phone: email,
         }).unwrap();
+
+        if (cancelled) return;
+        if (isSubmittedForReview(response)) {
+          setManualReviewReceipt(true);
+          return;
+        }
 
         if (response.status && response.step_data) {
           setPhoneNumber(normalizeSponsorPhone(response.step_data.user?.phone));
@@ -232,7 +256,7 @@ export const ReviewStep: React.FC<StepProps> = ({
           );
         }
       } catch (error: any) {
-        
+        if (cancelled) return;
         if (error?.status !== 404) {
           dispatch(
             showToast({
@@ -246,11 +270,14 @@ export const ReviewStep: React.FC<StepProps> = ({
     };
 
     fetchData();
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.email]);
 
   // Clear registration-only data and redirect after successful submission.
+  // End the browser registration session without touching unrelated app data.
   const clearNavigationHistory = () => {
+    if (typeof window === "undefined") return;
     clearRegistrationToken();
     const keysToRemove = [
       "distributor_verified_phone",
@@ -295,13 +322,16 @@ export const ReviewStep: React.FC<StepProps> = ({
       "distributor_accept_refund_policy_text",
     ];
 
-    keysToRemove.forEach((key) => localStorage.removeItem(key));
-
-
-
-    if (typeof window !== "undefined") {
-      window.location.href = LOGIN_REDIRECT_URL;
+    for (const storage of [window.localStorage, window.sessionStorage]) {
+      // Include registration-specific keys introduced by other wizard steps.
+      const registrationKeys = Object.keys(storage).filter((key) =>
+        /^(distributor_(registration|application|step|form|temp|verified|accept|otp|phone|mobile|email|current_step|fresh_registration)|registration_|otp_)/.test(key)
+      );
+      for (const key of new Set([...keysToRemove, ...registrationKeys])) {
+        storage.removeItem(key);
+      }
     }
+    window.location.replace(LOGIN_REDIRECT_URL);
   };
 
   const apiStepChecks = useMemo(() => {
@@ -340,6 +370,7 @@ export const ReviewStep: React.FC<StepProps> = ({
   const isSubmitDisabled =
     isNavigating ||
     submitSuccess ||
+    manualReviewReceipt ||
     !isAllAccepted ||
     isSubmitting ||
     !phoneNumber ||
@@ -546,7 +577,8 @@ export const ReviewStep: React.FC<StepProps> = ({
       hasNavigatedRef.current ||
       isNavigating ||
       isSubmitting ||
-      submitSuccess
+      submitSuccess ||
+      manualReviewReceipt
     ) {
       console.log("Navigation already in progress, ignoring click");
       return;
@@ -617,6 +649,18 @@ export const ReviewStep: React.FC<StepProps> = ({
           accept_refund_policy_text: resolvedRefundPolicyText,
         } as any,
       ).unwrap();
+
+      if (isSubmittedForReview(response)) {
+        setManualReviewReceipt(true);
+        setIsNavigating(false);
+        dispatch(showToast({
+          message: "Your application has been submitted successfully.",
+          type: "success",
+        }));
+        // Do not call onSubmit, clear the registration token, or redirect.
+        // The backend has not granted distributor access.
+        return;
+      }
 
       if (response?.status === true && response.registration_status === "pending_approval" && isTruthy(response.user?.is_registered)) {
         const submitted = { ...response.data, distributor_id: response.user?.distributor_id ?? response.data?.distributor_id, status: "pending_approval" };
@@ -699,6 +743,36 @@ export const ReviewStep: React.FC<StepProps> = ({
       setIsSubmitting(false);
     }
   };
+
+  if (manualReviewReceipt) {
+    return (
+      <section className="min-h-[50vh] flex items-center justify-center px-4 py-8 text-gray-900">
+        <div role="status" className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 text-center shadow-sm space-y-4">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
+            <CheckCircle aria-hidden="true" className="h-9 w-9 text-green-700" />
+          </div>
+          <h2 className="text-xl font-bold text-[#06101E]">Application Submitted Successfully!</h2>
+          <p className="text-sm leading-relaxed text-gray-700">
+            Your application has been submitted successfully. You will be able to log in once your details have been verified and your account is approved.
+          </p>
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
+            Verification Pending
+          </p>
+          <p className="text-sm text-gray-600">
+            No further submission is required at this stage. You can return to check your application status.
+          </p>
+          <button
+            type="button"
+            onClick={clearNavigationHistory}
+            className="w-full rounded-xl bg-[#F9C744] px-5 py-3 text-sm font-semibold text-[#06101E] hover:bg-[#E6B33D]"
+          >
+            Go to Login
+          </button>
+
+        </div>
+      </section>
+    );
+  }
 
   return (
     <div
@@ -1037,7 +1111,7 @@ export const ReviewStep: React.FC<StepProps> = ({
                   </h3>
                   <p className="text-xs sm:text-sm text-gray-500 mb-3 sm:mb-4">
                     Your distributor application has been submitted
-                    successfully.
+                    successfully. Your account may require approval before login.
                   </p>
                   {applicationData?.application_id && (
                     <div className="bg-gray-50 rounded-xl p-2.5 sm:p-3 mb-1.5 sm:mb-2">

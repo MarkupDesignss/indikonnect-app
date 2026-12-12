@@ -3,9 +3,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Input } from "@/components/common/Input";
 import "@/components/common/Button";
-import { DatePicker } from "@/features/distributor/registration/components/DatePicker";
-import { PasswordInput } from "@/features/distributor/registration/components/PasswordInput";
-import { StepProps } from "@/features/distributor/registration/types/index";
+import { DatePicker } from "../DatePicker";
+import { PasswordInput } from "../PasswordInput";
+import { StepProps } from "../../types";
 import authApi from "@/lib/redux/api/authApi";
 import {
   useDistributorsendOTPMutation,
@@ -32,8 +32,10 @@ import {
 } from "lucide-react";
 import { useAppDispatch } from "@/lib/redux/hooks";
 import { showToast } from "@/lib/slices/toastSlice";
-import { InfoBox } from "@/features/distributor/registration/components/InfoBox";
+import { InfoBox } from "../InfoBox";
 import { readCaughtMessage } from "@/lib/utils/readCaughtMessage";
+
+import { readSavedRegistration } from "../../resume";
 
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
 const isValidEmail = (value: string) =>
@@ -81,26 +83,29 @@ const theme = {
   navySoft: "#0B1B2E",
 };
 
-export const IdentityStep: React.FC<StepProps> = ({
+export const IdentityStep: React.FC<StepProps & { resumeHint?: number | null; verifiedDraft?: boolean; recoveryMode?: boolean; completedPersonal?: boolean }> = ({
   data,
   errors,
   onChange,
   onNext,
   onResume,
   onBackToMobile,
+  verifiedDraft = false,
+  recoveryMode = false,
+  completedPersonal = false,
 }) => {
   const dispatch = useAppDispatch();
   const [ageError, setAgeError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
-  const [isDataLoadedFromAPI, setIsDataLoadedFromAPI] = useState(false);
+  const [isDataLoadedFromAPI, setIsDataLoadedFromAPI] = useState(verifiedDraft);
   const [showChangeEmailModal, setShowChangeEmailModal] = useState(false);
   const [newEmailInput, setNewEmailInput] = useState("");
   const [stepError, setStepError] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [isHydrating, setIsHydrating] = useState(false);
-  const [verifiedEmail, setVerifiedEmail] = useState("");
-  const [verifiedMobile, setVerifiedMobile] = useState("");
+  const [verifiedEmail, setVerifiedEmail] = useState(verifiedDraft ? normalizeEmail(data.email) : "");
+  const [verifiedMobile, setVerifiedMobile] = useState(verifiedDraft ? normalizeMobile(data.mobile) : "");
   const requestLock = useRef(false);
   const [requestBusy, setRequestBusy] = useState(false);
   const mountedRef = useRef(true);
@@ -128,9 +133,9 @@ export const IdentityStep: React.FC<StepProps> = ({
   const hasNavigatedRef = useRef(false);
 
   // Mobile verification states
-  const [mobileInput, setMobileInput] = useState("");
+  const [mobileInput, setMobileInput] = useState(verifiedDraft ? normalizeMobile(data.mobile) : "");
   const [mobileOtpInput, setMobileOtpInput] = useState("");
-  const [isMobileVerified, setIsMobileVerified] = useState(false);
+  const [isMobileVerified, setIsMobileVerified] = useState(verifiedDraft);
   const [showMobileOtp, setShowMobileOtp] = useState(false);
   const [mobileError, setMobileError] = useState("");
   const [mobileResendTimer, setMobileResendTimer] = useState(0);
@@ -138,23 +143,23 @@ export const IdentityStep: React.FC<StepProps> = ({
   const [isMobileVerifying, setIsMobileVerifying] = useState(false);
 
   // Email verification states
-  const [emailInput, setEmailInput] = useState("");
+  const [emailInput, setEmailInput] = useState(normalizeEmail(data.email));
   const [emailOtpInput, setEmailOtpInput] = useState("");
-  const [isEmailVerified, setIsEmailVerified] = useState(false);
+  const [isEmailVerified, setIsEmailVerified] = useState(verifiedDraft);
   const [showEmailOtp, setShowEmailOtp] = useState(false);
   const [emailError, setEmailError] = useState("");
   const [emailResendTimer, setEmailResendTimer] = useState(0);
   const [isEmailOtpSending, setIsEmailOtpSending] = useState(false);
   const [isEmailVerifying, setIsEmailVerifying] = useState(false);
 
-  const [tempToken, setTempToken] = useState("");
+  const [tempToken, setTempToken] = useState(() => verifiedDraft ? getRegistrationToken() : "");
 
   const [apiFields, setApiFields] = useState({
-    full_name: false,
-    date_of_birth: false,
-    email: false,
-    mobile: false,
-    password: false,
+    full_name: verifiedDraft && !!data.full_name,
+    date_of_birth: verifiedDraft && !!data.date_of_birth,
+    email: verifiedDraft,
+    mobile: verifiedDraft,
+    password: verifiedDraft && completedPersonal,
   });
 
   // Verification is tied to the contact confirmed in this component session.
@@ -168,6 +173,8 @@ export const IdentityStep: React.FC<StepProps> = ({
     !!verifiedMobile &&
     verifiedMobile === mobileInput;
   const contactBusy = requestBusy || isHydrating;
+  // Recovery is outside the numbered registration steps.
+  const verificationOnly = recoveryMode;
   const mobileLocked =
     !emailReady || contactBusy || isSubmitting || isNavigating;
 
@@ -290,10 +297,9 @@ export const IdentityStep: React.FC<StepProps> = ({
     setIsHydrating(true);
     setStepError("");
     try {
-      const response = await getStepData({
-        step: "1",
-        phone: confirmedEmail,
-      }).unwrap();
+      const token = getRegistrationToken();
+      const response = await getStepData({ step: "1", phone: confirmedEmail }, false).unwrap();
+      if (!token || token !== getRegistrationToken()) throw new Error("Registration session changed. Verify again.");
       if (!mountedRef.current) return;
       if (!response.status || !response.step_data?.user) {
         setStepError(
@@ -324,6 +330,10 @@ export const IdentityStep: React.FC<StepProps> = ({
         );
         return;
       }
+      if (!userData.phone || normalizeMobile(userData.phone) !== mobileInput) {
+        setStepError("Registration details do not match the verified mobile. Please verify again.");
+        return;
+      }
       setApiFields({
         full_name: !!userData.full_name,
         date_of_birth: !!userData.date_of_birth,
@@ -331,17 +341,13 @@ export const IdentityStep: React.FC<StepProps> = ({
         mobile: !!userData.phone,
         password: false, // Never load a password or password hash into the form.
       });
-      if (userData.phone && normalizeMobile(userData.phone) !== mobileInput) {
-        setStepError("Registration details do not match the verified mobile. Please verify again.");
-        return;
-      }
       if (userData.full_name) {
         onChange({
           target: { name: "full_name", value: userData.full_name },
         } as any);
       }
       if (userData.date_of_birth) {
-        const dob = userData.date_of_birth.split(" ")[0];
+        const dob = userData.date_of_birth.split(/[T ]/)[0];
         onChange({ target: { name: "date_of_birth", value: dob } } as any);
         const age = validateAge(dob);
         setAgeError(
@@ -350,10 +356,20 @@ export const IdentityStep: React.FC<StepProps> = ({
             : "",
         );
       }
+      const snapshot = readSavedRegistration(response);
+      if (!snapshot) {
+        setStepError("Saved registration details could not be validated. Please retry or contact support.");
+        return;
+      }
+      if (snapshot.next === 0 && Number(snapshot.user.registration_step) > 0) {
+        setStepError("Saved personal information is incomplete or inconsistent. Please contact support before continuing.");
+        return;
+      }
       setIsDataLoadedFromAPI(true);
-      const savedStep = Number(userData.registration_step || 0);
-      if (savedStep >= 1 && userData.account_type === "distributor" && userData.full_name && userData.date_of_birth && userData.phone && response.completed_steps?.step_1_personal_info === true) {
-        onResume?.(savedStep >= 2 && response.completed_steps?.step_2_sponsor === true ? 2 : 1);
+      const resumeStep = snapshot.next;
+      if ((resumeStep > 0 || recoveryMode) && onResume) {
+        setIsNavigating(true);
+        onResume(resumeStep);
       }
     } catch (error: unknown) {
       if (mountedRef.current)
@@ -637,12 +653,14 @@ export const IdentityStep: React.FC<StepProps> = ({
           setTempToken(response.temp_token);
           saveRegistrationToken(response.temp_token);
         }
+        sessionStorage.setItem("idk_resume_email", verifiedEmail);
+        localStorage.setItem("distributor_email", verifiedEmail);
         await fetchStepData(verifiedEmail);
         if (!mountedRef.current) return;
         dispatch(
           showToast({
             message:
-              "Mobile verified successfully. Complete your personal information to continue.",
+              "Mobile verified successfully. Loading saved registration.",
             type: "success",
           }),
         );
@@ -808,8 +826,16 @@ export const IdentityStep: React.FC<StepProps> = ({
       return;
     }
     setPasswordMatchError("");
+    if (completedPersonal && verifiedDraft) {
+      // Parent already fetched authenticated completed Step 1. Continue is a
+      // navigation operation, not a new password or personal-information POST.
+      setIsNavigating(true);
+      onNext?.();
+      return;
+    }
+    if (recoveryMode) return;
 
-    // Standard Validation if not bypassing
+    // Standard Validation for a new/incomplete personal step
     if (!data.full_name)
       return dispatch(
         showToast({ message: "Full name is required", type: "error" }),
@@ -881,7 +907,7 @@ export const IdentityStep: React.FC<StepProps> = ({
               type: "success",
             }),
           );
-          onNext();
+          onNext?.();
         }
       } else {
         setSubmitError(
@@ -935,10 +961,9 @@ export const IdentityStep: React.FC<StepProps> = ({
     mobileReady &&
     !!data.full_name &&
     !!data.date_of_birth &&
-    !!data.password &&
-    data.password.length >= 8 &&
-    data.password === data.confirm_password &&
-    !passwordMatchError;
+    ((completedPersonal && verifiedDraft) ||
+      (!!data.password && data.password.length >= 8 &&
+       data.password === data.confirm_password && !passwordMatchError));
 
   const pendingMessage = !emailReady
     ? "Verify your email address to unlock mobile verification."
@@ -946,7 +971,11 @@ export const IdentityStep: React.FC<StepProps> = ({
       ? "Please wait while verification is in progress."
       : !mobileReady
         ? "Email verified. Enter and verify your mobile number to continue."
-        : "Both contact details verified. Complete your personal information to continue.";
+        : verificationOnly
+          ? "Both contacts verified. Loading your saved registration…"
+          : completedPersonal
+            ? "Saved personal information loaded. Continue without re-entering your password."
+            : "Both contact details verified. Complete your personal information to continue.";
 
   return (
     <>
@@ -977,11 +1006,11 @@ export const IdentityStep: React.FC<StepProps> = ({
                       <User className="w-4 sm:w-5 h-4 sm:h-5 text-[var(--navy)]" />
                     </div>
                     <h2 className="text-lg sm:text-2xl font-bold tracking-tight text-[var(--navy)]">
-                      Personal Information
+                      {verificationOnly ? "Session verification" : "Personal Information"}
                     </h2>
                   </div>
                   <p className="text-xs sm:text-sm text-gray-500 font-medium">
-                    Verify your contact details to continue
+                    {verificationOnly ? "Verify your contacts to resume your saved application." : completedPersonal ? "Your saved details are verified." : "Verify your contact details to continue"}
                   </p>
                   {isLoadingStepData && (
                     <div className="flex items-center justify-start gap-2 mt-2 text-xs sm:text-sm text-gray-500">
@@ -1003,14 +1032,12 @@ export const IdentityStep: React.FC<StepProps> = ({
                   className="group flex-shrink-0 flex items-center justify-center gap-1 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full border border-[var(--gold)]/40 bg-[#FFFBEF] text-xs sm:text-sm font-semibold text-[var(--gold-deep)] hover:bg-[var(--gold)] hover:text-[var(--navy)] hover:border-[var(--gold)] shadow-sm hover:shadow-md transition-all duration-200 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <PlusCircle className="w-3 sm:w-4 h-3 sm:h-4" />
-                  <span className="hidden xs:inline">New Registration</span>
-                  <span className="xs:hidden">New</span>
+                  <span>Change email / start over</span>
                 </button>
               </div>
 
-              <InfoBox type="info" title="Why we need this information">
-                Your personal details help us verify your identity and ensure
-                compliance with regulatory requirements.
+              <InfoBox type="info" title={verificationOnly ? "Your saved progress is safe" : "Why we need this information"}>
+                {verificationOnly ? "Your completed steps remain saved. This is a separate session check, not a registration step." : "Your personal details help us verify your identity and ensure compliance with regulatory requirements."}
               </InfoBox>
 
               {data.email && (
@@ -1357,6 +1384,7 @@ export const IdentityStep: React.FC<StepProps> = ({
 
               {/* Other Form Fields */}
               <div className="space-y-3 sm:space-y-4">
+                {!verificationOnly && <>
                 <Input
                   label="Full Name (as per PAN)"
                   name="full_name"
@@ -1437,19 +1465,19 @@ export const IdentityStep: React.FC<StepProps> = ({
                   {isDataLoadedFromAPI && apiFields.password ? (
                     <>
                       <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">
-                        Password (From existing account - Read Only)
+                        Password (saved step)
                       </label>
                       <div className="relative">
                         <div className="w-full h-12 sm:h-14 px-3 sm:px-4 py-2 sm:py-3 bg-gray-100 rounded-xl border border-gray-200 flex items-center text-gray-700">
                           <span className="flex-1 font-mono text-xs sm:text-sm tracking-wider truncate">
-                            ••••••••••••••••••••••••••••••••
+                            Not displayed — no re-entry needed
                           </span>
                           <Lock className="w-3.5 sm:w-4 h-3.5 sm:h-4 text-gray-400 ml-2 flex-shrink-0" />
                         </div>
                       </div>
                       <p className="text-[10px] sm:text-xs text-green-600 flex items-center gap-1 mt-1">
                         <Lock className="w-2.5 sm:w-3 h-2.5 sm:h-3" /> 🔒
-                        Password is locked from your existing account
+                        Password is not displayed for security
                       </p>
                     </>
                   ) : (
@@ -1472,12 +1500,12 @@ export const IdentityStep: React.FC<StepProps> = ({
                   {isDataLoadedFromAPI && apiFields.password ? (
                     <>
                       <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1">
-                        Confirm Password (From existing account - Read Only)
+                        Confirm Password (saved step)
                       </label>
                       <div className="relative">
                         <div className="w-full h-12 sm:h-14 px-3 sm:px-4 py-2 sm:py-3 bg-gray-100 rounded-xl border border-gray-200 flex items-center text-gray-700">
                           <span className="flex-1 font-mono text-xs sm:text-sm tracking-wider truncate">
-                            ••••••••••••••••••••••••••••••••
+                            Not displayed — no re-entry needed
                           </span>
                           <Lock className="w-3.5 sm:w-4 h-3.5 sm:h-4 text-gray-400 ml-2 flex-shrink-0" />
                         </div>
@@ -1498,6 +1526,7 @@ export const IdentityStep: React.FC<StepProps> = ({
                   )}
                 </div>
 
+                </>}
                 {stepError && (
                   <div
                     role="alert"
@@ -1555,7 +1584,7 @@ export const IdentityStep: React.FC<StepProps> = ({
                   >
                     Back to Email
                   </button>
-                  <button
+                  {!verificationOnly && <button
                     type="button"
                     onClick={handleSubmit}
                     disabled={!isContinueEnabled()}
@@ -1573,7 +1602,7 @@ export const IdentityStep: React.FC<StepProps> = ({
                     ) : (
                       "Continue →"
                     )}
-                  </button>
+                  </button>}
                 </div>
               </div>
             </div>

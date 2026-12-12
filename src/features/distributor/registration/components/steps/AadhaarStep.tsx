@@ -8,7 +8,7 @@ import {
   CheckCircle2,
   AlertTriangle,
 } from "lucide-react";
-import type { StepProps } from "@/features/distributor/registration/types/index";
+import type { StepProps } from "../../types";
 import {
   getRegistrationToken,
   normalizeSponsorPhone,
@@ -34,7 +34,7 @@ function safeAuthorizationUrl(value: unknown): string | null {
   }
 }
 
-const FALLBACK_TTL_MS = 5 * 60 * 1000;
+const FALLBACK_TTL_MS = 20 * 60 * 1000;
 const EXPIRED_MESSAGE =
   "Your verification session has expired. Please restart verification.";
 
@@ -49,6 +49,7 @@ type VerificationFailure = {
   data?: {
     message?: string;
     code?: string;
+    retry_after?: number;
     state?: string;
     errors?: { kyc?: string | string[] };
   };
@@ -60,7 +61,8 @@ function isClosedSession(error: unknown): boolean {
   if (
     data?.state === "expired" ||
     data?.state === "failed" ||
-    data?.state === "superseded"
+    data?.state === "superseded" ||
+    data?.code === "DOCUMENT_CONSENT_REQUIRED"
   )
     return true;
   const details = [
@@ -73,7 +75,7 @@ function isClosedSession(error: unknown): boolean {
     .join(" ");
   return (
     e?.status === 422 &&
-    /verification session expired or closed|session (?:has )?expired|session (?:is )?closed/i.test(
+    /verification session expired or closed|session (?:has )?expired|session (?:is )?closed|consent for both aadhaar and pan is required/i.test(
       details,
     )
   );
@@ -86,10 +88,22 @@ function formatRemaining(ms: number): string {
 
 function failureMessage(error: unknown): string {
   const e = error as VerificationFailure;
-  if (e?.status === 429)
-    return "Too many verification requests. Please try again later.";
+  if (e?.status === 429) {
+    const retryAfter = e.data?.retry_after;
+    if (
+      e.data?.code === "RESTART_COOLDOWN" &&
+      typeof retryAfter === "number" &&
+      Number.isFinite(retryAfter) &&
+      retryAfter > 0
+    ) {
+      return `Please restart verification after ${Math.ceil(retryAfter)} seconds.`;
+    }
+    return e.data?.message || "Too many verification requests. Please try again later.";
+  }
   if (e?.status === 503)
-    return "Verification service is unavailable. Please try again later or contact support.";
+    return e.data?.code === "PROVIDER_SESSION_NOT_FRESH"
+      ? "DigiLocker did not issue a new session. Please try again later."
+      : "Verification service is unavailable. Please try again later or contact support.";
   const kyc = e?.data?.errors?.kyc;
   return (
     (Array.isArray(kyc) ? kyc[0] : kyc) ||
@@ -110,6 +124,8 @@ export const AadhaarStep: React.FC<StepProps> = ({
   const [initiate] = useInitiateDigiLockerMutation();
   const [complete] = useCompleteDigiLockerMutation();
   const [consent, setConsent] = useState(false);
+  const [restartRequired, setRestartRequired] = useState(false);
+  const [openedSessionId, setOpenedSessionId] = useState<string | null>(null);
   const [session, setSession] = useState<VerificationSession | null>(null);
   const [clock, setClock] = useState(() => Date.now());
   const [verified, setVerified] = useState(false);
@@ -118,10 +134,12 @@ export const AadhaarStep: React.FC<StepProps> = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const lock = useRef(false);
+  const previousSession = useRef<VerificationSession | null>(null);
   const advanced = useRef(false);
   const phone = normalizeSponsorPhone(data.mobile);
   const remainingMs = session ? Math.max(0, session.expiresAt - clock) : 0;
   const expired = !!session && remainingMs === 0;
+  const alreadyOpened = !!session && openedSessionId === session.id;
 
   // Recalculate from an absolute timestamp, including after a backgrounded tab resumes.
   useEffect(() => {
@@ -152,7 +170,10 @@ export const AadhaarStep: React.FC<StepProps> = ({
       onNext();
     }
   };
-  const begin = async (check: boolean) => {
+  const begin = async (
+    check: boolean,
+    restart: boolean = false
+  ) => {
     if (lock.current || verified || advanced.current) return;
     const token = getRegistrationToken();
     if (!phone || !token) {
@@ -175,12 +196,24 @@ export const AadhaarStep: React.FC<StepProps> = ({
     setBusy(true);
     setError("");
     setPending(false);
-    if (!check) setReviewPending(false);
+    if (!check) {
+      setReviewPending(false);
+      if (restart) {
+        // Do not leave a consumed authorization URL available during or after a failed retry.
+        if (session) previousSession.current = session;
+        setRestartRequired(true);
+        setSession(null);
+      }
+    }
     try {
       const result: DigiLockerResult =
         check && session
           ? await complete({ phone, session_id: session.id }).unwrap()
-          : await initiate({ phone, consent: true }).unwrap();
+          : await initiate({
+            phone,
+            consent: true,
+            restart,
+          }).unwrap();
       if (getRegistrationToken() !== token) {
         setReviewPending(false);
         setError("Registration session changed. Verify both contacts again.");
@@ -232,13 +265,20 @@ export const AadhaarStep: React.FC<StepProps> = ({
           setError("Invalid verification session returned. Contact support.");
           return;
         }
+        const prior = session ?? previousSession.current;
+        if (restart && prior && (prior.id === result.session_id || prior.url === url)) {
+          setRestartRequired(true);
+          setSession(null);
+          setError("DigiLocker returned the previous session. Please restart again later.");
+          return;
+        }
         // Backend should return the same authoritative expiry for new and reused sessions.
         const rawExpiry = (
           result as DigiLockerResult & { expires_at?: unknown }
         ).expires_at;
         const parsedExpiry =
           typeof rawExpiry === "string" &&
-          /(?:Z|[+-]\d{2}:\d{2})$/i.test(rawExpiry)
+            /(?:Z|[+-]\d{2}:\d{2})$/i.test(rawExpiry)
             ? Date.parse(rawExpiry)
             : NaN;
         const hasServerExpiry = Number.isFinite(parsedExpiry);
@@ -249,6 +289,8 @@ export const AadhaarStep: React.FC<StepProps> = ({
             ? session.expiresAt
             : requestStartedAt + FALLBACK_TTL_MS;
         setClock(Date.now());
+        setRestartRequired(false);
+        previousSession.current = { id: result.session_id, url, expiresAt, estimated: !hasServerExpiry };
         setSession({
           id: result.session_id,
           url,
@@ -262,7 +304,8 @@ export const AadhaarStep: React.FC<StepProps> = ({
         setPending(true);
         return;
       }
-      if (result.state === "expired" || result.state === "failed") {
+      if (result.state === "expired" || result.state === "failed" || result.state === "superseded") {
+        setRestartRequired(true);
         setSession(null);
         setPending(false);
       }
@@ -272,10 +315,11 @@ export const AadhaarStep: React.FC<StepProps> = ({
     } catch (e) {
       const failure = e as VerificationFailure;
       if (isClosedSession(e)) {
+        setRestartRequired(true);
         setReviewPending(false);
         setSession(null);
         setPending(false);
-        setError(EXPIRED_MESSAGE);
+        setError(failureMessage(e));
       } else {
         if (failure?.status === 409 || failure?.status === 401 || failure?.status === 403) {
           setReviewPending(false);
@@ -294,7 +338,7 @@ export const AadhaarStep: React.FC<StepProps> = ({
     return (
       <section className="space-y-5 text-[#06101E]" aria-label="Bank details preview">
         <div>
-          <p className="text-xs font-semibold text-gray-500">Step 5 preview</p>
+          <p className="text-xs font-semibold text-gray-500">Step 4 preview</p>
           <h2 className="text-xl font-bold">Bank Details</h2>
         </div>
         <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -381,13 +425,15 @@ export const AadhaarStep: React.FC<StepProps> = ({
             <button
               type="button"
               disabled={!consent || busy}
-              onClick={() => void begin(false)}
+              onClick={() => void begin(false, restartRequired)}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F9C744] px-4 py-3 font-semibold disabled:opacity-50"
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}{" "}
               {busy
                 ? "Creating secure session…"
-                : "Start DigiLocker verification"}
+                : restartRequired
+                   ? "Restart verification"
+                   : "Start DigiLocker verification"}
             </button>
           )}
           {session && (
@@ -403,7 +449,7 @@ export const AadhaarStep: React.FC<StepProps> = ({
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void begin(false)}
+                    onClick={() => void begin(false, true)}
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F9C744] py-3 font-semibold disabled:opacity-50"
                   >
                     {busy && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -427,6 +473,7 @@ export const AadhaarStep: React.FC<StepProps> = ({
                     documents. Then return to this tab and check your
                     verification status.
                   </p>
+                  {!alreadyOpened ? (
                   <a
                     href={session.url}
                     target="_blank"
@@ -440,12 +487,17 @@ export const AadhaarStep: React.FC<StepProps> = ({
                           setPending(false);
                           setError(EXPIRED_MESSAGE);
                         }
+                      } else {
+                        setOpenedSessionId(session.id);
                       }
                     }}
                     className={`flex items-center justify-center gap-2 rounded-xl bg-[#F9C744] py-3 font-semibold ${busy ? "opacity-50" : ""}`}
                   >
                     Open DigiLocker <ExternalLink className="h-4 w-4" />
                   </a>
+                  ) : (
+                    <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">DigiLocker was opened. Complete verification in that tab, then check status here. If you closed it or verification failed, restart verification for a new link.</p>
+                  )}
                   <button
                     type="button"
                     disabled={busy}
@@ -458,13 +510,13 @@ export const AadhaarStep: React.FC<StepProps> = ({
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void begin(false)}
+                    onClick={() => void begin(false, true)}
                     className="text-sm underline text-gray-600 disabled:opacity-50"
                   >
                     Restart verification
                   </button>
                   <p className="text-xs text-gray-500">
-                    An active session may be reused until its backend expiry.
+                    Restart verification requests a new session when the server permits it.
                   </p>
                 </>
               )}

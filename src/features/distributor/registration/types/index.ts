@@ -50,6 +50,10 @@ export interface StepProps {
   onSubmit?: () => void;
   onBackToMobile?: () => void;
   isLoading?: boolean;
+  onManualProgress?: (view:number,unlocked:number,submitted:boolean)=>void;
+  manualNavigation?: {step:number}|null;
+  onRegistrationSessionRequired?: () => void;
+  onVerifiedReview?: () => void;
 }
 
 export interface Step {

@@ -170,10 +170,37 @@ export type Step2PlacementResponse = Omit<
 
 // Prefer the registration session token; never hardcode a token.
 // Keep the current registration session isolated to this browser tab.
-// The localStorage mirror is only for compatibility with the existing parent UI.
+// Registration credentials are stored only in this tab, never in localStorage.
 const REGISTRATION_TOKEN_KEY = "distributor_temp_token";
 
-export type DigiLockerResult = { status: boolean; state?: "created" | "pending" | "verified" | "failed" | "expired"; session_id?: string; authorization_url?: string; aadhaar_verified?: boolean; pan_verified?: boolean; next_step?: number; message?: string };
+export interface InitiateDigiLockerRequest {
+  phone: string;
+  consent: boolean;
+  restart?: boolean;
+}
+
+export type DigiLockerResult = {
+  status: boolean;
+  state?:
+    | "created"
+    | "pending"
+    | "verified"
+    | "failed"
+    | "expired"
+    | "superseded"
+    | "pending_review";
+  session_id?: string;
+  authorization_url?: string;
+  expires_at?: string;
+  retry_after?: number;
+  aadhaar_verified?: boolean;
+  pan_verified?: boolean;
+  next_step?: number;
+  code?: string;
+  message?: string;
+  document_checks_passed?: boolean;
+  document_ownership_approved?: boolean;
+};
 
 export function saveRegistrationToken(token: string): void {
   if (typeof window === "undefined" || !token.trim()) return;
@@ -181,8 +208,11 @@ export function saveRegistrationToken(token: string): void {
   localStorage.removeItem(REGISTRATION_TOKEN_KEY);
 }
 
-export function clearRegistrationToken(): void {
+export function clearRegistrationToken(expectedToken?: string): void {
   if (typeof window === "undefined") return;
+  // An older request must never clear a newer authenticated session.
+  if (expectedToken !== undefined && getRegistrationToken() !== expectedToken)
+    return;
   sessionStorage.removeItem(REGISTRATION_TOKEN_KEY);
   sessionStorage.removeItem("distributor_placement_access_token");
   localStorage.removeItem(REGISTRATION_TOKEN_KEY);
@@ -194,7 +224,19 @@ export function getRegistrationToken(): string {
   return (sessionStorage.getItem(REGISTRATION_TOKEN_KEY) || "").trim();
 }
 
-function registrationHeaders(token = getRegistrationToken()): Record<string, string> {
+// Manual application actions use multipart requests; keep verified JSON mutations unchanged.
+export const manualKycEndpoints = {
+  status: "/distributor/step3-aadhaar",
+  submit: "/distributor/step3-aadhaar",
+  save_pending_bank: "/distributor/step5-bank",
+  save_pending_bank_proof: "/distributor/step5-bank",
+  save_pending_location: "/distributor/step6-location",
+  submit_application: "/distributor/step7-submit",
+} as const;
+
+function registrationHeaders(
+  token = getRegistrationToken(),
+): Record<string, string> {
   return {
     Accept: "application/json",
     "Content-Type": "application/json",
@@ -230,6 +272,18 @@ function getPlacementAccess(): string {
     ? ""
     : sessionStorage.getItem("distributor_placement_access_token") || "";
 }
+
+// Readiness is a server hint. Only the protected Step 7 POST can register.
+export type RegistrationReadinessResponse = GetStepDataResponse & {
+  can_submit_registration?: boolean;
+  document_review_status?: string;
+  registration_blocker?: string | null;
+};
+export type RegistrationFinalSubmitResponse = Step7SubmitResponse & {
+  can_login?: boolean;
+  admin_approval_required?: boolean;
+  user?: NonNullable<Step7SubmitResponse["user"]> & { registration_step?: number };
+};
 
 // =====================================================
 // DISTRIBUTOR APP CHECK
@@ -296,6 +350,28 @@ export const distributorAuthApi = baseApi.injectEndpoints({
       ],
     }),
 
+    // Authenticated resume of a previously completed personal-information step.
+    // No new backend route is required; public check-status remains metadata-only.
+    resumeRegistration: builder.mutation<
+      {
+        status: boolean;
+        temp_token?: string;
+        expires_in?: number;
+        current_step?: number;
+        next_step?: number;
+        message?: string;
+        code?: string;
+      },
+      { email: string; password: string }
+    >({
+      query: ({ email, password }) => ({
+        url: "/distributor/check-status",
+        method: "POST",
+        body: { email: email.trim().toLowerCase(), password },
+        cache: "no-store",
+      }),
+    }),
+
     // =================================================
     // CHECK DISTRIBUTOR
     // =================================================
@@ -317,7 +393,7 @@ export const distributorAuthApi = baseApi.injectEndpoints({
     // GET STEP DATA
     // =================================================
 
-    getStepData: builder.query<GetStepDataResponse, GetStepDataRequest>({
+    getStepData: builder.query<RegistrationReadinessResponse, GetStepDataRequest>({
       keepUnusedDataFor: 0,
       query: ({ step, phone }) => ({
         url: `/distributor/step-data/${step}/${encodeURIComponent(phone)}`,
@@ -495,7 +571,12 @@ export const distributorAuthApi = baseApi.injectEndpoints({
           body.password_confirmation = data.password_confirmation;
         }
 
-        return { url: "/distributor/step1-personal", method: "POST", headers: registrationHeaders(), body };
+        return {
+          url: "/distributor/step1-personal",
+          method: "POST",
+          headers: registrationHeaders(),
+          body,
+        };
       },
       invalidatesTags: [
         ...stepChainTags(1),
@@ -583,12 +664,33 @@ export const distributorAuthApi = baseApi.injectEndpoints({
     // STEP 3 - AADHAAR
     // =================================================
 
-    initiateDigiLocker: builder.mutation<DigiLockerResult, { phone: string; consent: boolean }>({
-      query: (body) => ({ url: "/distributor/kyc/digilocker/initiate", method: "POST", headers: registrationHeaders(), body, cache: "no-store" }),
+    initiateDigiLocker: builder.mutation<
+      DigiLockerResult,
+      InitiateDigiLockerRequest
+    >({
+      query: (body) => ({
+        url: "/distributor/kyc/digilocker/initiate",
+        method: "POST",
+        headers: registrationHeaders(),
+        body,
+        cache: "no-store",
+      }),
     }),
-    completeDigiLocker: builder.mutation<DigiLockerResult, { phone: string; session_id: string }>({
-      query: (body) => ({ url: "/distributor/kyc/digilocker/complete", method: "POST", headers: registrationHeaders(), body, cache: "no-store" }),
-      invalidatesTags: (result) => result?.status === true && result.state === "verified" ? stepChainTags(3) : [],
+    completeDigiLocker: builder.mutation<
+      DigiLockerResult,
+      { phone: string; session_id: string }
+    >({
+      query: (body) => ({
+        url: "/distributor/kyc/digilocker/complete",
+        method: "POST",
+        headers: registrationHeaders(),
+        body,
+        cache: "no-store",
+      }),
+      invalidatesTags: (result) =>
+        result?.status === true && result.state === "verified"
+          ? stepChainTags(3)
+          : [],
     }),
     step3Aadhaar: builder.mutation<
       Step3AadhaarResponse,
@@ -653,7 +755,12 @@ export const distributorAuthApi = baseApi.injectEndpoints({
           body.aadhaar_number = String(data.aadhaar_number).trim();
         }
 
-        return { url: "/distributor/step4-pan", method: "POST", headers: registrationHeaders(), body };
+        return {
+          url: "/distributor/step4-pan",
+          method: "POST",
+          headers: registrationHeaders(),
+          body,
+        };
       },
       invalidatesTags: [
         ...stepChainTags(4),
@@ -722,7 +829,7 @@ export const distributorAuthApi = baseApi.injectEndpoints({
     // ✅ FIXED: Sends accept_terms_text
     // =================================================
 
-    step7Submit: builder.mutation<Step7SubmitResponse, Step7SubmitRequest>({
+    step7Submit: builder.mutation<RegistrationFinalSubmitResponse, Step7SubmitRequest>({
       query: (data) => ({
         url: "/distributor/step7-submit",
         method: "POST",
@@ -753,7 +860,12 @@ export const distributorAuthApi = baseApi.injectEndpoints({
       query: (data) => ({
         url: "/distributor/forgot-password",
         method: "POST",
-        body: { email: data.email.trim(), ...(data.distributor_id ? { distributor_id: data.distributor_id } : {}) },
+        body: {
+          email: data.email.trim(),
+          ...(data.distributor_id
+            ? { distributor_id: data.distributor_id }
+            : {}),
+        },
       }),
       invalidatesTags: [],
     }),
@@ -788,7 +900,13 @@ export const distributorAuthApi = baseApi.injectEndpoints({
       query: (data) => ({
         url: "/distributor/verify-reset-otp",
         method: "POST",
-        body: { email: data.email.trim(), otp: data.otp, ...(data.distributor_id ? { distributor_id: data.distributor_id } : {}) },
+        body: {
+          email: data.email.trim(),
+          otp: data.otp,
+          ...(data.distributor_id
+            ? { distributor_id: data.distributor_id }
+            : {}),
+        },
       }),
       invalidatesTags: [],
     }),
@@ -806,7 +924,9 @@ export const distributorAuthApi = baseApi.injectEndpoints({
         method: "POST",
         body: {
           email: data.email.trim(),
-          ...(data.distributor_id ? { distributor_id: data.distributor_id } : {}),
+          ...(data.distributor_id
+            ? { distributor_id: data.distributor_id }
+            : {}),
           reset_token: data.reset_token,
           password: data.password,
           password_confirmation: data.password_confirmation,
@@ -823,6 +943,7 @@ export const distributorAuthApi = baseApi.injectEndpoints({
 
 export const {
   useDistributorCheckStatusMutation,
+  useResumeRegistrationMutation,
   useCheckDistributorMutation,
   useDistributorLoginMutation,
   useGetStepDataQuery,
