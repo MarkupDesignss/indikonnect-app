@@ -138,7 +138,7 @@ function validReviewImage(file: FormDataEntryValue | null): boolean {
     file instanceof File &&
     file.size > 0 &&
     file.size <= 1024 * 1024 &&
- ["image/jpeg", "image/png", "application/pdf"].includes(file.type)
+    ["image/jpeg", "image/png", "application/pdf"].includes(file.type)
   );
 }
 
@@ -1320,7 +1320,7 @@ export function KycStep(props: StepProps) {
                         onChange={(event) =>
                           setAadhaarNumber(event.target.value.replace(/\D/g, "").slice(0, 12))
                         }
-                        placeholder="Enter 12 digit Aadhaar number"
+                        placeholder="XXXX-XXXX-XXXX"
                         className={inputClass}
                       />
                       <span className={helperClass}>Enter 12 digit numbers.</span>
