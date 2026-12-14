@@ -789,12 +789,22 @@ export const DistributorRegistrationFlow: React.FC = () => {
   const progressPercent = Math.round(((displayStep + 1) / totalSteps) * 100);
   const StepComponent = currentStep >= 0 ? steps[currentStep]?.component : null;
 
+  const registrationThemeStyle = {
+    fontFamily:
+      "'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif",
+    "--gold": "#F9C744",
+    "--gold-dark": "#E6B33D",
+    "--gold-deep": "#C9922A",
+    "--navy": "#06101E",
+    "--navy-soft": "#0B1B2E",
+  } as React.CSSProperties;
+
   const registrationNavigation = (
     <div className="mx-auto mb-4 w-full max-w-2xl px-1">
       {navigationError && (
         <p
           role="alert"
-          className="mt-2 rounded-lg bg-red-50 p-3 text-sm text-red-700"
+          className="mt-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs sm:text-sm font-medium text-red-700"
         >
           {navigationError}
         </p>
@@ -804,39 +814,42 @@ export const DistributorRegistrationFlow: React.FC = () => {
 
   // Shared confirmation modal for both registration and recovery screens.
   const newRegistrationModal = showNewRegistrationModal && (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl max-w-md w-full mx-4 p-6 shadow-2xl relative animate-in slide-in-from-bottom-4 duration-300">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#06101E]/70 backdrop-blur-sm px-3 sm:px-4 animate-in fade-in duration-200"
+      style={registrationThemeStyle}
+    >
+      <div className="relative mx-2 w-full max-w-md rounded-[24px] sm:rounded-[28px] bg-white p-5 sm:p-7 shadow-[0_30px_80px_-20px_rgba(6,16,30,0.5)] animate-in slide-in-from-bottom-4 duration-300">
         <button
           type="button"
           onClick={() => setShowNewRegistrationModal(false)}
-          className="absolute right-4 top-4 text-gray-400 hover:text-gray-600 transition-colors rounded-full hover:bg-gray-100 p-1"
+          className="absolute right-3 sm:right-4 top-3 sm:top-4 rounded-full p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-[#06101E]"
         >
-          <X className="w-5 h-5" />
+          <X className="h-4 w-4 sm:h-5 sm:w-5" />
         </button>
 
-        <div className="flex justify-center mb-4">
-          <div className="w-20 h-20 rounded-full bg-red-50 flex items-center justify-center border-4 border-red-100">
-            <AlertTriangle className="w-10 h-10 text-red-500" />
+        <div className="mb-3 sm:mb-4 flex justify-center">
+          <div className="flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-full bg-amber-100 ring-4 ring-amber-50">
+            <AlertTriangle className="h-7 w-7 sm:h-8 sm:w-8 text-amber-600" />
           </div>
         </div>
 
-        <h3 className="text-2xl font-bold text-center text-[#06101E] mb-2">
+        <h3 className="mb-1 sm:mb-2 text-center text-lg sm:text-xl font-bold tracking-tight text-[#06101E]">
           Start New Registration?
         </h3>
 
-        <p className="text-gray-500 text-center text-sm mb-6 leading-relaxed">
+        <p className="mb-4 sm:mb-6 text-center text-xs sm:text-sm font-medium leading-relaxed text-gray-500">
           This clears local and session storage for this site, including the
           registration session. Saved server records are not deleted.
         </p>
 
-        <div className="bg-red-50 border border-red-200 rounded-xl p-4 mb-6">
+        <div className="mb-4 sm:mb-6 rounded-xl border border-red-200 bg-red-50 p-3 sm:p-4">
           <div className="flex items-start gap-3">
-            <Trash2 className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
+            <Trash2 className="mt-0.5 h-4 w-4 shrink-0 text-red-500 sm:h-5 sm:w-5" />
             <div>
-              <p className="text-sm font-medium text-red-700">
+              <p className="text-xs sm:text-sm font-semibold text-red-700">
                 This action cannot be undone
               </p>
-              <p className="text-xs text-red-600 mt-1">
+              <p className="mt-1 text-[10px] sm:text-xs text-red-600">
                 Unsaved entries will be cleared from this browser. Saved
                 application details remain on the server.
               </p>
@@ -844,11 +857,11 @@ export const DistributorRegistrationFlow: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex gap-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:gap-3">
           <Button
             type="button"
             onClick={() => setShowNewRegistrationModal(false)}
-            className="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium py-3 rounded-xl transition-all duration-200"
+            className="order-2 w-full flex-1 rounded-xl bg-gray-100 py-2.5 sm:py-3 text-sm font-semibold text-gray-700 transition-all duration-200 hover:bg-gray-200 sm:order-1"
           >
             Cancel
           </Button>
@@ -856,7 +869,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
             type="button"
             onClick={handleNewRegistration}
             disabled={isResetting}
-            className="flex-1 bg-red-500 hover:bg-red-600 text-white font-medium py-3 rounded-xl transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="order-1 flex w-full flex-1 items-center justify-center gap-2 rounded-xl bg-red-500 py-2.5 sm:py-3 text-sm font-semibold text-white shadow-[0_8px_20px_-6px_rgba(239,68,68,0.35)] transition-all duration-200 hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-50 sm:order-2"
           >
             {isResetting ? (
               <>
@@ -878,6 +891,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
   if (restoring || restoreError)
     return (
       <RegistrationLayout showHeader={false}>
+        <div className="w-full" style={registrationThemeStyle}>
         {registrationNavigation}
         {(saved || resumeHint !== null) && (
           <ProgressSteps
@@ -889,26 +903,26 @@ export const DistributorRegistrationFlow: React.FC = () => {
             onStepClick={handleStepClick}
           />
         )}
-        <div className="rounded-xl bg-white p-6 text-center text-[#06101E]">
+        <div className="mx-auto w-full max-w-2xl rounded-[20px] sm:rounded-[28px] border border-[#06101E]/[0.06] bg-white/90 px-4 py-6 text-center text-[#06101E] shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] backdrop-blur-xl sm:px-6 sm:py-8">
           {restoring ? (
-            <p role="status" className="text-[#06101E] font-medium">
+            <p role="status" className="text-sm sm:text-base font-semibold text-[#06101E]">
               Loading your saved registration…
             </p>
           ) : (
             <>
-              <p role="alert" className="text-[#06101E] font-medium">
+              <p role="alert" className="text-sm sm:text-base font-semibold text-[#06101E]">
                 {restoreError}
               </p>
               <button
                 type="button"
-                className="mt-3 underline text-[#06101E] font-semibold"
+                className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#F9C744] px-5 py-2.5 text-sm font-semibold text-[#06101E] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.4)] transition-colors hover:bg-[#E6B33D]"
                 onClick={() => setRestoreAttempt((n) => n + 1)}
               >
                 Retry
               </button>
               <button
                 type="button"
-                className="ml-4 underline text-[#06101E] font-semibold"
+                className="ml-3 inline-flex items-center justify-center rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
                 onClick={handleBackToEmailCheck}
               >
                 Change email
@@ -917,14 +931,16 @@ export const DistributorRegistrationFlow: React.FC = () => {
           )}
         </div>
         {newRegistrationModal}
+        </div>
       </RegistrationLayout>
     );
 
   return (
     <RegistrationLayout showHeader={showEmailCheck}>
+      <div className="w-full" style={registrationThemeStyle}>
       {registrationNavigation}
       {showEmailCheck ? (
-        <div className="min-h-screen flex  items-center justify-center bg-white rounded-2xl shadow-xl border border-gray-100">
+        <div className="mx-auto flex min-h-[60vh] w-full items-center justify-center rounded-[20px] sm:rounded-[28px] border border-[#06101E]/[0.06] bg-white/90 px-3 py-6 shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] backdrop-blur-xl sm:px-5 sm:py-8">
           <EmailCheckScreen
             onCheckStatus={handleCheckStatus}
             isLoading={isLoading}
@@ -938,7 +954,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
           />
         </div>
       ) : recoveringSession ? (
-        <div ref={progressTopRef} className="mx-auto w-full max-w-2xl">
+        <div ref={progressTopRef} className="mx-auto w-full max-w-2xl scroll-mt-2">
           {resumeHint !== null && recoveryStep !== null && (
             <>
               <ProgressSteps
@@ -949,7 +965,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
                 onStepClick={handleStepClick}
               />
               <p
-                className="mt-2 text-center text-xs text-gray-600"
+                className="mt-2 text-center text-[10px] sm:text-xs font-medium text-gray-600"
                 role="status"
               >
                 Saved progress: Step {resumeHint + 1} —{" "}
@@ -957,19 +973,28 @@ export const DistributorRegistrationFlow: React.FC = () => {
               </p>
             </>
           )}
-          <section className="mt-5 rounded-2xl border border-gray-200 bg-white p-5 sm:p-7">
-            <h2 className="text-xl font-bold text-[#06101E]">
+          <section className="relative mt-5 overflow-hidden rounded-[20px] sm:rounded-[28px] border border-[#06101E]/[0.06] bg-white/90 px-4 py-6 shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] backdrop-blur-xl sm:px-6 md:px-9 sm:py-8">
+            <div className="pointer-events-none absolute inset-x-0 -top-10 flex justify-center">
+              <div className="h-32 w-32 rounded-full bg-[radial-gradient(circle,_rgba(249,199,68,0.24)_0%,_rgba(249,199,68,0)_70%)] blur-xl sm:h-40 sm:w-40" />
+            </div>
+            <div className="relative">
+            <div className="mb-1 flex items-center gap-2 sm:gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F9C744] via-[#E6B33D] to-[#C9922A] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.45)] sm:h-11 sm:w-11 sm:rounded-2xl">
+                <RefreshCw className="h-4 w-4 text-[#06101E] sm:h-5 sm:w-5" />
+              </div>
+              <h2 className="text-lg font-bold tracking-tight text-[#06101E] sm:text-2xl">
               Continue your registration
-            </h2>
-            <p className="mt-2 text-sm text-gray-600">
+              </h2>
+            </div>
+            <p className="text-xs font-medium text-gray-500 sm:text-sm">
               Use the password you created in Personal Information. You do not
               need to enter your saved application details again.
             </p>
-            <form onSubmit={handlePasswordResume} className="mt-5 space-y-4">
-              <div>
+            <form onSubmit={handlePasswordResume} className="mt-5 space-y-4 sm:mt-6">
+              <div className="space-y-1">
                 <label
                   htmlFor="resume-email"
-                  className="block text-sm font-medium text-gray-700"
+                  className="mb-1 block text-xs font-semibold text-gray-700 sm:text-sm"
                 >
                   Email address
                 </label>
@@ -978,13 +1003,13 @@ export const DistributorRegistrationFlow: React.FC = () => {
                   value={email}
                   readOnly
                   autoComplete="username"
-                  className="mt-1 w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-gray-900"
+                  className="h-12 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-700 outline-none transition-all sm:h-14 sm:px-4 sm:text-base"
                 />
               </div>
-              <div>
+              <div className="space-y-1">
                 <label
                   htmlFor="resume-password"
-                  className="block text-sm font-medium text-gray-700"
+                  className="mb-1 block text-xs font-semibold text-gray-700 sm:text-sm"
                 >
                   Registration password
                 </label>
@@ -997,13 +1022,14 @@ export const DistributorRegistrationFlow: React.FC = () => {
                   onChange={(e) => setResumePassword(e.target.value)}
                   autoComplete="current-password"
                   disabled={resumeBusy}
-                  className="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3 text-gray-900"
+                  placeholder="Enter your registration password"
+                  className="h-12 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:border-[#F9C744] focus:ring-2 focus:ring-[#F9C744]/20 sm:h-14 sm:px-4 sm:text-base"
                 />
               </div>
               {passwordError && (
                 <p
                   role="alert"
-                  className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900"
+                  className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800 sm:text-sm"
                 >
                   {passwordError}
                 </p>
@@ -1011,19 +1037,19 @@ export const DistributorRegistrationFlow: React.FC = () => {
               <button
                 type="submit"
                 disabled={resumeBusy || !resumePassword}
-                className="w-full rounded-xl bg-[#F9C744] px-5 py-3 text-sm font-semibold text-[#06101E] disabled:opacity-50"
+                className="flex w-full items-center justify-center rounded-xl bg-[#F9C744] px-5 py-3 text-sm font-semibold text-[#06101E] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.5)] transition-all duration-200 hover:bg-[#E6B33D] hover:shadow-[0_12px_28px_-8px_rgba(249,199,68,0.6)] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {resumeBusy
                   ? "Signing in…"
                   : `Continue${recoveryStep !== null ? ` to ${steps[recoveryStep]?.title}` : " registration"}`}
               </button>
             </form>
-            <div className="mt-4 flex flex-wrap gap-3">
+            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2">
               <button
                 type="button"
                 disabled={resumeBusy}
                 onClick={openPersonalVerification}
-                className="text-sm text-gray-700 underline"
+                className="text-xs font-medium text-[#C9922A] underline underline-offset-4 transition-colors hover:text-[#06101E] sm:text-sm"
               >
                 Recover using email and mobile
               </button>
@@ -1031,16 +1057,17 @@ export const DistributorRegistrationFlow: React.FC = () => {
                 type="button"
                 disabled={resumeBusy}
                 onClick={handleBackToEmailCheck}
-                className="text-sm text-gray-700 underline"
+                className="text-xs font-medium text-[#C9922A] underline underline-offset-4 transition-colors hover:text-[#06101E] sm:text-sm"
               >
                 Change email
               </button>
+            </div>
             </div>
           </section>
         </div>
       ) : (
         <>
-          <div ref={progressTopRef} className="mb-4 scroll-mt-2">
+          <div ref={progressTopRef} className="mx-auto mb-4 w-full max-w-5xl scroll-mt-2 px-1">
             <ProgressSteps
               steps={steps}
               currentStep={displayStep}
@@ -1054,7 +1081,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleBack}
-                    className="rounded-lg border border-gray-300 bg-white px-3 py-2 font-medium text-gray-700"
+                    className="rounded-xl border border-gray-200 bg-white px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-gray-700 shadow-sm transition-all hover:border-[#F9C744] hover:text-[#06101E]"
                   >
                     ← Previous step
                   </button>
@@ -1063,7 +1090,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => navigateWithSavedData(saved.next)}
-                    className="ml-auto rounded-lg bg-[#F9C744] px-3 py-2 font-semibold text-[#06101E]"
+                    className="ml-auto rounded-xl bg-[#F9C744] px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-[#06101E] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.4)] transition-all hover:bg-[#E6B33D]"
                   >
                     Return to Step {saved.next + 1}: {steps[saved.next]?.title}{" "}
                     →
@@ -1073,27 +1100,39 @@ export const DistributorRegistrationFlow: React.FC = () => {
             )}
           </div>
 
-          <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-6 sm:p-8">
-            <div className="flex items-center justify-between mb-6 gap-3">
-              <span className="text-xs text-gray-400 font-medium">
+          <div
+            className={
+              currentStep === 0
+                ? "w-full"
+                : "relative mx-auto w-full max-w-5xl overflow-hidden rounded-[20px] border border-[#06101E]/[0.06] bg-white/90 px-4 py-6 shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] backdrop-blur-xl sm:rounded-[28px] sm:px-6 sm:py-8 md:px-9 md:py-10"
+            }
+          >
+            {currentStep !== 0 && (
+              <div className="pointer-events-none absolute inset-x-0 -top-10 flex justify-center">
+                <div className="h-32 w-32 rounded-full bg-[radial-gradient(circle,_rgba(249,199,68,0.20)_0%,_rgba(249,199,68,0)_70%)] blur-xl sm:h-40 sm:w-40" />
+              </div>
+            )}
+            <div className={currentStep === 0 ? "mx-auto mb-3 flex w-full max-w-lg items-center justify-between gap-3 px-1" : "relative mb-5 flex items-center justify-between gap-3 sm:mb-6"}>
+              <span className="text-[10px] font-semibold text-gray-400 sm:text-xs">
                 Step {displayStep + 1} of {totalSteps}
                 {reviewingPrevious ? " · Viewing saved step" : ""}
               </span>
               <div className="flex items-center gap-2">
-                <div className="w-20 h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                <div className="h-1.5 w-20 overflow-hidden rounded-full bg-gray-100">
                   <div
-                    className="h-full bg-gradient-to-r from-[#F9C744] to-[#E6B33D] rounded-full transition-all duration-500"
+                    className="h-full rounded-full bg-gradient-to-r from-[#F9C744] to-[#E6B33D] transition-all duration-500"
                     style={{
                       width: `${progressPercent}%`,
                     }}
                   />
                 </div>
-                <span className="text-xs text-[#F9C744] font-medium">
+                <span className="text-[10px] font-bold text-[#C9922A] sm:text-xs">
                   {progressPercent}%
                 </span>
               </div>
             </div>
 
+            <div className={currentStep === 0 ? "" : "relative"}>
             {formError && <ErrorMessage message={formError} />}
             {successMessage && <SuccessMessage message={successMessage} />}
 
@@ -1138,26 +1177,28 @@ export const DistributorRegistrationFlow: React.FC = () => {
                 />
               )
             )}
+            </div>
           </div>
         </>
       )}
 
       {newRegistrationModal}
+      </div>
     </RegistrationLayout>
   );
 };
 
 // Helper Components
 const ErrorMessage = ({ message }: { message: string }) => (
-  <div className="mb-4 text-sm text-red-600 bg-red-50 p-4 rounded-xl border border-red-100 flex items-start gap-2">
-    <span className="text-lg flex-shrink-0">❌</span>
+  <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 sm:p-4 text-xs sm:text-sm font-medium text-red-700">
+    <span className="flex-shrink-0 text-base sm:text-lg">❌</span>
     <span>{message}</span>
   </div>
 );
 
 const SuccessMessage = ({ message }: { message: string }) => (
-  <div className="mb-4 text-sm text-green-600 bg-green-50 p-4 rounded-xl border border-green-100 flex items-start gap-2">
-    <span className="text-lg flex-shrink-0">✅</span>
+  <div className="mb-4 flex items-start gap-2 rounded-xl border border-green-200 bg-green-50 p-3 sm:p-4 text-xs sm:text-sm font-medium text-green-700">
+    <span className="flex-shrink-0 text-base sm:text-lg">✅</span>
     <span>{message}</span>
   </div>
 );

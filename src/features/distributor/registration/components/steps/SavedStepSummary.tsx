@@ -17,11 +17,23 @@ export function SavedStepSummary({step,saved,onNext,onBack}:Props) {
   const item=details[step];
   if (!item) return null;
   return <section className="space-y-4" aria-label={item.title}>
-    <div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-green-700"/><h2 className="text-xl font-semibold">{item.title}</h2></div>
-    <div role="status" className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">Saved details loaded from the server. You can continue without re-entering them. Final registration checks still apply.</div>
-    <dl className="grid gap-3 rounded-xl border border-gray-200 p-4 sm:grid-cols-2">{item.fields.map(([label,value])=><div key={label} className="min-w-0"><dt className="text-xs text-gray-500">{label}</dt><dd className="break-words text-sm font-medium">{value}</dd></div>)}</dl>
-    <button type="button" onClick={onNext} className="w-full rounded-xl bg-[#F9C744] px-4 py-3 font-semibold">Continue</button>
-    {onBack && <button type="button" onClick={onBack} className="rounded-xl border border-gray-200 px-5 py-3 text-sm">Back</button>}
+    <div className="flex items-center gap-2">
+      <CheckCircle2 className="h-5 w-5 text-green-700"/>
+      <h2 className="text-xl font-semibold text-black">{item.title}</h2>
+    </div>
+    <div role="status" className="rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+      Saved details loaded from the server. You can continue without re-entering them. Final registration checks still apply.
+    </div>
+    <dl className="grid gap-3 rounded-xl border border-gray-200 p-4 sm:grid-cols-2">
+      {item.fields.map(([label,value])=>
+        <div key={label} className="min-w-0">
+          <dt className="text-xs text-gray-500">{label}</dt>
+          <dd className="break-words text-sm font-medium text-black">{value}</dd>
+        </div>
+      )}
+    </dl>
+    <button type="button" onClick={onNext} className="w-full rounded-xl bg-[#F9C744] px-4 py-3 font-semibold text-black">Continue</button>
+    {onBack && <button type="button" onClick={onBack} className="rounded-xl border border-gray-200 px-5 py-3 text-sm text-black">Back</button>}
     <p className="text-xs text-gray-500">Saved verified information is read-only. Contact support if a correction is required.</p>
   </section>;
 }

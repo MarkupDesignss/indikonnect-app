@@ -1,5 +1,18 @@
 "use client";
 import React, { useEffect, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  CreditCard,
+  FileCheck2,
+  FileText,
+  Loader2,
+  LockKeyhole,
+  MapPin,
+  ShieldCheck,
+  UploadCloud,
+  UserRound,
+} from "lucide-react";
 import type { StepProps } from "../../types";
 import { AadhaarStep } from "./AadhaarStep";
 import { LegalModal } from "@/features/distributor/shell/LegalModal";
@@ -14,6 +27,47 @@ import {
 import { isRegistrationProofError } from "../../resume";
 
 const LOGIN_REDIRECT_URL = "https://distributor.indiekonnect.com/distributor/login/";
+
+const KYC_FONT_FAMILY =
+  "'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif";
+const KYC_THEME = {
+  gold: "#F9C744",
+  goldDark: "#E6B33D",
+  goldDeep: "#C9922A",
+  navy: "#06101E",
+  navySoft: "#0B1B2E",
+};
+
+const formatAadhaarDisplay = (raw: string) => {
+  const digits = raw.replace(/\D/g, "").slice(0, 12);
+  if (digits.length <= 4) return digits.length === 4 ? `${digits}-` : digits;
+  if (digits.length <= 8) {
+    const first = digits.slice(0, 4);
+    const second = digits.slice(4);
+    return digits.length === 8 ? `${first}-${second}-` : `${first}-${second}`;
+  }
+  return `${digits.slice(0, 4)}-${digits.slice(4, 8)}-${digits.slice(8)}`;
+};
+
+const formatPanValue = (raw: string) => {
+  const characters = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  let formatted = "";
+
+  for (const character of characters) {
+    const position = formatted.length;
+    if (position < 5 && /^[A-Z]$/.test(character)) {
+      formatted += character;
+    } else if (position >= 5 && position < 9 && /^[0-9]$/.test(character)) {
+      formatted += character;
+    } else if (position === 9 && /^[A-Z]$/.test(character)) {
+      formatted += character;
+    }
+
+    if (formatted.length === 10) break;
+  }
+
+  return formatted;
+};
 
 // End the browser registration session without touching unrelated app data.
 const clearRegistrationSession = () => {
@@ -226,6 +280,9 @@ async function requestManualKyc(
 
 export function KycStep(props: StepProps) {
   const phone = normalizeSponsorPhone(props.data.mobile);
+  const [aadhaarNumber, setAadhaarNumber] = useState("");
+  const [panNumber, setPanNumber] = useState("");
+
   const [mode, setMode] = useState<ModeResult["mode"]>();
   const [checksRecorded, setChecksRecorded] = useState(false);
   const [pending, setPending] = useState(false);
@@ -370,15 +427,15 @@ export function KycStep(props: StepProps) {
   }, [receiptConfirmed]);
   if (sessionRequired)
     return (
-      <div className="space-y-4 text-gray-900">
-        <p role="alert">{error}</p>
-        <p className="text-sm">
+      <div style={{ fontFamily: KYC_FONT_FAMILY }} className="mx-auto w-full max-w-lg space-y-4 rounded-[24px] border border-[#06101E]/[0.06] bg-white p-5 text-gray-900 shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] sm:p-7">
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>
+        <p className="text-sm leading-relaxed text-gray-600">
           Saved application details remain on the server. Authenticate again to
           reload the current stage.
         </p>
         <button
           type="button"
-          className="w-full rounded-xl bg-[#F9C744] px-5 py-3 font-semibold text-[#06101E]"
+          className="w-full rounded-xl bg-[#F9C744] px-5 py-3 text-sm font-semibold text-[#06101E] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.5)] transition-colors hover:bg-[#E6B33D]"
           onClick={props.onRegistrationSessionRequired || props.onBackToMobile}
         >
           Sign in to continue
@@ -389,8 +446,8 @@ export function KycStep(props: StepProps) {
   // while manual ownership review is pending.
   if (mode === "manual_review" && isSubmittedForReview(snapshot) && !registrationResult) {
     return (
-      <section className="min-h-[50vh] flex items-center justify-center px-4 py-8 text-gray-900">
-        <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 text-center shadow-sm space-y-4">
+      <section style={{ fontFamily: KYC_FONT_FAMILY }} className="flex min-h-[50vh] items-center justify-center px-3 py-8 text-gray-900 sm:px-4">
+        <div className="w-full max-w-lg space-y-4 rounded-[24px] border border-[#06101E]/[0.06] bg-white p-5 text-center shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] sm:rounded-[28px] sm:p-7">
           <div role="status" className="space-y-4">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-9 w-9 text-green-700">
@@ -401,7 +458,7 @@ export function KycStep(props: StepProps) {
             <p className="text-sm leading-relaxed text-gray-700">
               Your application has been submitted successfully. You will be able to log in once your details have been verified and your account is approved.
             </p>
-            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-800">
               Verification Pending
             </p>
             <p className="text-sm text-gray-600">
@@ -411,7 +468,7 @@ export function KycStep(props: StepProps) {
           <button
             type="button"
             onClick={clearNavigationHistory}
-            className="w-full rounded-xl bg-[#F9C744] px-5 py-3 text-sm font-semibold text-[#06101E] hover:bg-[#E6B33D]"
+            className="w-full rounded-xl bg-[#F9C744] px-5 py-3 text-sm font-semibold text-[#06101E] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.5)] transition-colors hover:bg-[#E6B33D]"
           >
             Go to Login
           </button>
@@ -422,7 +479,7 @@ export function KycStep(props: StepProps) {
   if (mode === "digilocker") return <AadhaarStep {...props} />;
   if (!mode)
     return (
-      <div role="status" className="space-y-3">
+      <div role="status" style={{ fontFamily: KYC_FONT_FAMILY }} className="mx-auto w-full max-w-lg space-y-3 rounded-[24px] border border-[#06101E]/[0.06] bg-white p-5 text-sm text-gray-700 shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] sm:p-7">
         {error || "Loading identity submission…"}
         {error && (
           <button
@@ -456,12 +513,8 @@ export function KycStep(props: StepProps) {
     if (lock.current || pending) return;
     const form = event.currentTarget;
     const body = new FormData(form);
-    body.set(
-      "pan_number",
-      String(body.get("pan_number") || "")
-        .trim()
-        .toUpperCase(),
-    );
+    body.set("aadhaar_number", aadhaarNumber.replace(/\D/g, "").slice(0, 12));
+    body.set("pan_number", formatPanValue(String(body.get("pan_number") || "").trim()));
     const photo = body.get("applicant_photo");
     if (photo instanceof File && !photo.size) body.delete("applicant_photo");
     if (
@@ -490,6 +543,8 @@ export function KycStep(props: StepProps) {
           "Both identity documents could not be confirmed. Refresh to check the saved application.",
         );
       form.reset();
+      setAadhaarNumber("");
+      setPanNumber("");
       acceptSnapshot(result);
       // Manual application stage advances only; never set verified flags or invoke the verified registration endpoints.
     } catch (e) {
@@ -499,10 +554,6 @@ export function KycStep(props: StepProps) {
       setBusy(false);
     }
   };
-  const inputClass =
-    "block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm mt-1 bg-white text-gray-900";
-  const buttonClass =
-    "w-full rounded-xl bg-[#F9C744] px-5 py-3 text-sm font-semibold text-[#06101E] disabled:opacity-50";
   const saveStage = async (
     action:
       | "save_pending_bank"
@@ -741,44 +792,51 @@ export function KycStep(props: StepProps) {
     }
   };
   const bank = snapshot?.bank_summary;
+  const cardClass =
+    "rounded-2xl border border-[#06101E]/[0.08] bg-white/80 p-4 sm:p-5 shadow-[0_8px_24px_-18px_rgba(6,16,30,0.18)]";
+  const labelClass =
+    "mb-1.5 block text-xs font-semibold text-gray-700 sm:text-sm";
+  const inputClass =
+    "mt-1 block h-12 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm font-medium text-[#06101E] outline-none transition-all duration-200 placeholder:text-gray-400 focus:border-[#F9C744] focus:ring-4 focus:ring-[#F9C744]/20 sm:h-14 sm:px-4 sm:text-base disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500";
+  const fileInputClass =
+    "mt-2 block w-full cursor-pointer rounded-xl border border-gray-200 bg-gray-50 px-3 py-3 text-xs text-gray-700 transition-colors file:mr-3 file:rounded-lg file:border-0 file:bg-[#FFF7E3] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#8A6114] hover:border-[#E6B33D] sm:text-sm";
+  const buttonClass =
+    "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#F9C744] px-5 py-3 text-sm font-semibold text-[#06101E] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.5)] transition-all duration-200 hover:bg-[#E6B33D] hover:shadow-[0_12px_28px_-8px_rgba(249,199,68,0.6)] disabled:cursor-not-allowed disabled:opacity-50";
+  const subtleButtonClass =
+    "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition-colors hover:border-[#E6B33D] hover:bg-[#FFFBEF] hover:text-[#8A6114] disabled:cursor-not-allowed disabled:opacity-50";
+  const helperClass = "mt-1.5 block text-[11px] leading-relaxed text-gray-500 sm:text-xs";
+  const errorClass =
+    "rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700 sm:text-sm";
+  const statusCardClass =
+    "flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-3 text-sm text-green-800";
+
   const savedField = (label: string, value: string | null | undefined) => (
-    <div className="space-y-1">
-      <dt className="text-xs font-medium text-gray-600">{label}</dt>
-      <dd className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900 break-words">
+    <div className="min-w-0 space-y-1">
+      <dt className="text-[11px] font-semibold text-gray-500 sm:text-xs">{label}</dt>
+      <dd className="break-words rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-medium text-gray-900">
         {value || "Not available"}
       </dd>
     </div>
   );
+
   const kyc = snapshot?.kyc_summary;
   const kycSummary = kyc ? (
-    <dl className="space-y-3">
+    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {savedField("Aadhaar number (masked)", kyc.aadhaar_masked)}
       {savedField("PAN number (masked)", kyc.pan_masked)}
-      {savedField(
-        "Masked Aadhaar document",
-        kyc.aadhaar_photo_saved ? "Uploaded" : "Not recorded",
-      )}
-      {savedField(
-        "PAN document",
-        kyc.pan_photo_saved ? "Uploaded" : "Not recorded",
-      )}
-      {savedField(
-        "Applicant photo (optional)",
-        kyc.applicant_photo_saved ? "Uploaded" : "Not uploaded",
-      )}
-      {savedField(
-        "Document consent",
-        kyc.consented_at ? "Recorded" : "Not recorded",
-      )}
+      {savedField("Masked Aadhaar document", kyc.aadhaar_photo_saved ? "Uploaded" : "Not recorded")}
+      {savedField("PAN document", kyc.pan_photo_saved ? "Uploaded" : "Not recorded")}
+      {savedField("Applicant photo (optional)", kyc.applicant_photo_saved ? "Uploaded" : "Not uploaded")}
+      {savedField("Document consent", kyc.consented_at ? "Recorded" : "Not recorded")}
     </dl>
   ) : (
-    <p role="status" className="text-sm text-gray-700">
-      Saved details are unavailable. Refresh saved application to reload them.
-      Do not upload the documents again.
+    <p role="status" className="text-sm leading-relaxed text-gray-700">
+      Saved details are unavailable. Refresh saved application to reload them. Do not upload the documents again.
     </p>
   );
+
   const bankSummary = bank && (
-    <dl className="space-y-3">
+    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {savedField("Account holder", bank.bank_holder_name)}
       {savedField("Title", bank.title)}
       {savedField("Entity type", bank.type_of_entity)}
@@ -791,570 +849,570 @@ export function KycStep(props: StepProps) {
       {bank.gst_in && savedField("GSTIN (masked)", bank.gst_in)}
     </dl>
   );
+
   const markConsent = () => setConsentToken(getRegistrationToken() || null);
   const checkClass = "h-4 w-4 shrink-0 accent-[#C9922A]";
   const agreementFields = (
-    <fieldset disabled={busy} className="rounded-xl border border-gray-200 p-4 space-y-3 text-gray-900">
-      <legend className="font-semibold text-sm">Terms &amp; Conditions</legend>
-      {([["terms", "Terms of Use"], ["agreement", "Distributor Agreement"], ["code-of-conduct", "Code of Conduct"]] as const).map(([type, label]) => (
-        <div key={type} className="flex items-center gap-2 text-sm">
-          <label className="flex items-center gap-2">
-            <input type="checkbox" className={checkClass} checked={agreements[type]} onChange={e => {
-              const checked = e.target.checked;
-              if (type === "terms" && checked) { setTermsDraft(""); setAcceptanceModal("terms"); return; }
-              markConsent();
-              setAgreements(old => ({ ...old, [type]: checked }));
-              if (type === "terms") setTermsConfirmation("");
-            }} /> I accept the {label}
+    <fieldset disabled={busy} className={`${cardClass} space-y-3`}>
+      <legend className="px-1 text-sm font-bold text-[#06101E]">Terms &amp; Conditions</legend>
+      {([[
+        "terms",
+        "Terms of Use",
+      ], ["agreement", "Distributor Agreement"], ["code-of-conduct", "Code of Conduct"]] as const).map(([type, label]) => (
+        <div key={type} className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2 last:border-0 last:pb-0">
+          <label className="flex items-center gap-2 text-xs font-medium text-gray-700 sm:text-sm">
+            <input
+              type="checkbox"
+              className={checkClass}
+              checked={agreements[type]}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                if (type === "terms" && checked) {
+                  setTermsDraft("");
+                  setAcceptanceModal("terms");
+                  return;
+                }
+                markConsent();
+                setAgreements((old) => ({ ...old, [type]: checked }));
+                if (type === "terms") setTermsConfirmation("");
+              }}
+            />
+            I accept the {label}
           </label>
-          <button type="button" className="underline" onClick={() => setLegalType(type)}>Read</button>
+          <button type="button" className="text-xs font-semibold text-[#A87516] underline underline-offset-2" onClick={() => setLegalType(type)}>
+            Read document
+          </button>
         </div>
       ))}
-      <div className="flex items-center gap-2 text-sm">
-        <label className="flex items-center gap-2">
-          <input type="checkbox" className={checkClass} checked={refundAccepted} onChange={e => {
-            if (e.target.checked) { setAcceptanceModal("refund"); return; }
-            setRefundAccepted(false); setRefundConfirmation("");
-          }} /> I accept the Refund Policy.
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="flex items-center gap-2 text-xs font-medium text-gray-700 sm:text-sm">
+          <input
+            type="checkbox"
+            className={checkClass}
+            checked={refundAccepted}
+            onChange={(e) => {
+              if (e.target.checked) {
+                setAcceptanceModal("refund");
+                return;
+              }
+              setRefundAccepted(false);
+              setRefundConfirmation("");
+            }}
+          />
+          I accept the Refund Policy.
         </label>
-        <button type="button" className="underline" onClick={() => setAcceptanceModal("refund")}>Read</button>
+        <button type="button" className="text-xs font-semibold text-[#A87516] underline underline-offset-2" onClick={() => setAcceptanceModal("refund")}>
+          Read policy
+        </button>
       </div>
     </fieldset>
   );
 
+  const sectionHeading = [
+    "Manual KYC",
+    "Bank details",
+    "Location consent",
+    "Review application",
+  ][view - 2] || "Manual KYC";
+
   return (
-    <section className="space-y-4 text-gray-900">
-      {acceptanceModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div role="dialog" aria-modal="true" aria-label={acceptanceModal === "terms" ? "Accept Terms of Use" : "Refund Policy"} className="w-full max-w-md rounded-2xl bg-white p-5 space-y-4 text-gray-900">
-            <h3 className="font-bold">{acceptanceModal === "terms" ? "Accept Terms of Use" : "Refund Policy"}</h3>
-            {acceptanceModal === "terms" ? <>
-              <button type="button" className="underline text-sm" onClick={() => { setAcceptanceModal(null); setLegalType("terms"); }}>Read Terms of Use</button>
-              <label className="block text-sm">Type: I accept these Terms and Conditions.
-                <input autoFocus className={inputClass} value={termsDraft} onChange={e => setTermsDraft(e.target.value)} onPaste={e => e.preventDefault()} />
-              </label>
-            </> : <p className="text-sm leading-relaxed">In the event of a refund, a 5% deduction will be applied to the total refundable amount towards administrative and processing charges. By proceeding with a purchase, the customer acknowledges and agrees to this refund policy as outlined in our Service Level Agreement (SLA).</p>}
-            <button type="button" className={buttonClass} disabled={acceptanceModal === "terms" && termsDraft.trim() !== "I accept these Terms and Conditions."} onClick={() => {
-              markConsent();
-              if (acceptanceModal === "terms") { setTermsConfirmation(termsDraft.trim()); setAgreements(old => ({ ...old, terms: true })); }
-              else { setRefundAccepted(true); setRefundConfirmation("I accept the Refund Policy."); }
-              setAcceptanceModal(null);
-            }}>I Agree</button>
-            <button type="button" className="w-full text-sm underline" onClick={() => setAcceptanceModal(null)}>Cancel</button>
-          </div>
-        </div>
-      )}
-      <LegalModal isOpen={legalType !== null} type={legalType} onClose={() => setLegalType(null)} />
-      <h2 className="text-xl font-semibold text-gray-900">
-        {
-          [
-            "Manual KYC",
-            "Bank details",
-            "Location consent",
-            "Review application",
-          ][view - 2]
-        }
-      </h2>
-      <p className="text-sm text-gray-600">
-        Upload your documents and submit your application for manual KYC review.
-        Distributor access is available only after verification and registration
-        are completed.
-      </p>
-      {pending ? (
-        <div className="rounded-lg border border-gray-300 p-4 space-y-4">
-          {view === 2 && (
-            <>
-              <h3 className="font-semibold">Saved identity details</h3>
-              {kycSummary}
-              <p className="text-sm">
-                Database comparison:{" "}
-                {checksRecorded
-                  ? "Recorded — no comparable match"
-                  : "Recorded status unavailable"}
-                . Identity ownership is not verified.
-              </p>
-              <button
-                type="button"
-                className={buttonClass}
-                onClick={() => setView(3)}
-              >
-                Continue to Bank
-              </button>
-            </>
-          )}
-          {view === 3 &&
-            (snapshot?.bank_duplicate_checked_at ? (
-              <>
-                {bankSummary}
-                <p className="text-sm">
-                  Bank details saved; ownership review pending.
-                </p>
-                {submitted ? (
-                  <p className="text-sm">
-                    Application submitted. Contact support for changes.
-                  </p>
-                ) : snapshot.bank_proof_saved === true ? (
-                  <>
-                    <p className="text-sm text-green-700">
-                      Bank proof uploaded.
-                    </p>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className={buttonClass}
-                      onClick={() => setView(4)}
-                    >
-                      Continue to Location
-                    </button>
-                  </>
-                ) : snapshot.bank_proof_saved === false ? (
-                  <form
-                    className="space-y-3"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void saveStage(
-                        "save_pending_bank_proof",
-                        new FormData(e.currentTarget),
-                      );
-                    }}
-                  >
-                    <label className="block text-sm font-medium text-gray-900">
-                      Bank ownership proof{" "}
-                      <span className="text-red-600">*</span>
-                      <input
-                        required
-                        disabled={busy}
-                        type="file"
-                        name="bank_proof"
-                        accept="image/jpeg,image/png"
-                        className={inputClass}
-                      />
-                      <span className="block text-xs text-gray-600 mt-1">
-                        Cancelled cheque or passbook showing account holder,
-                        account number and IFSC. JPEG/PNG, maximum 1 MB.
-                      </span>
-                    </label>
-                    <button
-                      type="submit"
-                      disabled={busy}
-                      className={buttonClass}
-                    >
-                      {busy ? "Uploading…" : "Upload proof and continue"}
-                    </button>
-                  </form>
-                ) : (
-                  <p role="alert" className="text-sm text-red-700">
-                    Bank proof status unavailable. Refresh after the backend
-                    update.
-                  </p>
-                )}
-              </>
-            ) : (
-              <form
-                className="space-y-3"
-                autoComplete="off"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const form = e.currentTarget;
-                  const body = new FormData(form);
-                  body.set(
-                    "bank_ifsc",
-                    String(body.get("bank_ifsc") || "")
-                      .trim()
-                      .toUpperCase(),
-                  );
-                  body.set(
-                    "gst_in",
-                    String(body.get("gst_in") || "")
-                      .trim()
-                      .toUpperCase(),
-                  );
-                  void saveStage("save_pending_bank", body);
-                }}
-              >
-                {(
-                  [
-                    ["bank_holder_name", "Account holder name"],
-                    ["bank_name", "Bank name"],
-                    ["branch_name", "Branch name"],
-                  ] as const
-                ).map(([name, label]) => (
-                  <label key={name} className="block text-sm font-medium">
-                    {label}
-                    <input
-                      required
-                      name={name}
-                      maxLength={191}
-                      className={inputClass}
-                    />
-                  </label>
-                ))}
-                <label className="block text-sm font-medium">
-                  Title
-                  <select name="title" required className={inputClass}>
-                    <option value="">Choose title</option>
-                    {[
-                      "Mr.",
-                      "Mrs.",
-                      "Ms.",
-                      "Dr.",
-                      "Smt.",
-                      "Sri.",
-                      "Kumari",
-                      "M/s",
-                    ].map((v) => (
-                      <option key={v}>{v}</option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block text-sm font-medium">
-                  Entity type
-                  <select name="type_of_entity" required className={inputClass}>
-                    <option value="individual">Individual</option>
-                    <option value="huf">HUF</option>
-                    <option value="sole_proprietorship">
-                      Sole proprietorship
-                    </option>
-                  </select>
-                </label>
-                <label className="block text-sm font-medium">
-                  GSTIN (optional)
-                  <input
-                    name="gst_in"
-                    maxLength={15}
-                    pattern="[A-Za-z0-9]{15}"
-                    className={inputClass}
-                  />
-                </label>
-                <label className="block text-sm font-medium">
-                  Company name (if GSTIN supplied)
-                  <input
-                    name="company_name"
-                    maxLength={191}
-                    className={inputClass}
-                  />
-                </label>
-                <label className="block text-sm font-medium">
-                  Account number
-                  <input
-                    required
-                    name="account_number"
-                    inputMode="numeric"
-                    pattern="[0-9]{6,20}"
-                    maxLength={20}
-                    className={inputClass}
-                  />
-                </label>
-                <label className="block text-sm font-medium">
-                  Confirm account number
-                  <input
-                    required
-                    name="confirm_account_number"
-                    inputMode="numeric"
-                    pattern="[0-9]{6,20}"
-                    maxLength={20}
-                    className={inputClass}
-                  />
-                </label>
-                <label className="block text-sm font-medium">
-                  IFSC
-                  <input
-                    required
-                    name="bank_ifsc"
-                    maxLength={11}
-                    pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}"
-                    className={inputClass}
-                  />
-                </label>
-                <label className="block text-sm font-medium">
-                  Account type
-                  <select name="account_type" required className={inputClass}>
-                    <option value="savings">Savings</option>
-                    <option value="current">Current</option>
-                  </select>
-                </label>
-                <label className="block text-sm font-medium">
-                  Bank ownership proof
-                  <input
-                    required
-                    type="file"
-                    name="bank_proof"
-                    accept="image/jpeg,image/png"
-                    className={inputClass}
-                  />
-                  <span className="block text-xs text-gray-600 mt-1">
-                    Upload a cancelled cheque or passbook page showing the
-                    account holder name, account number and IFSC. JPEG or PNG,
-                    up to 1 MB.
-                  </span>
-                </label>
-                <button type="submit" disabled={busy} className={buttonClass}>
-                  {busy ? "Saving…" : "Save and continue"}
-                </button>
-              </form>
-            ))}
-          {view === 4 &&
-            maxStep >= 4 &&
-            (snapshot?.location_saved_at ? (
-              <>
-                <p className="text-sm">
-                  Location consent and coordinates received. Location
-                  eligibility is not verified.
-                </p>
-                <dl className="space-y-3">
-                  {savedField("Location consent", "Recorded")}
-                  {savedField("Location capture", "Saved")}
-                </dl>
-                <button
-                  type="button"
-                  className={buttonClass}
-                  onClick={() => setView(5)}
-                >
-                  Continue to Review
-                </button>
-              </>
-            ) : (
-              <div className="space-y-3">
-                <label className="flex gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={locationConsent}
-                    onChange={(e) => {
-                      setLocationConsent(e.target.checked);
-                      if (!e.target.checked) setCoords(null);
-                    }}
-                  />
-                  I consent to saving my current location for application
-                  review.
-                </label>
-                <button
-                  type="button"
-                  disabled={!locationConsent || locating || busy}
-                  className="underline text-sm"
-                  onClick={() => {
-                    setError("");
-                    if (!navigator.geolocation) {
-                      setError("Location is not supported by this browser.");
-                      return;
-                    }
-                    setLocating(true);
-                    navigator.geolocation.getCurrentPosition(
-                      (p) => {
-                        setCoords({
-                          latitude: p.coords.latitude,
-                          longitude: p.coords.longitude,
-                        });
-                        setLocating(false);
-                      },
-                      () => {
-                        setError(
-                          "Location could not be captured. Check browser permissions and retry.",
-                        );
-                        setLocating(false);
-                      },
-                      { timeout: 15000, maximumAge: 0 },
-                    );
-                  }}
-                >
-                  {locating
-                    ? "Capturing…"
-                    : coords
-                      ? "Capture again"
-                      : "Capture location"}
-                </button>
-                {coords && <p className="text-sm">Location captured.</p>}
-                <button
-                  type="button"
-                  disabled={!locationConsent || !coords || busy || locating}
-                  className={buttonClass}
-                  onClick={() => {
-                    if (!coords || !locationConsent) return;
-                    const body = new FormData();
-                    body.set("location_consent", "1");
-                    body.set("latitude", String(coords.latitude));
-                    body.set("longitude", String(coords.longitude));
-                    void saveStage("save_pending_location", body);
-                  }}
-                >
-                  Save and continue
-                </button>
+    <section
+      style={{
+        fontFamily: KYC_FONT_FAMILY,
+        "--gold": KYC_THEME.gold,
+        "--gold-dark": KYC_THEME.goldDark,
+        "--gold-deep": KYC_THEME.goldDeep,
+        "--navy": KYC_THEME.navy,
+        "--navy-soft": KYC_THEME.navySoft,
+      } as React.CSSProperties}
+      className="min-h-[60vh] px-3 py-6 text-gray-900 sm:px-4 sm:py-10"
+    >
+      <div className="mx-auto w-full max-w-2xl">
+        <div className="relative overflow-hidden rounded-[20px] border border-[#06101E]/[0.06] bg-white/90 px-4 py-6 shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] backdrop-blur-xl sm:rounded-[28px] sm:px-6 sm:py-8 md:px-9">
+          <div className="pointer-events-none absolute -top-16 left-1/2 h-40 w-40 -translate-x-1/2 rounded-full bg-[radial-gradient(circle,_rgba(249,199,68,0.28)_0%,_rgba(249,199,68,0)_70%)] blur-xl" />
+
+          <div className="relative space-y-5 sm:space-y-6">
+            <header className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F9C744] via-[#E6B33D] to-[#C9922A] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.55)] sm:h-12 sm:w-12 sm:rounded-2xl">
+                {view === 2 ? <ShieldCheck className="h-5 w-5 text-[#06101E] sm:h-6 sm:w-6" /> : view === 3 ? <CreditCard className="h-5 w-5 text-[#06101E] sm:h-6 sm:w-6" /> : view === 4 ? <MapPin className="h-5 w-5 text-[#06101E] sm:h-6 sm:w-6" /> : <FileCheck2 className="h-5 w-5 text-[#06101E] sm:h-6 sm:w-6" />}
               </div>
-            ))}
-          {view === 5 && maxStep >= 5 && (
-            <>
-              <h3 className="font-semibold">
-                {reviewAvailable && submitted ? "Step 7 — Review Application" : submitted ? "Application received" : "Review your application"}
-              </h3>
-              <dl className="space-y-2 text-sm">
-                <div>Identity: {props.data.full_name}</div>
-                <div>Sponsor: {props.data.sponsor_id}</div>
-                <div>KYC documents: {documentReviewStatus === "accepted" && submitted ? "Accepted — identity verification pending" : "Received — verification pending"}</div>
-                <div>Bank: {documentReviewStatus === "accepted" && submitted ? "Proof accepted — ownership verification pending" : "Details saved — ownership review pending"}</div>
-                <div>Location: Received — eligibility pending</div>
-              </dl>
-              {kycSummary}
-              {bankSummary}
-              {submitted ? (
-                <>
-                  {!registrationResult && (
-                    <p className="text-sm">
-                      Your application is submitted for manual KYC review. No BA
-                      ID or distributor access has been granted by this
-                      submission. You can return with your email and registration
-                      password to view this receipt.
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-bold tracking-tight text-[#06101E] sm:text-2xl">{sectionHeading}</h2>
+                  <span className="rounded-full border border-[#F9C744]/50 bg-[#FFFBEF] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[#A87516] sm:text-xs">
+                    Manual review
+                  </span>
+                </div>
+                <p className="mt-1 text-xs font-medium leading-relaxed text-gray-500 sm:text-sm">
+                  Upload your documents and submit your application for manual KYC review. Distributor access is available only after verification and registration are completed.
+                </p>
+                <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-semibold text-blue-700 sm:text-xs">
+                  <LockKeyhole className="h-3 w-3" /> Secure registration process
+                </div>
+              </div>
+            </header>
+
+            {acceptanceModal && (
+              <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#06101E]/70 px-3 py-5 backdrop-blur-sm sm:px-4">
+                <div role="dialog" aria-modal="true" aria-label={acceptanceModal === "terms" ? "Accept Terms of Use" : "Refund Policy"} className="relative w-full max-w-md space-y-4 rounded-[24px] bg-white p-5 shadow-[0_30px_80px_-20px_rgba(6,16,30,0.5)] sm:p-7">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF3CC] text-[#A87516] sm:h-14 sm:w-14">
+                    <FileText className="h-6 w-6 sm:h-7 sm:w-7" />
+                  </div>
+                  <h3 className="text-center text-lg font-bold tracking-tight text-[#06101E] sm:text-xl">
+                    {acceptanceModal === "terms" ? "Accept Terms of Use" : "Refund Policy"}
+                  </h3>
+                  {acceptanceModal === "terms" ? (
+                    <>
+                      <button type="button" className="block text-sm font-semibold text-[#A87516] underline underline-offset-2" onClick={() => { setAcceptanceModal(null); setLegalType("terms"); }}>
+                        Read Terms of Use
+                      </button>
+                      <label className={labelClass}>
+                        Type: I accept these Terms and Conditions.
+                        <input autoFocus className={inputClass} value={termsDraft} onChange={(e) => setTermsDraft(e.target.value)} onPaste={(e) => e.preventDefault()} />
+                      </label>
+                    </>
+                  ) : (
+                    <p className="text-sm leading-relaxed text-gray-600">
+                      In the event of a refund, a 5% deduction will be applied to the total refundable amount towards administrative and processing charges. By proceeding with a purchase, the customer acknowledges and agrees to this refund policy as outlined in our Service Level Agreement (SLA).
                     </p>
                   )}
-                  {registrationResult ? (
-                    <div role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 space-y-2">
-                      <p className="font-semibold">Registration submitted — BA ID: {registrationResult.baId}</p>
-                      {registrationResult.canLogin ? (
-                        <a className="underline" href="/distributor/login/">Continue to login</a>
-                      ) : <p>Admin activation is pending. You can sign in after approval.</p>}
-                    </div>
-                  ) : (
-                    <>
-                      {agreementFields}
-                      <button type="button" disabled={busy || !allAccepted} className={buttonClass} onClick={() => void submitRegistration()}>
-                        {busy ? "Submitting registration…" : "Submit registration"}
-                      </button>
-                    </>
-                  )}
-                  {readinessNotice && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{readinessNotice}</p>}
-                </>
-              ) : (
-                <>
-                  {agreementFields}
-                  <label className="flex gap-2 text-sm">
-                    <input
-                      className="h-4 w-4 shrink-0 accent-[#C9922A]"
-                      type="checkbox"
-                      checked={acknowledged}
-                      disabled={busy}
-                      onChange={(e) => setAcknowledged(e.target.checked)}
-                    />
-                    I confirm these details are submitted for review. Identity,
-                    bank ownership, location eligibility and final distributor
-                    activation remain pending.
-                  </label>
                   <button
                     type="button"
-                    disabled={!acknowledged || !allAccepted || busy}
                     className={buttonClass}
+                    disabled={acceptanceModal === "terms" && termsDraft.trim() !== "I accept these Terms and Conditions."}
                     onClick={() => {
-                      const body = new FormData();
-                      body.set("acknowledge_pending", "1");
-                      void saveStage("submit_application", body);
+                      markConsent();
+                      if (acceptanceModal === "terms") {
+                        setTermsConfirmation(termsDraft.trim());
+                        setAgreements((old) => ({ ...old, terms: true }));
+                      } else {
+                        setRefundAccepted(true);
+                        setRefundConfirmation("I accept the Refund Policy.");
+                      }
+                      setAcceptanceModal(null);
                     }}
                   >
-                    {busy ? "Submitting…" : "Submit application"}
+                    I Agree
                   </button>
-                </>
-              )}
-            </>
-          )}
-          {error && (
-            <p role="alert" className="text-sm text-red-700">
-              {error}
-            </p>
-          )}
-          <button
-            type="button"
-            disabled={busy || locating}
-            onClick={() => setRetry((v) => v + 1)}
-            className="text-sm underline"
-          >
-            Refresh saved application
-          </button>
+                  <button type="button" className="w-full py-1 text-sm font-semibold text-gray-500 hover:text-gray-800" onClick={() => setAcceptanceModal(null)}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <LegalModal isOpen={legalType !== null} type={legalType} onClose={() => setLegalType(null)} />
+
+            {pending ? (
+              <div className="space-y-4">
+                {view === 2 && (
+                  <div className={`${cardClass} space-y-4`}>
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-green-100 text-green-700">
+                        <CheckCircle2 className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-bold text-[#06101E] sm:text-base">Saved identity details</h3>
+                        <p className="text-[11px] text-gray-500 sm:text-xs">Your documents have been received.</p>
+                      </div>
+                    </div>
+                    {kycSummary}
+                    <p className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs leading-relaxed text-blue-800 sm:text-sm">
+                      Database comparison: {checksRecorded ? "Recorded — no comparable match" : "Recorded status unavailable"}. Identity ownership is not verified.
+                    </p>
+                    <button type="button" className={buttonClass} onClick={() => setView(3)}>
+                      Continue to Bank details
+                    </button>
+                  </div>
+                )}
+
+                {view === 3 && (
+                  <div className={`${cardClass} space-y-4`}>
+                    {snapshot?.bank_duplicate_checked_at ? (
+                      <>
+                        {bankSummary}
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800 sm:text-sm">
+                          Bank details saved; ownership review pending.
+                        </div>
+                        {submitted ? (
+                          <p className="text-sm text-gray-600">Application submitted. Contact support for changes.</p>
+                        ) : snapshot.bank_proof_saved === true ? (
+                          <>
+                            <p className="flex items-center gap-2 text-sm font-semibold text-green-700"><CheckCircle2 className="h-4 w-4" /> Bank proof uploaded.</p>
+                            <button type="button" disabled={busy} className={buttonClass} onClick={() => setView(4)}>
+                              Continue to Location
+                            </button>
+                          </>
+                        ) : snapshot.bank_proof_saved === false ? (
+                          <form
+                            className="space-y-4"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              void saveStage("save_pending_bank_proof", new FormData(e.currentTarget));
+                            }}
+                          >
+                            <label className={labelClass}>
+                              Bank ownership proof <span className="text-red-600">*</span>
+                              <input required disabled={busy} type="file" name="bank_proof" accept="image/jpeg,image/png" className={fileInputClass} />
+                              <span className={helperClass}>Cancelled cheque or passbook showing account holder, account number and IFSC. JPEG/PNG, maximum 1 MB.</span>
+                            </label>
+                            <button type="submit" disabled={busy} className={buttonClass}>
+                              {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Uploading…</> : <><UploadCloud className="h-4 w-4" /> Upload proof and continue</>}
+                            </button>
+                          </form>
+                        ) : (
+                          <p role="alert" className={errorClass}>Bank proof status unavailable. Refresh after the backend update.</p>
+                        )}
+                      </>
+                    ) : (
+                      <form
+                        className="space-y-4"
+                        autoComplete="off"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const form = e.currentTarget;
+                          const body = new FormData(form);
+                          body.set("bank_ifsc", String(body.get("bank_ifsc") || "").trim().toUpperCase());
+                          body.set("gst_in", String(body.get("gst_in") || "").trim().toUpperCase());
+                          void saveStage("save_pending_bank", body);
+                        }}
+                      >
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                          {([
+                            ["bank_holder_name", "Account holder name"],
+                            ["bank_name", "Bank name"],
+                            ["branch_name", "Branch name"],
+                          ] as const).map(([name, label]) => (
+                            <label key={name} className={labelClass}>
+                              {label} <span className="text-red-600">*</span>
+                              <input required name={name} maxLength={191} className={inputClass} placeholder={`Enter ${label.toLowerCase()}`} />
+                            </label>
+                          ))}
+                          <label className={labelClass}>
+                            Title <span className="text-red-600">*</span>
+                            <select name="title" required className={inputClass} defaultValue="">
+                              <option value="" disabled>Choose title</option>
+                              {["Mr.", "Mrs.", "Ms.", "Dr.", "Smt.", "Sri.", "Kumari", "M/s"].map((value) => <option key={value}>{value}</option>)}
+                            </select>
+                          </label>
+                          <label className={labelClass}>
+                            Entity type <span className="text-red-600">*</span>
+                            <select name="type_of_entity" required className={inputClass} defaultValue="individual">
+                              <option value="individual">Individual</option>
+                              <option value="huf">HUF</option>
+                              <option value="sole_proprietorship">Sole proprietorship</option>
+                            </select>
+                          </label>
+                          <label className={labelClass}>
+                            GSTIN (optional)
+                            <input name="gst_in" maxLength={15} pattern="[A-Za-z0-9]{15}" className={`${inputClass} uppercase`} placeholder="Enter 15-character GSTIN" />
+                          </label>
+                          <label className={labelClass}>
+                            Company name (if GSTIN supplied)
+                            <input name="company_name" maxLength={191} className={inputClass} placeholder="Enter company name" />
+                          </label>
+                          <label className={labelClass}>
+                            Account number <span className="text-red-600">*</span>
+                            <input required name="account_number" inputMode="numeric" pattern="[0-9]{6,20}" maxLength={20} className={inputClass} placeholder="Enter account number" />
+                          </label>
+                          <label className={labelClass}>
+                            Confirm account number <span className="text-red-600">*</span>
+                            <input required name="confirm_account_number" inputMode="numeric" pattern="[0-9]{6,20}" maxLength={20} className={inputClass} placeholder="Re-enter account number" />
+                          </label>
+                          <label className={labelClass}>
+                            IFSC <span className="text-red-600">*</span>
+                            <input required name="bank_ifsc" maxLength={11} pattern="[A-Za-z]{4}0[A-Za-z0-9]{6}" className={`${inputClass} uppercase`} placeholder="e.g. HDFC0001234" />
+                          </label>
+                          <label className={labelClass}>
+                            Account type <span className="text-red-600">*</span>
+                            <select name="account_type" required className={inputClass} defaultValue="savings">
+                              <option value="savings">Savings</option>
+                              <option value="current">Current</option>
+                            </select>
+                          </label>
+                        </div>
+                        <label className={labelClass}>
+                          Bank ownership proof <span className="text-red-600">*</span>
+                          <input required type="file" name="bank_proof" accept="image/jpeg,image/png" className={fileInputClass} />
+                          <span className={helperClass}>Upload a cancelled cheque or passbook page showing the account holder name, account number and IFSC. JPEG or PNG, up to 1 MB.</span>
+                        </label>
+                        <button type="submit" disabled={busy} className={buttonClass}>
+                          {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</> : "Save and continue"}
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                )}
+
+                {view === 4 && maxStep >= 4 && (
+                  <div className={`${cardClass} space-y-4`}>
+                    {snapshot?.location_saved_at ? (
+                      <>
+                        <div className={statusCardClass}>
+                          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
+                          <p>Location consent and coordinates received. Location eligibility is not verified.</p>
+                        </div>
+                        <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          {savedField("Location consent", "Recorded")}
+                          {savedField("Location capture", "Saved")}
+                        </dl>
+                        <button type="button" className={buttonClass} onClick={() => setView(5)}>Continue to Review</button>
+                      </>
+                    ) : (
+                      <div className="space-y-4">
+                        <label className="flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs font-medium leading-relaxed text-gray-700 sm:text-sm">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 h-4 w-4 shrink-0 accent-[#C9922A]"
+                            checked={locationConsent}
+                            onChange={(e) => {
+                              setLocationConsent(e.target.checked);
+                              if (!e.target.checked) setCoords(null);
+                            }}
+                          />
+                          I consent to saving my current location for application review.
+                        </label>
+                        <button
+                          type="button"
+                          disabled={!locationConsent || locating || busy}
+                          className={subtleButtonClass}
+                          onClick={() => {
+                            setError("");
+                            if (!navigator.geolocation) {
+                              setError("Location is not supported by this browser.");
+                              return;
+                            }
+                            setLocating(true);
+                            navigator.geolocation.getCurrentPosition(
+                              (position) => {
+                                setCoords({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+                                setLocating(false);
+                              },
+                              () => {
+                                setError("Location could not be captured. Check browser permissions and retry.");
+                                setLocating(false);
+                              },
+                              { timeout: 15000, maximumAge: 0 },
+                            );
+                          }}
+                        >
+                          {locating ? <><Loader2 className="h-4 w-4 animate-spin" /> Capturing…</> : <><MapPin className="h-4 w-4" /> {coords ? "Capture again" : "Capture location"}</>}
+                        </button>
+                        {coords && <p className="text-xs font-semibold text-green-700">Location captured successfully.</p>}
+                        <button
+                          type="button"
+                          disabled={!locationConsent || !coords || busy || locating}
+                          className={buttonClass}
+                          onClick={() => {
+                            if (!coords || !locationConsent) return;
+                            const body = new FormData();
+                            body.set("location_consent", "1");
+                            body.set("latitude", String(coords.latitude));
+                            body.set("longitude", String(coords.longitude));
+                            void saveStage("save_pending_location", body);
+                          }}
+                        >
+                          {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</> : "Save and continue"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {view === 5 && maxStep >= 5 && (
+                  <div className={`${cardClass} space-y-4`}>
+                    <div>
+                      <h3 className="text-base font-bold text-[#06101E] sm:text-lg">
+                        {reviewAvailable && submitted ? "Step 7 — Review Application" : submitted ? "Application received" : "Review your application"}
+                      </h3>
+                      <p className="mt-1 text-xs text-gray-500 sm:text-sm">Please review the saved information and confirm the required agreements.</p>
+                    </div>
+                    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {savedField("Identity", props.data.full_name)}
+                      {savedField("Sponsor", props.data.sponsor_id)}
+                      {savedField("KYC documents", documentReviewStatus === "accepted" && submitted ? "Accepted — identity verification pending" : "Received — verification pending")}
+                      {savedField("Bank", documentReviewStatus === "accepted" && submitted ? "Proof accepted — ownership verification pending" : "Details saved — ownership review pending")}
+                      {savedField("Location", "Received — eligibility pending")}
+                    </dl>
+                    {kycSummary}
+                    {bankSummary}
+                    {submitted ? (
+                      <>
+                        {!registrationResult && (
+                          <p className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs leading-relaxed text-blue-800 sm:text-sm">
+                            Your application is submitted for manual KYC review. No BA ID or distributor access has been granted by this submission. You can return with your email and registration password to view this receipt.
+                          </p>
+                        )}
+                        {registrationResult ? (
+                          <div role="status" className="rounded-xl border border-green-200 bg-green-50 p-4">
+                            <p className="font-semibold text-green-800">Registration submitted — BA ID: {registrationResult.baId}</p>
+                            {registrationResult.canLogin ? (
+                              <a className="mt-2 inline-block text-sm font-semibold text-[#A87516] underline underline-offset-2" href="/distributor/login/">Continue to login</a>
+                            ) : <p className="mt-1 text-sm text-gray-600">Admin activation is pending. You can sign in after approval.</p>}
+                          </div>
+                        ) : (
+                          <>
+                            {agreementFields}
+                            <button type="button" disabled={busy || !allAccepted} className={buttonClass} onClick={() => void submitRegistration()}>
+                              {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Submitting registration…</> : "Submit registration"}
+                            </button>
+                          </>
+                        )}
+                        {readinessNotice && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900 sm:text-sm">{readinessNotice}</p>}
+                      </>
+                    ) : (
+                      <>
+                        {agreementFields}
+                        <label className="flex items-start gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs leading-relaxed text-gray-700 sm:text-sm">
+                          <input className="mt-0.5 h-4 w-4 shrink-0 accent-[#C9922A]" type="checkbox" checked={acknowledged} disabled={busy} onChange={(e) => setAcknowledged(e.target.checked)} />
+                          I confirm these details are submitted for review. Identity, bank ownership, location eligibility and final distributor activation remain pending.
+                        </label>
+                        <button
+                          type="button"
+                          disabled={!acknowledged || !allAccepted || busy}
+                          className={buttonClass}
+                          onClick={() => {
+                            const body = new FormData();
+                            body.set("acknowledge_pending", "1");
+                            void saveStage("submit_application", body);
+                          }}
+                        >
+                          {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Submitting…</> : "Submit application"}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {error && <p role="alert" className={errorClass}>{error}</p>}
+                <button type="button" disabled={busy || locating} onClick={() => setRetry((value) => value + 1)} className="text-xs font-semibold text-gray-500 underline underline-offset-4 hover:text-[#A87516] sm:text-sm">
+                  Refresh saved application
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={submit} autoComplete="off" className="space-y-4">
+                <div className={cardClass}>
+                  <div className="mb-4 flex items-center gap-2">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF3CC] text-[#A87516]">
+                      <UserRound className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-[#06101E] sm:text-base">Identity details</h3>
+                      <p className="text-[11px] text-gray-500 sm:text-xs">Enter your Aadhaar and PAN details.</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-5">
+                    <div>
+                      <label htmlFor="aadhaar_number" className={labelClass}>
+                        Aadhaar number <span className="text-red-600">*</span>
+                      </label>
+                      <input
+                        required
+                        id="aadhaar_number"
+                        name="aadhaar_number"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]{4}-[0-9]{4}-[0-9]{4}"
+                        maxLength={14}
+                        autoComplete="off"
+                        value={formatAadhaarDisplay(aadhaarNumber)}
+                        onChange={(event) =>
+                          setAadhaarNumber(event.target.value.replace(/\D/g, "").slice(0, 12))
+                        }
+                        placeholder="Enter 12 digit Aadhaar number"
+                        className={inputClass}
+                      />
+                      <span className={helperClass}>Enter 12 digit numbers.</span>
+                    </div>
+
+                    <div>
+                      <label htmlFor="pan_number" className={labelClass}>
+                        PAN number <span className="text-red-600">*</span>
+                      </label>
+                      <div className="relative">
+                        <input
+                          required
+                          id="pan_number"
+                          name="pan_number"
+                          type="text"
+                          inputMode="text"
+                          autoCapitalize="characters"
+                          autoComplete="off"
+                          spellCheck={false}
+                          pattern="[A-Z]{5}[0-9]{4}[A-Z]"
+                          title="Enter PAN in the format AAAAA9999A"
+                          maxLength={10}
+                          value={panNumber}
+                          onChange={(event) => setPanNumber(formatPanValue(event.target.value))}
+                          placeholder="ABCDE1234F"
+                          className={`${inputClass} pr-12 font-mono uppercase tracking-[0.12em]`}
+                        />
+                        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-[#FFF7E3] px-2 py-1 text-[9px] font-bold tracking-wider text-[#A87516] sm:text-[10px]">
+                          PAN
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className={cardClass}>
+                  <div className="mb-4 flex items-center gap-2">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFF3CC] text-[#A87516]">
+                      <UploadCloud className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-[#06101E] sm:text-base">Upload identity documents</h3>
+                      <p className="text-[11px] text-gray-500 sm:text-xs">Accepted formats: JPEG or PNG, up to 1 MB per document.</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    <label className={labelClass}>
+                      Masked Aadhaar photo <span className="text-red-600">*</span>
+                      <input required type="file" name="masked_aadhaar_photo" accept="image/jpeg,image/png" className={fileInputClass} />
+                      <span className={helperClass}>Use a masked Aadhaar showing only the last four digits. JPEG or PNG, up to 1 MB.</span>
+                    </label>
+                    <label className={labelClass}>
+                      PAN card photo <span className="text-red-600">*</span>
+                      <input required type="file" name="pan_photo" accept="image/jpeg,image/png" className={fileInputClass} />
+                      <span className={helperClass}>Upload a clear image of your PAN card. JPEG or PNG, up to 1 MB.</span>
+                    </label>
+                    <label className={labelClass}>
+                      Applicant photo <span className="font-normal text-gray-400">(optional)</span>
+                      <input type="file" name="applicant_photo" accept="image/jpeg,image/png" className={fileInputClass} />
+                      <span className={helperClass}>Optional photograph of the applicant. JPEG or PNG, up to 1 MB.</span>
+                    </label>
+                  </div>
+                </div>
+
+                <label className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50/80 p-3 text-xs font-medium leading-relaxed text-blue-800 sm:text-sm">
+                  <input type="checkbox" name="consent" value="1" required className="mt-0.5 h-4 w-4 shrink-0 accent-[#C9922A]" />
+                  <span>I consent to the secure processing of these documents for identity verification.</span>
+                </label>
+
+                {error && <p role="alert" className={errorClass}>{error}</p>}
+
+                <button type="submit" disabled={busy} className={buttonClass}>
+                  {busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Submitting documents…</> : <><ShieldCheck className="h-4 w-4" /> Save identity documents and continue</>}
+                </button>
+              </form>
+            )}
+
+            <div className="flex items-center justify-between gap-3 border-t border-gray-100 pt-4">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => (view > 2 ? setView(view - 1) : props.onBack?.())}
+                className="inline-flex items-center gap-2 py-2 text-xs font-semibold text-gray-500 transition-colors hover:text-[#A87516] disabled:opacity-50 sm:text-sm"
+              >
+                <ArrowLeft className="h-4 w-4" /> Previous step
+              </button>
+              <span className="text-[10px] font-medium text-gray-400 sm:text-xs">IndieKonnect Distributor</span>
+            </div>
+          </div>
         </div>
-      ) : (
-        <form onSubmit={submit} autoComplete="off" className="space-y-4">
-          <label className="block text-sm font-medium">
-            Aadhaar number
-            <input
-              required
-              name="aadhaar_number"
-              inputMode="numeric"
-              pattern="[0-9]{12}"
-              maxLength={12}
-              autoComplete="off"
-              className={inputClass}
-            />
-            <span className="text-xs text-gray-500">
-              Used temporarily for database comparison; full number is not saved
-              in the review record.
-            </span>
-          </label>
-          <label className="block text-sm font-medium">
-            PAN number
-            <input
-              required
-              name="pan_number"
-              pattern="[A-Za-z]{3}[Pp][A-Za-z][0-9]{4}[A-Za-z]"
-              maxLength={10}
-              autoComplete="off"
-              className={inputClass}
-            />
-          </label>
-          <label className="block text-sm font-medium">
-            Masked Aadhaar photo
-            <input
-              required
-              type="file"
-              name="masked_aadhaar_photo"
-              accept="image/jpeg,image/png"
-              className={inputClass}
-            />
-            <span className="text-xs text-gray-500">
-              Use a masked Aadhaar showing only the last four digits. JPEG or
-              PNG, up to 1 MB.
-            </span>
-          </label>
-          <label className="block text-sm font-medium">
-            PAN card photo
-            <input
-              required
-              type="file"
-              name="pan_photo"
-              accept="image/jpeg,image/png"
-              className={inputClass}
-            />
-          </label>
-          <label className="block text-sm font-medium">
-            Applicant photo (optional)
-            <input
-              type="file"
-              name="applicant_photo"
-              accept="image/jpeg,image/png"
-              className={inputClass}
-            />
-          </label>
-          <label className="flex gap-2 text-sm">
-            <input type="checkbox" name="consent" value="1" required />I consent
-            to the secure processing of these documents for identity
-            verification.
-          </label>
-          {error && (
-            <p role="alert" className="text-sm text-red-700">
-              {error}
-            </p>
-          )}
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-xl bg-[#F9C744] px-5 py-3 text-sm font-semibold text-[#06101E] disabled:opacity-50"
-          >
-            {busy ? "Submitting…" : "Save identity documents and continue"}
-          </button>
-        </form>
-      )}
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => (view > 2 ? setView(view - 1) : props.onBack?.())}
-        className="text-sm text-gray-700 underline"
-      >
-        Previous step
-      </button>
+      </div>
     </section>
   );
 }
