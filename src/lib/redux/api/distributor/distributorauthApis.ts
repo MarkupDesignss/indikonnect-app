@@ -202,6 +202,13 @@ export type DigiLockerResult = {
   document_ownership_approved?: boolean;
 };
 
+/** Only an explicit backend approval of both documents can advance to Bank. */
+export function isApprovedDigiLockerResult(result: DigiLockerResult | null | undefined): boolean {
+  return result?.status === true && result.state === "verified" &&
+    result.next_step === 5 && result.aadhaar_verified === true &&
+    result.pan_verified === true && result.document_ownership_approved === true;
+}
+
 export function saveRegistrationToken(token: string): void {
   if (typeof window === "undefined" || !token.trim()) return;
   sessionStorage.setItem(REGISTRATION_TOKEN_KEY, token.trim());
@@ -672,9 +679,12 @@ export const distributorAuthApi = baseApi.injectEndpoints({
         url: "/distributor/kyc/digilocker/initiate",
         method: "POST",
         headers: registrationHeaders(),
-        body,
+        // A user-initiated start/restart must request a fresh backend session.
+        // Sandbox options.force_login is set server-side, never by the browser.
+        body: { phone: body.phone, consent: body.consent, restart: body.restart ?? true },
         cache: "no-store",
       }),
+      invalidatesTags: (result) => isApprovedDigiLockerResult(result) ? stepChainTags(3) : [],
     }),
     completeDigiLocker: builder.mutation<
       DigiLockerResult,
@@ -688,7 +698,7 @@ export const distributorAuthApi = baseApi.injectEndpoints({
         cache: "no-store",
       }),
       invalidatesTags: (result) =>
-        result?.status === true && result.state === "verified"
+        isApprovedDigiLockerResult(result)
           ? stepChainTags(3)
           : [],
     }),

@@ -15,6 +15,7 @@ import {
   useInitiateDigiLockerMutation,
   useCompleteDigiLockerMutation,
   type DigiLockerResult,
+  isApprovedDigiLockerResult,
 } from "@/lib/redux/api/distributor/distributorauthApis";
 
 function safeAuthorizationUrl(value: unknown): string | null {
@@ -88,6 +89,8 @@ function formatRemaining(ms: number): string {
 
 function failureMessage(error: unknown): string {
   const e = error as VerificationFailure;
+  if (e?.data?.code === "DOCUMENT_CONSENT_REQUIRED")
+    return "Consent is incomplete. Restart verification, sign in again and grant access to both Aadhaar and PAN.";
   if (e?.status === 429) {
     const retryAfter = e.data?.retry_after;
     if (
@@ -128,6 +131,7 @@ export const AadhaarStep: React.FC<StepProps> = ({
   const [openedSessionId, setOpenedSessionId] = useState<string | null>(null);
   const [session, setSession] = useState<VerificationSession | null>(null);
   const [clock, setClock] = useState(() => Date.now());
+  const [retryAt, setRetryAt] = useState(0);
   const [verified, setVerified] = useState(false);
   const [pending, setPending] = useState(false);
   const [reviewPending, setReviewPending] = useState(false);
@@ -136,14 +140,20 @@ export const AadhaarStep: React.FC<StepProps> = ({
   const lock = useRef(false);
   const previousSession = useRef<VerificationSession | null>(null);
   const advanced = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const phone = normalizeSponsorPhone(data.mobile);
   const remainingMs = session ? Math.max(0, session.expiresAt - clock) : 0;
   const expired = !!session && remainingMs === 0;
   const alreadyOpened = !!session && openedSessionId === session.id;
+  const retrySeconds = Math.max(0, Math.ceil((retryAt - clock) / 1000));
 
   // Recalculate from an absolute timestamp, including after a backgrounded tab resumes.
   useEffect(() => {
-    if (!session) return;
+    if (!session && !retryAt) return;
     const tick = () => setClock(Date.now());
     tick();
     const interval = window.setInterval(tick, 1000);
@@ -154,7 +164,7 @@ export const AadhaarStep: React.FC<StepProps> = ({
       window.removeEventListener("focus", tick);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [session]);
+  }, [session, retryAt]);
 
   const confirmVerified = () => {
     onChange({ target: { name: "aadhaar_consent", value: true } } as any);
@@ -164,6 +174,7 @@ export const AadhaarStep: React.FC<StepProps> = ({
     setPending(false);
     setReviewPending(false);
     setSession(null);
+    setRetryAt(0);
     // Only a successful, server-confirmed verification can advance the real flow.
     if (onNext && !advanced.current) {
       advanced.current = true;
@@ -172,9 +183,10 @@ export const AadhaarStep: React.FC<StepProps> = ({
   };
   const begin = async (
     check: boolean,
-    restart: boolean = false
+    restart: boolean = true
   ) => {
     if (lock.current || verified || advanced.current) return;
+    if (!check && Date.now() < retryAt) return;
     const token = getRegistrationToken();
     if (!phone || !token) {
       setError("Registration session missing. Verify both contacts again.");
@@ -201,7 +213,7 @@ export const AadhaarStep: React.FC<StepProps> = ({
       if (restart) {
         // Do not leave a consumed authorization URL available during or after a failed retry.
         if (session) previousSession.current = session;
-        setRestartRequired(true);
+        if (session || previousSession.current) setRestartRequired(true);
         setSession(null);
       }
     }
@@ -214,20 +226,15 @@ export const AadhaarStep: React.FC<StepProps> = ({
             consent: true,
             restart,
           }).unwrap();
+      if (!mounted.current) return;
       if (getRegistrationToken() !== token) {
         setReviewPending(false);
         setError("Registration session changed. Verify both contacts again.");
         setSession(null);
         return;
       }
-      if (
-        result.status === true &&
-        result.state === "verified" &&
-        result.next_step === 5 &&
-        (!check ||
-          (result.aadhaar_verified === true && result.pan_verified === true))
-      ) {
-        // Initiate returns verified/next_step without flags when server evidence already exists.
+      if (isApprovedDigiLockerResult(result)) {
+        // Both initiate and complete must confirm approved document evidence.
         confirmVerified();
         return;
       }
@@ -290,6 +297,7 @@ export const AadhaarStep: React.FC<StepProps> = ({
             : requestStartedAt + FALLBACK_TTL_MS;
         setClock(Date.now());
         setRestartRequired(false);
+        setRetryAt(0);
         previousSession.current = { id: result.session_id, url, expiresAt, estimated: !hasServerExpiry };
         setSession({
           id: result.session_id,
@@ -304,7 +312,7 @@ export const AadhaarStep: React.FC<StepProps> = ({
         setPending(true);
         return;
       }
-      if (result.state === "expired" || result.state === "failed" || result.state === "superseded") {
+      if (result.code === "DOCUMENT_CONSENT_REQUIRED" || result.state === "expired" || result.state === "failed" || result.state === "superseded") {
         setRestartRequired(true);
         setSession(null);
         setPending(false);
@@ -313,7 +321,22 @@ export const AadhaarStep: React.FC<StepProps> = ({
         result.message || "Verification is not complete. Please try again.",
       );
     } catch (e) {
+      if (!mounted.current) return;
+      if (getRegistrationToken() !== token) {
+        setSession(null);
+        setReviewPending(false);
+        setPending(false);
+        setError("Registration session changed. Verify both contacts again.");
+        return;
+      }
       const failure = e as VerificationFailure;
+      if (!check && failure?.status === 429 && failure.data?.code === "RESTART_COOLDOWN" &&
+          typeof failure.data.retry_after === "number" && Number.isFinite(failure.data.retry_after) && failure.data.retry_after > 0) {
+        const now = Date.now();
+        setClock(now);
+        setRetryAt(now + Math.ceil(failure.data.retry_after) * 1000);
+        setRestartRequired(true);
+      }
       if (isClosedSession(e)) {
         setRestartRequired(true);
         setReviewPending(false);
@@ -330,7 +353,7 @@ export const AadhaarStep: React.FC<StepProps> = ({
       }
     } finally {
       lock.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   };
 
@@ -361,7 +384,7 @@ export const AadhaarStep: React.FC<StepProps> = ({
             {busy && <Loader2 className="h-4 w-4 animate-spin" />} Check approval status
           </button>
         ) : (
-          <button type="button" disabled={busy} onClick={() => { setReviewPending(false); setSession(null); setError(EXPIRED_MESSAGE); }} className="w-full rounded-xl border border-gray-200 px-4 py-3 font-medium disabled:opacity-50">Return to DigiLocker</button>
+          <button type="button" disabled={busy} onClick={() => { setReviewPending(false); setRestartRequired(true); setSession(null); setError(EXPIRED_MESSAGE); }} className="w-full rounded-xl border border-gray-200 px-4 py-3 font-medium disabled:opacity-50">Return to DigiLocker</button>
         )}
         <button type="button" disabled={busy} onClick={() => { setReviewPending(false); setError(""); }} className="text-sm underline text-gray-600 disabled:opacity-50">Back to verification status</button>
         <p className="text-xs text-gray-500">If approval remains pending, contact support. No bank information is collected on this preview.</p>
@@ -379,7 +402,8 @@ export const AadhaarStep: React.FC<StepProps> = ({
           <h2 className="text-xl font-bold">Verify with DigiLocker</h2>
           <p className="mt-1 text-sm text-gray-600">
             Complete Aadhaar and PAN verification together using
-            government-issued documents.
+            government-issued documents. Each start or restart requests a fresh
+            DigiLocker session; sign in and consent to both documents.
           </p>
         </div>
       </div>
@@ -424,14 +448,16 @@ export const AadhaarStep: React.FC<StepProps> = ({
           {!session && (
             <button
               type="button"
-              disabled={!consent || busy}
-              onClick={() => void begin(false, restartRequired)}
+              disabled={!consent || busy || retrySeconds > 0}
+              onClick={() => void begin(false, true)}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F9C744] px-4 py-3 font-semibold disabled:opacity-50"
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}{" "}
               {busy
                 ? "Creating secure session…"
-                : restartRequired
+                : retrySeconds > 0
+                   ? `Restart in ${retrySeconds}s`
+                   : restartRequired
                    ? "Restart verification"
                    : "Start DigiLocker verification"}
             </button>
@@ -448,12 +474,12 @@ export const AadhaarStep: React.FC<StepProps> = ({
                   </p>
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || retrySeconds > 0}
                     onClick={() => void begin(false, true)}
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F9C744] py-3 font-semibold disabled:opacity-50"
                   >
                     {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-                    {busy ? "Creating secure session…" : "Restart verification"}
+                    {busy ? "Creating secure session…" : retrySeconds > 0 ? `Restart in ${retrySeconds}s` : "Restart verification"}
                   </button>
                 </>
               ) : (
@@ -469,8 +495,8 @@ export const AadhaarStep: React.FC<StepProps> = ({
                     </span>
                   </div>
                   <p className="text-sm text-gray-700">
-                    Open DigiLocker in a new tab and grant access to both
-                    documents. Then return to this tab and check your
+                    Open DigiLocker in a new tab, sign in when prompted and select
+                    both Aadhaar and PAN on the consent screen. Then return to this tab and check your
                     verification status.
                   </p>
                   {!alreadyOpened ? (
@@ -509,14 +535,14 @@ export const AadhaarStep: React.FC<StepProps> = ({
                   </button>
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || retrySeconds > 0}
                     onClick={() => void begin(false, true)}
                     className="text-sm underline text-gray-600 disabled:opacity-50"
                   >
-                    Restart verification
+                    {retrySeconds > 0 ? `Restart in ${retrySeconds}s` : "Restart verification"}
                   </button>
                   <p className="text-xs text-gray-500">
-                    Restart verification requests a new session when the server permits it.
+                    Restart requests a fresh login and consent. Both documents must be selected.
                   </p>
                 </>
               )}

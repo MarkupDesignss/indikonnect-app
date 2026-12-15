@@ -62,6 +62,7 @@ const VerifiedBankStep: React.FC<StepProps> = ({
   // ✅ FIX: Navigation locks
   const [isNavigating, setIsNavigating] = useState(false);
   const hasNavigatedRef = useRef(false);
+  const verificationLock = useRef(false);
 
   const [step5Bank] = useStep5BankMutation();
   const [getStepData, { isLoading: isLoadingStepData }] =
@@ -107,10 +108,12 @@ const VerifiedBankStep: React.FC<StepProps> = ({
   ========================================== */
   const fetchStepData = async () => {
     const email = data.email || localStorage.getItem("distributor_email") || "";
-    if (!email) return;
+    const token = getRegistrationToken();
+    if (!email || !token) return;
 
     try {
       const response = await getStepData({ step: "5", phone: email }).unwrap();
+      if (getRegistrationToken() !== token) return;
       if (!response.status || !response.step_data) return;
 
       const userData = response.step_data.user;
@@ -278,7 +281,7 @@ const VerifiedBankStep: React.FC<StepProps> = ({
     setConfirmError("");
 
     // Guard: Agar already navigating hai, toh kuch mat karo
-    if (hasNavigatedRef.current || isNavigating) {
+    if (verificationLock.current || isVerifying || hasNavigatedRef.current || isNavigating) {
       console.log("⏭️ Navigation already in progress, ignoring");
       return;
     }
@@ -387,6 +390,9 @@ const VerifiedBankStep: React.FC<StepProps> = ({
       return;
     }
 
+    const registrationToken = getRegistrationToken();
+    if (!registrationToken) { setBankError("Verify your contacts again before bank verification."); return; }
+    verificationLock.current = true;
     setIsVerifying(true);
 
     try {
@@ -409,6 +415,7 @@ const VerifiedBankStep: React.FC<StepProps> = ({
           companyValue || data.bank_account_holder_name?.trim() || "NA",
       }).unwrap();
 
+      if (getRegistrationToken() !== registrationToken) return;
       if (response.status === true && response.bank_verified === true) {
         const successMessage =
           response.message || "Bank details verified successfully.";
@@ -422,6 +429,7 @@ const VerifiedBankStep: React.FC<StepProps> = ({
 
         // ✅ Await API before navigating so UI is in sync
         await fetchStepData();
+        if (getRegistrationToken() !== registrationToken) return;
 
         // ✅ Navigate only once, no setTimeout
         if (!hasNavigatedRef.current) {
@@ -442,6 +450,7 @@ const VerifiedBankStep: React.FC<StepProps> = ({
       setBankError(errorMsg);
       dispatch(showToast({ message: errorMsg, type: "error" }));
     } finally {
+      verificationLock.current = false;
       setIsVerifying(false);
       // Don't reset isNavigating so button stays locked
     }
@@ -471,16 +480,8 @@ const VerifiedBankStep: React.FC<StepProps> = ({
       return;
     }
 
-    // If not verified yet, run verify (which will navigate on success)
-    if (!data.bank_verified) {
-      void handleBankVerify();
-      return;
-    }
-
-    // Already verified but not from API (manual verify flow)
-    hasNavigatedRef.current = true;
-    setIsNavigating(true);
-    onNext?.();
+    // A form flag alone cannot authorize advancement. Verify through the backend.
+    void handleBankVerify();
   };
 
   /* ==========================================
@@ -652,7 +653,6 @@ const VerifiedBankStep: React.FC<StepProps> = ({
     if (isNavigating) return "Loading...";
     if (isFromAPI) return "Continue →";
     if (isVerifying) return "Verifying...";
-    if (data.bank_verified) return "Continue →";
     return "Verify Bank Details";
   };
 
