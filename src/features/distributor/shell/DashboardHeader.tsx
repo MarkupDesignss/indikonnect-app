@@ -39,7 +39,7 @@ const MOBILE_SIDEBAR_EVENT = "open-distributor-sidebar";
 const NAVY = "#0E1B3D";
 
 const CATALOGUE_API =
-  "https://www.indiekonnect.com/backend/api/catalogues";
+  "https://indiekonnect.com/testing/api/catalogues";
 
 const SELECTED_WEEK_STORAGE_KEY =
   "distributor_dashboard_selected_week";

@@ -133,7 +133,7 @@ export default function WalletPage() {
 
     try {
       const res = await fetch(
-        "https://www.indiekonnect.com/backend/api/distributor/wallet",
+        "https://indiekonnect.com/testing/api/distributor/wallet",
         {
           method: "GET",
           headers: {

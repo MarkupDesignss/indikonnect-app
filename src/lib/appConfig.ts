@@ -1,3 +1,5 @@
+import { TESTING_CUSTOMER_URL, TESTING_DISTRIBUTOR_URL } from "@/lib/testingConfig";
+
 // Build-time panel configuration: identical during static rendering and hydration.
 export type AppType = "customer" | "distributor";
 
@@ -14,12 +16,10 @@ export const getAppBasePath = (): string => "";
 export const getAppHomeUrl = (): string => "/";
 
 export const getCustomerDomain = (): string =>
-  (process.env.NEXT_PUBLIC_CUSTOMER_APP_URL ||
-    (isDevelopment ? "http://localhost:3000" : "https://indiekonnect.com")).replace(/\/+$/, "");
+  (isDevelopment ? "http://localhost:3000" : TESTING_CUSTOMER_URL);
 
 export const getDistributorDomain = (): string =>
-  (process.env.NEXT_PUBLIC_DISTRIBUTOR_APP_URL ||
-    (isDevelopment ? "http://localhost:3001" : "https://distributor.indiekonnect.com")).replace(/\/+$/, "");
+  (isDevelopment ? "http://localhost:3001" : TESTING_DISTRIBUTOR_URL);
 
 export const isCustomerApp = (): boolean => getAppType() === "customer";
 export const isDistributorApp = (): boolean => getAppType() === "distributor";

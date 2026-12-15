@@ -26,7 +26,7 @@ import {
 } from "@/lib/redux/api/distributor/distributorauthApis";
 import { isRegistrationProofError } from "../../resume";
 
-const LOGIN_REDIRECT_URL = "https://distributor.indiekonnect.com/distributor/login/";
+const LOGIN_REDIRECT_URL = "https://distributor.testing.indiekonnect.com/distributor/login/";
 
 const KYC_FONT_FAMILY =
   "'Inter', 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif";

@@ -87,7 +87,7 @@ interface ShopReelsProps {
 
 // CONSTANTS
 const STORAGE_BASE_URL =
-    "https://indiekonnect.com/backend/storage/";
+    "https://indiekonnect.com/testing/storage/";
 const MODAL_Z_INDEX = 2147483647;
 const FOLLOWER_STORAGE_KEY = "indiekonnect_reel_followers";
 

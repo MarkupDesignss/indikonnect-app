@@ -1,9 +1,9 @@
 import Cookies from 'js-cookie';
 import type { UserProfile as User } from '@/lib/redux/api/authtype';
 
-const TOKEN_KEY = 'auth_token';
-const REFRESH_TOKEN_KEY = 'refresh_token';
-const USER_KEY = 'user_data';
+const TOKEN_KEY = 'ik_testing_auth_token';
+const REFRESH_TOKEN_KEY = 'ik_testing_refresh_token';
+const USER_KEY = 'ik_testing_user_data';
 
 export const setAuthData = (token: string, refreshToken: string, user: User) => {
   const options = {

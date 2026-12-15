@@ -95,7 +95,7 @@ function normalizeAssetUrl(value?: string | null): string {
     cleanPath.startsWith("products/") ||
     cleanPath.startsWith("testimonials/")
   ) {
-    return `https://indiekonnect.com/backend/storage/${cleanPath}`;
+    return `https://indiekonnect.com/testing/storage/${cleanPath}`;
   }
 
   return url;

@@ -138,12 +138,7 @@ export interface AddressFormData {
    PAYMENT CONFIGURATION
 ========================================================= */
 
-const AXISPG_ENVIRONMENT =
-  String(process.env.NEXT_PUBLIC_AXISPG_ENV || "sandbox")
-    .trim()
-    .toLowerCase() === "production"
-    ? "production"
-    : "sandbox";
+const AXISPG_ENVIRONMENT = "sandbox" as const;
 
 const AXISPG_CHECKOUT_ENDPOINT = AXISPG_ENDPOINTS[AXISPG_ENVIRONMENT];
 

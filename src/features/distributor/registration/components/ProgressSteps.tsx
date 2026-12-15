@@ -14,7 +14,7 @@ interface ProgressStepsProps {
 }
 
 const LOGIN_URL =
-  "https://distributor.indiekonnect.com/distributor/login/";
+  "https://distributor.testing.indiekonnect.com/distributor/login/";
 
 export const ProgressSteps: React.FC<ProgressStepsProps> = ({
   steps,

@@ -424,7 +424,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
 
   const handleLogin = () => {
     clearSessionAndNavigate(
-      "https://distributor.indiekonnect.com/distributor/login/",
+      "https://distributor.testing.indiekonnect.com/distributor/login/",
     );
   };
 

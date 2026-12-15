@@ -1,3 +1,4 @@
+import { TESTING_API_URL } from "@/lib/testingConfig";
 
 // src/lib/redux/api/baseApi.ts
 
@@ -20,15 +21,7 @@ import {
 // API BASE URL
 // =========================================================
 
-const PRODUCTION_API_BASE_URL =
-  "https://indiekonnect.com/backend/api";
-
-export const API_BASE_URL = (
-  process.env.NODE_ENV === "production"
-    ? PRODUCTION_API_BASE_URL
-    : process.env.NEXT_PUBLIC_API_URL?.trim() ||
-      PRODUCTION_API_BASE_URL
-).replace(/\/+$/, "");
+export const API_BASE_URL = TESTING_API_URL;
 
 // =========================================================
 // LOGIN REDIRECT URL

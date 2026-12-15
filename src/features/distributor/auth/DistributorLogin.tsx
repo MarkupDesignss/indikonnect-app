@@ -39,7 +39,7 @@ import {
 const INVALID_LOGIN_MESSAGE =
   "Unable to sign in. Check your credentials or reset your password.";
 
-const ACTIVE_ACCOUNT_COOKIE = "ik_active_account";
+const ACTIVE_ACCOUNT_COOKIE = "ik_testing_active_account";
 const ACTIVE_ACCOUNT_COOKIE_MAX_AGE = 60 * 60 * 24 * 30;
 
 const theme = {
@@ -92,9 +92,9 @@ const getSharedCookieDomain = () => {
 
   const hostname = window.location.hostname.toLowerCase();
   const isIndieKonnectDomain =
-    hostname === "indiekonnect.com" || hostname.endsWith(".indiekonnect.com");
+    hostname === "testing.indiekonnect.com" || hostname.endsWith(".testing.indiekonnect.com");
 
-  return isIndieKonnectDomain ? "; Domain=.indiekonnect.com" : "";
+  return isIndieKonnectDomain ? "; Domain=.testing.indiekonnect.com" : "";
 };
 
 const setDistributorActiveAccountCookie = (name?: string | null) => {
