@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { XMAS_CARD } from "@/config/christmas.config";
+import { ChristmasCardTrim } from "@/components/seasonal/ChristmasDecor";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -2287,7 +2289,7 @@ function ProductCardInner({
           duration: 0.22,
           delay: Math.min(index, 8) * 0.035,
         }}
-        className="group/sim min-w-0 self-start overflow-hidden rounded-2xl border border-[#eae7e2] bg-white shadow-[0_3px_15px_rgba(0,0,0,0.035)] transition-all duration-300 hover:-translate-y-1 hover:border-[#cfc8bd] hover:shadow-[0_12px_28px_rgba(0,0,0,0.09)]"
+        className={`group/sim min-w-0 self-start overflow-hidden rounded-2xl border border-[#eae7e2] bg-white shadow-[0_3px_15px_rgba(0,0,0,0.035)] transition-all duration-300 hover:-translate-y-1 hover:border-[#cfc8bd] hover:shadow-[0_12px_28px_rgba(0,0,0,0.09)] ${XMAS_CARD}`}
       >
         <Link
           href={url}
@@ -2295,6 +2297,7 @@ function ProductCardInner({
           className="block"
         >
           <div className="relative aspect-square overflow-hidden bg-[#f8f7f5]">
+            <ChristmasCardTrim hat={false} />
             <img
               src={item.image || PLACEHOLDER}
               alt={item.name}
@@ -2445,7 +2448,7 @@ function ProductCardInner({
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         transition={{ duration: 0.22 }}
-        className="group relative flex h-auto w-full min-w-0 cursor-pointer flex-col self-start overflow-hidden rounded-[12px] border border-[#eaeaea] bg-white shadow-none transition-[border-color,box-shadow] duration-200 hover:border-[#e4e4e4] hover:shadow-[0_2px_5px_rgba(15,23,42,0.04)]"
+        className={`group relative flex h-auto w-full min-w-0 cursor-pointer flex-col self-start overflow-hidden rounded-[12px] border border-[#eaeaea] bg-white shadow-none transition-[border-color,box-shadow] duration-200 hover:border-[#e4e4e4] hover:shadow-[0_2px_5px_rgba(15,23,42,0.04)] ${XMAS_CARD}`}
       >
         {/* PRODUCT IMAGE */}
 
@@ -2473,6 +2476,8 @@ function ProductCardInner({
                 : "auto",
           }}
         >
+          <ChristmasCardTrim />
+
           {!imageLoaded && (
             <div className="pointer-events-none absolute inset-0 animate-pulse bg-[#f0eeea]" />
           )}

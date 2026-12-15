@@ -2,6 +2,8 @@
 
 "use client";
 
+import { ChristmasGreeting } from "@/components/seasonal/ChristmasDecor";
+
 import React, { useMemo } from "react";
 import { Logo } from "@/components/common/Logo";
 import ConstellationBackground from "@/components/common/ConstellationBackground";
@@ -187,6 +189,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ children, showHeader }) => (
                     </p>
                 </div>
             )}
+            <ChristmasGreeting compact />
             {children}
             <div className="text-center text-xs text-gray-400 mt-6">
                 {/* Footer content */}

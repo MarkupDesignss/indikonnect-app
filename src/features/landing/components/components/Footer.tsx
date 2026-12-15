@@ -1,9 +1,12 @@
 import { Logo, Wrap } from "@/features/landing/components/design-system/index";
+import { ChristmasFooterScene } from "@/components/seasonal/ChristmasDecor";
 import { footerColumns } from "@/data/site";
 import styles from "@/features/landing/components/components/Footer.module.css";
 
 export function Footer() {
   return (
+    <>
+    <ChristmasFooterScene />
     <footer className={styles.foot}>
       <Wrap>
         <div className={styles.top}>
@@ -35,5 +38,6 @@ export function Footer() {
         </div>
       </Wrap>
     </footer>
+    </>
   );
 }

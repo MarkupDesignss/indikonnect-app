@@ -1,5 +1,7 @@
 "use client";
 
+import { ChristmasGreeting } from "@/components/seasonal/ChristmasDecor";
+
 import React, { useState, useRef } from "react";
 import IdentityCorrectionModal from "@/components/common/IdentityCorrectionModal";
 import { useDispatch } from "react-redux";
@@ -449,6 +451,7 @@ export const CustomerLoginForm: React.FC<CustomerLoginFormProps> = ({
                 />
               )}
               {/* FORM */}
+              <ChristmasGreeting compact />
               <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
                 {/* PHONE */}
                 <div>

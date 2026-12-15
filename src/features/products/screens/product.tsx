@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { ChristmasRibbon } from "@/components/seasonal/ChristmasDecor";
 import { AnimatePresence, motion } from "framer-motion";
 import { useSearchParams, useRouter } from "next/navigation";
 import { ArrowRight, ChevronRight, Search, SlidersHorizontal, Truck } from "lucide-react";
@@ -1146,6 +1147,7 @@ export default function ProductsPage() {
               On desktop (md+) it stays Search -> Banner -> Shipping -> Products. */}
 
           <main className="flex min-w-0 scroll-mt-[90px] flex-col">
+            <ChristmasRibbon>Merry Christmas! 🎁 Discover gifts and festive finds for everyone on your list.</ChristmasRibbon>
             {/* SEARCH AND DESCRIPTION */}
 
             <div className="order-3 mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between md:order-1">

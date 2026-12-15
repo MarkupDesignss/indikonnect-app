@@ -2,10 +2,12 @@
 
 import { useEffect, useRef } from "react";
 import lottie, { AnimationItem } from "lottie-web";
+import { CHRISTMAS_MODE, fx } from "@/config/christmas.config";
+import ChristmasLoader from "@/components/seasonal/ChristmasLoader";
 import { LoaderProps, loaderAnimationData } from "@/components/ui/Spinner/Loader.parts/support";
 
 
-export function Loader({
+function LottieLoader({
   className = "",
   width = 274,
   height = 290,
@@ -45,7 +47,7 @@ export function Loader({
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: "#ffc72c", // White background
+        backgroundColor: "var(--ik-palette-bg-ffc72c, #ffc72c)", // White background
         borderRadius: "12px",       // Rounded corners
         padding: "30px",            // Container spacing
         boxShadow: "0 8px 24px rgba(0, 0, 0, 0.05)", // Subtle shadow
@@ -64,6 +66,14 @@ export function Loader({
       />
     </div>
   );
+}
+
+/** Christmas ornament loader while the master switch is on; the original Lottie loader otherwise. */
+export function Loader(props: LoaderProps) {
+  if (CHRISTMAS_MODE && fx("loader")) {
+    return <ChristmasLoader className={props.className ?? ""} />;
+  }
+  return <LottieLoader {...props} />;
 }
 
 export default Loader;

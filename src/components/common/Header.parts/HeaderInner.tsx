@@ -1,5 +1,8 @@
 "use client";
 
+import { CHRISTMAS_MODE } from "@/config/christmas.config";
+import { ChristmasLogoHat } from "@/components/seasonal/ChristmasDecor";
+
 import "../premium-header.css";
 import React, { Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -1792,9 +1795,16 @@ export function HeaderInner({
             style={{ position: "relative" }}
           >
             <div className={`premium-benefits premium-benefits-refreshed ${DIWALI_MODE ? "ik-festive-benefits" : ""}`}>
-              {DIWALI_MODE && <FestiveCrackers />}
+              {DIWALI_MODE && !CHRISTMAS_MODE && <FestiveCrackers />}
 
-              {DIWALI_MODE ? (
+              {CHRISTMAS_MODE ? (
+                <div className="ik-christmas-announcement">
+                  <span aria-hidden="true">🎅</span>
+                  <strong>Merry Christmas!</strong>
+                  <span className="ik-christmas-announcement-detail">The season of giving, with IndieKonnect</span>
+                  <span aria-hidden="true">🎄</span>
+                </div>
+              ) : DIWALI_MODE ? (
                 <div className="ik-festive-hero">
                   <span className="ik-festive-diya" aria-hidden="true">
                     <FestiveDiyaMark />
@@ -1861,6 +1871,7 @@ export function HeaderInner({
               className="premium-brand"
               aria-label="IndieKonnect home"
             >
+              <ChristmasLogoHat />
               <Image
                 src={Logo}
                 alt="IndieKonnect"

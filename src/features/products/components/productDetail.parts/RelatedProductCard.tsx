@@ -1,6 +1,8 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { XMAS_CARD } from "@/config/christmas.config";
+import { ChristmasCardTrim } from "@/components/seasonal/ChristmasDecor";
 import Image from "next/image";
 import Link from "next/link";
 import { Star, Heart, ShoppingCart } from "lucide-react";
@@ -89,9 +91,10 @@ export default function RelatedProductCard({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, delay: Math.min(index, 8) * 0.03 }}
-      className="group/related flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#e9e9e9] bg-white transition-all hover:border-[#d5d5d5] hover:shadow-[0_8px_24px_rgba(0,0,0,0.07)]"
+      className={`group/related flex min-w-0 flex-col overflow-hidden rounded-xl border border-[#e9e9e9] bg-white transition-all hover:border-[#d5d5d5] hover:shadow-[0_8px_24px_rgba(0,0,0,0.07)] ${XMAS_CARD}`}
     >
       <div className="relative aspect-square overflow-hidden bg-[#faf9f7]">
+        <ChristmasCardTrim />
         <Link
           href={url}
           onClick={() => setShowRelatedSheet(false)}

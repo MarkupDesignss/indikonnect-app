@@ -1,0 +1,284 @@
+/* Generated from presentation-only Tailwind classes in the supplied source. */
+/* The :where root scope adds no specificity; inactive mode has no matching rules. */
+@layer utilities {
+  :where(html[data-ik-season="christmas"]) [class~="from-[#0E1B3D]"],
+  :where(html[data-ik-season="christmas"]) [class~="from-[#0F2038]"],
+  :where(html[data-ik-season="christmas"]) [class~="from-[#172B4D]"],
+  :where(html[data-ik-season="christmas"]) [class~="from-[#1a1a2e]"] { --tw-gradient-from: #22513d; }
+  :where(html[data-ik-season="christmas"]) [class~="from-[#C9A227]"] { --tw-gradient-from: #a87930; }
+  :where(html[data-ik-season="christmas"]) [class~="from-[#E6B33D]"] { --tw-gradient-from: #d9ae59; }
+  :where(html[data-ik-season="christmas"]) [class~="from-[#F9C744]"],
+  :where(html[data-ik-season="christmas"]) [class~="from-[#f9c744]"] { --tw-gradient-from: #f1cb77; }
+  :where(html[data-ik-season="christmas"]) [class~="from-[#EEF3FA]"],
+  :where(html[data-ik-season="christmas"]) [class~="from-[#F5F9FF]"],
+  :where(html[data-ik-season="christmas"]) [class~="from-[#eceae4]"],
+  :where(html[data-ik-season="christmas"]) [class~="from-[#eef2f4]"],
+  :where(html[data-ik-season="christmas"]) [class~="from-[#f4f4f4]"] { --tw-gradient-from: #f5f9f3; }
+  :where(html[data-ik-season="christmas"]) [class~="from-[#C9A227]/5"] { --tw-gradient-from: rgba(168, 121, 48, 0.05); }
+  :where(html[data-ik-season="christmas"]) [class~="from-[#0A1628]/80"] { --tw-gradient-from: rgba(18, 63, 50, 0.8); }
+  :where(html[data-ik-season="christmas"]) [class~="from-[#FDCB00]/10"] { --tw-gradient-from: rgba(241, 203, 119, 0.1); }
+  :where(html[data-ik-season="christmas"]) [class~="from-[#1a1a2e]/5"] { --tw-gradient-from: rgba(34, 81, 61, 0.05); }
+  :where(html[data-ik-season="christmas"]) [class~="to-[#030810]"] { --tw-gradient-to: #09291f; }
+  :where(html[data-ik-season="christmas"]) [class~="to-[#C9922A]"] { --tw-gradient-to: #a16b26; }
+  :where(html[data-ik-season="christmas"]) [class~="to-[#C9A227]"] { --tw-gradient-to: #a87930; }
+  :where(html[data-ik-season="christmas"]) [class~="to-[#E6B33D]"] { --tw-gradient-to: #d9ae59; }
+  :where(html[data-ik-season="christmas"]) [class~="to-[#e1dfd8]"] { --tw-gradient-to: #e7eee6; }
+  :where(html[data-ik-season="christmas"]) [class~="to-[#F9C744]"],
+  :where(html[data-ik-season="christmas"]) [class~="to-[#f9c744]"] { --tw-gradient-to: #f1cb77; }
+  :where(html[data-ik-season="christmas"]) [class~="to-[#f4f4f4]"] { --tw-gradient-to: #f5f9f3; }
+  :where(html[data-ik-season="christmas"]) [class~="to-[#C9A227]/10"] { --tw-gradient-to: rgba(168, 121, 48, 0.1); }
+  :where(html[data-ik-season="christmas"]) [class~="to-[#F9C744]/40"] { --tw-gradient-to: rgba(241, 203, 119, 0.4); }
+  :where(html[data-ik-season="christmas"]) [class~="to-[#06101e]/95"] { --tw-gradient-to: rgba(9, 41, 31, 0.95); }
+  :where(html[data-ik-season="christmas"]) [class~="via-[#06101E]"] { --tw-gradient-via: #09291f; }
+  :where(html[data-ik-season="christmas"]) [class~="via-[#E6B33D]"] { --tw-gradient-via: #d9ae59; }
+  :where(html[data-ik-season="christmas"]) [class~="via-[#C9A227]/30"] { --tw-gradient-via: rgba(168, 121, 48, 0.3); }
+  :where(html[data-ik-season="christmas"]) [class~="via-[#eef2f4]/15"] { --tw-gradient-via: rgba(245, 249, 243, 0.15); }
+  :where(html[data-ik-season="christmas"]) [class~="focus:ring-[#06101E]"]:focus { --tw-ring-color: #09291f; }
+  :where(html[data-ik-season="christmas"]) [class~="focus-visible:ring-[#071A41]"]:focus-visible { --tw-ring-color: #123f32; }
+  :where(html[data-ik-season="christmas"]) [class~="focus-visible:ring-[#23529C]"]:focus-visible,
+  :where(html[data-ik-season="christmas"]) [class~="ring-[#275FC1]"] { --tw-ring-color: #287458; }
+  :where(html[data-ik-season="christmas"]) [class~="ring-[#EAEAEA]"] { --tw-ring-color: #dbe5dc; }
+  :where(html[data-ik-season="christmas"]) [class~="focus:ring-[#F9C744]"]:focus { --tw-ring-color: #f1cb77; }
+  :where(html[data-ik-season="christmas"]) [class~="focus-within:ring-[#F9C744]/20"]:focus-within,
+  :where(html[data-ik-season="christmas"]) [class~="focus:ring-[#F9C744]/20"]:focus { --tw-ring-color: rgba(241, 203, 119, 0.2); }
+  :where(html[data-ik-season="christmas"]) [class~="ring-[#F9C744]/50"] { --tw-ring-color: rgba(241, 203, 119, 0.5); }
+  :where(html[data-ik-season="christmas"]) [class~="focus:ring-[#0E1B3D]/10"]:focus,
+  :where(html[data-ik-season="christmas"]) [class~="ring-[#0E1B3D]/10"] { --tw-ring-color: rgba(34, 81, 61, 0.1); }
+  :where(html[data-ik-season="christmas"]) [class~="focus:ring-[#0E1B3D]/20"]:focus { --tw-ring-color: rgba(34, 81, 61, 0.2); }
+  :where(html[data-ik-season="christmas"]) [class~="focus-visible:ring-[#0E1B3D]/30"]:focus-visible { --tw-ring-color: rgba(34, 81, 61, 0.3); }
+  :where(html[data-ik-season="christmas"]) [class~="focus-visible:ring-[#0E1B3D]/40"]:focus-visible { --tw-ring-color: rgba(34, 81, 61, 0.4); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#06101E]"] { background-color: #09291f; }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#071A41]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#071a41]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#0A1628]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#111111]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#111]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#141414]"] { background-color: #123f32; }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#09254B]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#0E1B3D]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#171717]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#173A75]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#1a2332]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#222222]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#252525]"] { background-color: #22513d; }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#275FC1]"] { background-color: #287458; }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#E6B33D]"] { background-color: #d9ae59; }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#e8e6e1]"] { background-color: #e7eee6; }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F9C744]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#FFC72C]"] { background-color: #f1cb77; }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#E9EDF2]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#EAF0F8]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#ECF3FF]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#EEF3FA]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F0F4FB]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F0F5FF]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F1F1F0]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F2F4F7]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F3F6FB]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F4F4F4]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F5F5F5]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F5F7FA]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F6F8FC]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F6F9FD]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F7F7F7]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F7F8FA]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F7F9FC]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F8F8F8]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F8F9FA]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F8FAFC]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F9FAFB]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#FAFAF9]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#FAFAFA]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#FAFBFC]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#FAFCFF]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#eef2f4]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#f0f0f0]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#f2f4f7]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#f2f6fc]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#f3f6fb]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#f4f4f4]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#f5f5f5]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#f6f8fc]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#f7f7f7]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#f7f8fa]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#f7f9fc]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#f8f8f8]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#f8fafc]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#fafafa]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#fafbfc]"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#fafcff]"],
+  :where(html[data-ik-season="christmas"]) [class~="disabled:bg-[#F2F4F7]"]:disabled,
+  :where(html[data-ik-season="christmas"]) [class~="disabled:bg-[#f7f8fa]"]:disabled { background-color: #f5f9f3; }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#FFF8E1]"] { background-color: #fff2d9; }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#C9A227]/10"] { background-color: rgba(168, 121, 48, 0.1); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#071a41]/5"] { background-color: rgba(18, 63, 50, 0.05); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#071A41]/20"] { background-color: rgba(18, 63, 50, 0.2); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#0B1A35]/55"] { background-color: rgba(18, 63, 50, 0.55); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#0B1A35]/60"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#101828]/60"] { background-color: rgba(18, 63, 50, 0.6); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#101828]/70"] { background-color: rgba(18, 63, 50, 0.7); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#101828]/85"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#111111]/85"] { background-color: rgba(18, 63, 50, 0.85); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#0A1628]/95"] { background-color: rgba(18, 63, 50, 0.95); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F9C744]/5"] { background-color: rgba(241, 203, 119, 0.05); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F9C744]/10"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#FDCB00]/10"] { background-color: rgba(241, 203, 119, 0.1); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#F9C744]/20"],
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#FDCB00]/20"] { background-color: rgba(241, 203, 119, 0.2); }
+  :where(html[data-ik-season="christmas"]) [class~="disabled:bg-[#F9C744]/50"]:disabled { background-color: rgba(241, 203, 119, 0.5); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#EAF0F8]/55"] { background-color: rgba(245, 249, 243, 0.55); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#09254B]/10"] { background-color: rgba(34, 81, 61, 0.1); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#0E1B3D]/25"] { background-color: rgba(34, 81, 61, 0.25); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#222]/90"] { background-color: rgba(34, 81, 61, 0.9); }
+  :where(html[data-ik-season="christmas"]) [class~="disabled:bg-[#06101E]/50"]:disabled { background-color: rgba(9, 41, 31, 0.5); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#06101E]/65"] { background-color: rgba(9, 41, 31, 0.65); }
+  :where(html[data-ik-season="christmas"]) [class~="bg-[#06101E]/70"] { background-color: rgba(9, 41, 31, 0.7); }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#06101E]"] { border-color: #09291f; }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#09254B]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#0E1B3D]"],
+  :where(html[data-ik-season="christmas"]) [class~="focus:border-[#0E1B3D]"]:focus { border-color: #22513d; }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#C9922A]"] { border-color: #a16b26; }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#D7D7D5]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#D9D9D9]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#d9d9d9]"] { border-color: #c5d6c8; }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#E6B33D]"] { border-color: #d9ae59; }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#E0E0E0]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#E1E9F4]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#E2E8F0]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#E3EAF3]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#E4E4E2]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#E4E7EC]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#E5E5E5]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#E5E7EB]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#E5E9EF]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#E6E6E4]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#E8E8E8]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#E9E9E9]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#E9ECEF]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#E9EDF2]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#EAEAEA]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#EAF0F8]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#F0F0F0]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#e0e5ef]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#e5e5e5]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#e5e9ef]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#e7e9ee]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#e8e8e8]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#e9e9e9]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#eaeaea]"] { border-color: #dbe5dc; }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#F9C744]"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#f9c744]"],
+  :where(html[data-ik-season="christmas"]) [class~="focus-within:border-[#F9C744]"]:focus-within,
+  :where(html[data-ik-season="christmas"]) [class~="focus:border-[#F9C744]"]:focus { border-color: #f1cb77; }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#C9A227]/10"] { border-color: rgba(168, 121, 48, 0.1); }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#C9A227]/20"] { border-color: rgba(168, 121, 48, 0.2); }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#F9C744]/10"] { border-color: rgba(241, 203, 119, 0.1); }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#F9C744]/20"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#FDCB00]/20"] { border-color: rgba(241, 203, 119, 0.2); }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#F9C744]/50"] { border-color: rgba(241, 203, 119, 0.5); }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#09254B]/10"] { border-color: rgba(34, 81, 61, 0.1); }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#0E1B3D]/25"] { border-color: rgba(34, 81, 61, 0.25); }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#09254B]/30"],
+  :where(html[data-ik-season="christmas"]) [class~="border-[#0E1B3D]/30"] { border-color: rgba(34, 81, 61, 0.3); }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#06101E]/[0.06]"] { border-color: rgba(9, 41, 31, 0.06); }
+  :where(html[data-ik-season="christmas"]) [class~="border-[#06101E]/[0.08]"] { border-color: rgba(9, 41, 31, 0.08); }
+  :where(html[data-ik-season="christmas"]) [class~="text-[#06101E]"] { color: #09291f; }
+  :where(html[data-ik-season="christmas"]) [class~="text-[#071a41]"],
+  :where(html[data-ik-season="christmas"]) [class~="text-[#0A1628]"],
+  :where(html[data-ik-season="christmas"]) [class~="text-[#101828]"] { color: #123f32; }
+  :where(html[data-ik-season="christmas"]) [class~="text-[#09254B]"],
+  :where(html[data-ik-season="christmas"]) [class~="text-[#0A2240]"],
+  :where(html[data-ik-season="christmas"]) [class~="text-[#0E1B3D]"],
+  :where(html[data-ik-season="christmas"]) [class~="text-[#172033]"],
+  :where(html[data-ik-season="christmas"]) [class~="text-[#172B4D]"],
+  :where(html[data-ik-season="christmas"]) [class~="text-[#172b4d]"],
+  :where(html[data-ik-season="christmas"]) [class~="text-[#173B74]"],
+  :where(html[data-ik-season="christmas"]) [class~="text-[#1A2A40]"],
+  :where(html[data-ik-season="christmas"]) [class~="text-[#1D3557]"],
+  :where(html[data-ik-season="christmas"]) [class~="text-[#1a1a2e]"],
+  :where(html[data-ik-season="christmas"]) [class~="text-[#1a2332]"],
+  :where(html[data-ik-season="christmas"]) [class~="text-[#1e293b]"] { color: #22513d; }
+  :where(html[data-ik-season="christmas"]) [class~="text-[#194891]"] { color: #287458; }
+  :where(html[data-ik-season="christmas"]) [class~="text-[#B8935A]"] { color: #a47b3b; }
+  :where(html[data-ik-season="christmas"]) [class~="text-[#C9922A]"],
+  :where(html[data-ik-season="christmas"]) [class~="text-[#C9A227]"] { color: #a87930; }
+  :where(html[data-ik-season="christmas"]) [class~="text-[#F9C744]"],
+  :where(html[data-ik-season="christmas"]) [class~="text-[#FDCB00]"],
+  :where(html[data-ik-season="christmas"]) [class~="text-[#f9c744]"] { color: #f1cb77; }
+  :where(html[data-ik-season="christmas"]) [class~="text-[#071a41]/40"] { color: rgba(18, 63, 50, 0.4); }
+  :where(html[data-ik-season="christmas"]) [class~="text-[#F9C744]/40"] { color: rgba(241, 203, 119, 0.4); }
+  :where(html[data-ik-season="christmas"]) [class~="fill-[#B8935A]"] { fill: #a47b3b; }
+  :where(html[data-ik-season="christmas"]) [class~="fill-[#FDCB00]"] { fill: #f1cb77; }
+  :where(html[data-ik-season="christmas"]) [class~="focus-visible:outline-[#C9922A]"]:focus-visible { outline-color: #a87930; }
+  @media (hover: hover) {
+  :where(html[data-ik-season="christmas"]) [class~="hover:from-[#E6B33D]"]:hover { --tw-gradient-from: #d9ae59; }
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#071A41]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#0A1A2E]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#111111]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#111]"]:hover { background-color: #123f32; }
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#222]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#252525]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#292929]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#2A2A2A]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#2a2a2a]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#333333]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#333]"]:hover { background-color: #22513d; }
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#234F96]"]:hover { background-color: #287458; }
+  :where(html[data-ik-season="christmas"]) :where(.group:hover) [class~="group-hover:bg-[#C9A227]"] { background-color: #a87930; }
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#E6B33D]"]:hover { background-color: #d9ae59; }
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#EEF3FA]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#F0F4FB]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#F0F5FC]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#F2F4F7]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#F3F4F6]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#F5F5F5]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#F5F7FA]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#F6F9FD]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#F7F7F7]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#F7F8FA]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#F8F8F8]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#F8F9FA]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#F9FAFB]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#FAFAF9]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#FAFBFC]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#FAFCFF]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#f2f4f7]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#f4f4f4]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#f5f5f5]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#f6f6f6]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#f7f7f7]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#f7f8fa]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#f7f9fc]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#f8f8f8]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#fafcff]"]:hover { background-color: #f5f9f3; }
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#F9C744]/10"]:hover { background-color: rgba(241, 203, 119, 0.1); }
+  :where(html[data-ik-season="christmas"]) :where(.group:hover) [class~="group-hover:bg-[#F9C744]/20"],
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#F9C744]/20"]:hover { background-color: rgba(241, 203, 119, 0.2); }
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#09254B]/5"]:hover { background-color: rgba(34, 81, 61, 0.05); }
+  :where(html[data-ik-season="christmas"]) [class~="hover:bg-[#06101E]/5"]:hover { background-color: rgba(9, 41, 31, 0.05); }
+  :where(html[data-ik-season="christmas"]) [class~="hover:border-[#D7D7D5]"]:hover { border-color: #c5d6c8; }
+  :where(html[data-ik-season="christmas"]) [class~="hover:border-[#E6B33D]"]:hover { border-color: #d9ae59; }
+  :where(html[data-ik-season="christmas"]) [class~="hover:border-[#F9C744]"]:hover { border-color: #f1cb77; }
+  :where(html[data-ik-season="christmas"]) [class~="hover:text-[#06101E]"]:hover { color: #09291f; }
+  :where(html[data-ik-season="christmas"]) [class~="hover:text-[#071a41]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:text-[#101828]"]:hover { color: #123f32; }
+  :where(html[data-ik-season="christmas"]) :where(.group:hover) [class~="group-hover:text-[#173B74]"],
+  :where(html[data-ik-season="christmas"]) [class~="hover:text-[#0A2240]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:text-[#0E1B3D]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:text-[#173B74]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:text-[#1A2A40]"]:hover,
+  :where(html[data-ik-season="christmas"]) [class~="hover:text-[#1D3557]"]:hover { color: #22513d; }
+  :where(html[data-ik-season="christmas"]) [class~="hover:text-[#194891]"]:hover { color: #287458; }
+  :where(html[data-ik-season="christmas"]) [class~="hover:text-[#E6B33D]"]:hover { color: #a87930; }
+  :where(html[data-ik-season="christmas"]) :where(.group:hover) [class~="group-hover:text-[#F9C744]"],
+  :where(html[data-ik-season="christmas"]) [class~="hover:text-[#F9C744]"]:hover { color: #f1cb77; }
+  }
+  @media (min-width: 640px) {
+  :where(html[data-ik-season="christmas"]) [class~="sm:bg-[#071a41]"] { background-color: #123f32; }
+  }
+}
+
+/* Static inline presentation colors; original color is always the fallback. */
+html[data-ik-season="christmas"] {
+  --ik-palette-bg-ffc72c: #f1cb77;
+}

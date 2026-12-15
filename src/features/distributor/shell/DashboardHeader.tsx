@@ -585,7 +585,7 @@ export default function DashboardHeader(
                   : "active:scale-[0.98] hover:brightness-110"
               }`}
               style={{
-                backgroundColor: NAVY,
+                backgroundColor: `var(--ik-pine, ${NAVY})`,
                 boxShadow: `0 6px 18px -8px ${NAVY}66`,
               }}
             >

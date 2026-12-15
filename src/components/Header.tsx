@@ -2,6 +2,7 @@
 "use client";
 
 import { useHydrated } from "@/lib/hooks/useHydrated";
+import { ChristmasLogoHat } from "@/components/seasonal/ChristmasDecor";
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
@@ -331,6 +332,7 @@ export default function Header() {
           >
             <div className="relative">
               <div className="absolute -inset-1 rounded-full bg-[#F9C744]/20 opacity-0 blur-xl transition-opacity duration-500 group-hover:opacity-100" />
+              <ChristmasLogoHat className="ik-xmas-logo-hat--sm" />
 
               <Image
                 src={Logo}

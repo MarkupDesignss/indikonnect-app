@@ -634,7 +634,7 @@ export default function Sidebar() {
         aria-label="Distributor navigation"
         style={{
           fontFamily: "'Lato', ui-sans-serif, system-ui, sans-serif",
-          color: INK,
+          color: `var(--ink-seasonal, ${INK})`,
         }}
         className={`fixed inset-y-0 left-0 z-50 flex w-[min(88vw,300px)] max-w-[300px] flex-col overflow-hidden border-r border-[#E3EAF3] bg-white transition-transform duration-300 ease-out lg:z-30 lg:w-[280px] lg:max-w-none lg:translate-x-0 lg:shadow-none ${isMobileOpen
             ? "translate-x-0 shadow-[12px_0_50px_rgba(0,0,0,0.18)]"

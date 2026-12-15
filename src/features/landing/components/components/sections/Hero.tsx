@@ -1,5 +1,7 @@
 "use client";
 
+import { ChristmasGreeting } from "@/components/seasonal/ChristmasDecor";
+
 import Image from "next/image";
 import Link from "next/link";
 import { useRef } from "react";
@@ -160,6 +162,7 @@ export function Hero({ start }: { start: boolean }) {
         }}
       >
         <div>
+          <ChristmasGreeting />
           {/* Dynamic Heading */}
           <Display
             as="h1"

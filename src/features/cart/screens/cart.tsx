@@ -8,6 +8,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
+import { ChristmasRibbon } from "@/components/seasonal/ChristmasDecor";
 import { AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { Poppins } from "next/font/google";
@@ -1542,6 +1543,7 @@ export default function CartPage() {
       />
 
       <main className="mx-auto w-full max-w-[1200px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
+        <ChristmasRibbon>Merry Christmas! 🎁 Your festive picks are waiting in the cart.</ChristmasRibbon>
         <Breadcrumb currentPage="Cart" accountType={isDistributor ? "distributor" : "customer"} />
 
         {isLoadingAddresses ? (

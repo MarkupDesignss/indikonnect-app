@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import { ChristmasRibbon } from "@/components/seasonal/ChristmasDecor";
 import Link from "next/link";
 import Image from "next/image";
 import { X, ShoppingCart, RefreshCw, ChevronRight, Home, Loader2, Heart } from "lucide-react";
@@ -426,6 +427,7 @@ export default function WishlistPage() {
     <div className="min-h-screen bg-[#F7F7F6] font-sans">
       <Header />
       <main className="mx-auto w-full max-w-7xl px-4 py-7 sm:px-6 lg:px-8 xl:py-9">
+        <ChristmasRibbon>Merry Christmas! 🎅 Turn your wishlist into this season&apos;s gifts.</ChristmasRibbon>
         <nav
           aria-label="Breadcrumb"
           className="mb-5 flex items-center gap-1.5 text-[11px] font-medium"

@@ -1,0 +1,118 @@
+/* Seasonal layer: every declaration is scoped to the root master switch. */
+html[data-ik-season="christmas"] {
+  --ik-pine: #123f32;
+  --ink-seasonal: #142b21;
+  --ik-pine-dark: #09291f;
+  --ik-pine-light: #22634b;
+  --ik-berry: #a5233d;
+  --ik-berry-dark: #801a30;
+  --ik-champagne: #f1cb77;
+  --ik-cream: #fff9ef;
+  --ik-snow: #f6faf6;
+  --ik-line: #dbe5dc;
+  --navy: #123f32;
+  --navy-deep: #09291f;
+  --navy-soft: #22513d;
+  --gold: #f1cb77;
+  --gold-lift: #ffe1a2;
+  --gold-deep: #91631c;
+  --ivory: #fff9ef;
+  --ivory-dim: #e9e3d4;
+  --ink: #142b21;
+  --ink-soft: #435448;
+  --line-light: rgba(18,63,50,.16);
+  --color-brand-gold: #f1cb77;
+  --color-brand-gold-dark: #d8a950;
+  --color-brand-gold-light: #fff2d9;
+  --color-brand-dark-blue: #123f32;
+  --color-brand-dark-blue-light: #22513d;
+  --color-brand-cream: #fff9ef;
+  --color-brand-navy: #22634b;
+  --color-brand-navy-dark: #123f32;
+  --color-brand-navy-darker: #09291f;
+  --color-brand-navy-light: #287458;
+  --color-border-light: #dbe5dc;
+  --color-background-light: #fff9ef;
+  --color-text-primary: #142b21;
+  --color-text-secondary: #435448;
+  --color-gray-50: #f6faf6;
+  --color-gray-100: #eef4ee;
+  --color-gray-200: #dce6dc;
+  --color-slate-50: #f6faf6;
+  --color-slate-100: #eef4ee;
+  --color-slate-200: #dce6dc;
+  --color-neutral-50: #faf9f5;
+  --color-neutral-100: #f2f3ed;
+  --color-neutral-200: #e2e7de;
+}
+html[data-ik-season="christmas"] ::selection { background: #f1cb77; color: #09291f; }
+html[data-ik-season="christmas"] :focus-visible { outline-color: #b07624; }
+html[data-ik-season="christmas"] :where(header, footer) {
+  box-shadow: inset 0 -2px 0 #d4a959;
+}
+html[data-ik-season="christmas"] :where(footer) {
+  border-top: 3px solid #d4a959;
+}
+html[data-ik-season="christmas"] footer.bg-white {
+  background: linear-gradient(145deg, #fff9ef, #eff6ef 70%, #fffaf1);
+}
+html[data-ik-season="christmas"] .premium-header .premium-benefits-refreshed {
+  background: radial-gradient(ellipse at 50% 0%, #b83d50, transparent 70%), linear-gradient(100deg, #801a30, #a5233d 50%, #801a30);
+  color: #fff9ef;
+  border-bottom: 1px solid #e4bb6c;
+}
+html[data-ik-season="christmas"] .premium-header .premium-deliver-refreshed {
+  background: #742238;
+  color: #fff9ef;
+  border-color: #e4bb6c;
+}
+html[data-ik-season="christmas"] .premium-header .premium-deliver-refreshed small { color: #ffe8b7; }
+html[data-ik-season="christmas"] .premium-header .premium-main {
+  background: linear-gradient(115deg, #fff8e9, #fff 44%, #eff6ef);
+  border-bottom-color: #dbe5dc;
+}
+html[data-ik-season="christmas"] .premium-header .premium-nav {
+  background: #f6faf6;
+  border-bottom: 2px solid #d4a959;
+}
+html[data-ik-season="christmas"] .premium-header .premium-nav-active,
+html[data-ik-season="christmas"] .premium-header .premium-header-nav-button[aria-current="page"] { color: #a5233d; }
+html[data-ik-season="christmas"] .premium-header .premium-nav-active::after { background: #a5233d; }
+html[data-ik-season="christmas"] .premium-header .premium-search-form { background: #fff; border-color: #cdded1; }
+html[data-ik-season="christmas"] .premium-header .premium-search-form:focus-within { border-color: #287458; box-shadow: 0 0 0 3px #28745820; }
+html[data-ik-season="christmas"] .premium-header .premium-action:hover { background: #e9f2e9; }
+html[data-ik-season="christmas"] #distributor-sidebar {
+  border-right-color: #d0dfd2;
+  background: linear-gradient(180deg, #f1f7f0, #fff 45%, #fff9ef);
+}
+html[data-ik-season="christmas"] #distributor-sidebar [aria-current="page"] { box-shadow: inset 3px 0 #a5233d; }
+html[data-ik-season="christmas"] .ik-christmas-announcement {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  min-width: 0; flex: 1; padding-inline: 6px; font-size: 12px; white-space: nowrap;
+  letter-spacing: .025em;
+}
+html[data-ik-season="christmas"] .ik-christmas-announcement strong { color: #fff3d0; font-weight: 700; }
+html[data-ik-season="christmas"] .ik-christmas-announcement > span:first-child,
+html[data-ik-season="christmas"] .ik-christmas-announcement > span:last-child { color: #f1cb77; }
+html[data-ik-season="christmas"] .ik-christmas-greeting {
+  display: inline-flex; align-items: center; gap: 10px; width: fit-content;
+  margin-bottom: 14px; padding: 6px 14px; border: 1px solid #f1cb77aa; border-radius: 999px;
+  background: #a5233d; color: #fff9ef; font-size: 12px; font-weight: 600;
+  letter-spacing: .07em; line-height: 1.4; text-transform: uppercase;
+}
+html[data-ik-season="christmas"] .ik-christmas-greeting > span:first-child,
+html[data-ik-season="christmas"] .ik-christmas-greeting > span:last-child { color: #f1cb77; }
+html[data-ik-season="christmas"] .ik-christmas-greeting--compact { font-size: 10px; margin-bottom: 10px; }
+@media (max-width: 640px) {
+  html[data-ik-season="christmas"] .ik-christmas-announcement { gap: 4px; font-size: 11px; }
+  html[data-ik-season="christmas"] .ik-christmas-announcement-detail { display: none; }
+}
+
+/* Seasonal storefront action; never change disabled/loading controls. */
+html[data-ik-season="christmas"] button[aria-label="Buy now"]:not(:disabled) {
+  background-color: #a5233d;
+  color: #fff9ef;
+}
+@media (hover: hover) {
+  html[data-ik-season="christmas"] button[aria-label="Buy now"]:not(:disabled):hover { background-color: #801a30; }
+}

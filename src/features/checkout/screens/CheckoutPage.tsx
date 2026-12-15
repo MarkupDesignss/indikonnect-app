@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ChristmasRibbon } from "@/components/seasonal/ChristmasDecor";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { Poppins } from "next/font/google";
@@ -2392,6 +2393,7 @@ export default function CheckoutPage() {
         className={`${poppins.className} min-h-screen bg-[#F7FAF8] px-4 pb-4 pt-2 text-[#17231A] sm:px-6 sm:pt-3 lg:pb-12`}
       >
         <div className="mx-auto w-full max-w-[1160px]">
+          <ChristmasRibbon>Merry Christmas! 🎄 Almost there, your gifts are just one step away.</ChristmasRibbon>
           {/* BREADCRUMB + CHECKOUT PROGRESS */}
 
           <div className="mb-4 flex w-full flex-col gap-3 sm:mb-5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">

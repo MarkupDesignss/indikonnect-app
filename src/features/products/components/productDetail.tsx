@@ -1,6 +1,7 @@
 "use client";
 
 import ErrorState from "@/components/common/ErrorState";
+import { ChristmasRibbon } from "@/components/seasonal/ChristmasDecor";
 import Footer from "@/components/Footer/Footer";
 import Header from "@/components/common/Header";
 import Loding from "@/components/common/Loding";
@@ -197,6 +198,7 @@ export default function ProductDetail({ productSlug }: ProductDetailProps) {
       <Header />
 
       <main className="mx-auto w-full max-w-[1440px] px-3 py-3 sm:px-5 sm:py-4 lg:px-7 xl:px-10">
+        <ChristmasRibbon>Merry Christmas! 🎅 A perfect gift is just a click away.</ChristmasRibbon>
         <ProductBreadcrumb product={product} />
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[0.92fr_1.08fr] xl:gap-5">

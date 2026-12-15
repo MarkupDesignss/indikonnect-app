@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { XMAS_CARD } from "@/config/christmas.config";
+import { ChristmasCardTrim } from "@/components/seasonal/ChristmasDecor";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { Check, ChevronDown, Info, Loader2, X } from "lucide-react";
@@ -84,13 +86,14 @@ export function CartProductItem({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, height: 0, marginBottom: 0 }}
       transition={{ duration: 0.18 }}
-      className="grid min-h-[128px] grid-cols-[88px_minmax(0,1fr)] gap-2.5 rounded-[5px] border border-[#E5E5E5] bg-white px-2.5 py-2 sm:min-h-[170px] sm:grid-cols-[112px_minmax(0,1fr)] sm:gap-3 sm:px-3 sm:py-2.5"
+      className={`grid min-h-[128px] grid-cols-[88px_minmax(0,1fr)] gap-2.5 rounded-[5px] border border-[#E5E5E5] bg-white px-2.5 py-2 sm:min-h-[170px] sm:grid-cols-[112px_minmax(0,1fr)] sm:gap-3 sm:px-3 sm:py-2.5 ${XMAS_CARD}`}
     >
       <Link
         href={`/product/${item.slug}`}
         className={`relative block h-[112px] w-[88px] self-center overflow-hidden bg-[#F3F3F3] sm:h-[150px] sm:w-[112px] ${isUnavailable ? "opacity-65" : ""
           }`}
       >
+        <ChristmasCardTrim hat={false} />
         <img
           src={item.image}
           alt={item.name}
