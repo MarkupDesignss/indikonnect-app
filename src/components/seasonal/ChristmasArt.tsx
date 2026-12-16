@@ -1,6 +1,7 @@
 /* Self-contained Christmas artwork (inline SVG, no assets). Every component renders nothing when CHRISTMAS_MODE is false. */
 import type { SVGProps } from "react";
 import { CHRISTMAS_MODE } from "@/config/christmas.config";
+import chismislogo from "../../../public/indiekonnect-web/images/chismas.png"
 
 type ArtProps = SVGProps<SVGSVGElement>;
 
@@ -22,12 +23,18 @@ export function SantaClaus(props: ArtProps) {
   );
 }
 
-export function SantaSleigh(props: ArtProps) {
+export function SantaSleigh(
+  props: React.ImgHTMLAttributes<HTMLImageElement>
+) {
   if (!CHRISTMAS_MODE) return null;
+
   return (
-    <svg viewBox="0 -36 660 256" aria-hidden="true" focusable="false" {...props}>
-      <defs><linearGradient id="slRed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f04a5a"/><stop offset="1" stopColor="#a51628"/></linearGradient><radialGradient id="slNose"><stop offset="0" stopColor="#fff" stopOpacity=".95"/><stop offset=".35" stopColor="#ff4a4a" stopOpacity=".9"/><stop offset="1" stopColor="#ff4a4a" stopOpacity="0"/></radialGradient></defs><g fill="#ffe9a8"><circle cx="14" cy="128" r="2.4" fillOpacity=".9"/><circle cx="30" cy="116" r="1.8" fillOpacity=".7"/><circle cx="46" cy="136" r="2.8" fillOpacity=".85"/><circle cx="66" cy="120" r="2" fillOpacity=".6"/><circle cx="84" cy="140" r="2.4" fillOpacity=".8"/><circle cx="104" cy="124" r="1.6" fillOpacity=".6"/><path d="M24 100l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fillOpacity=".9"/><path d="M58 154l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z" fillOpacity=".8"/></g><g transform="translate(-52 8)"><path d="M150 98c-6-26 14-46 40-40 20 4 30 20 28 40-2 14-6 22-6 22h-54s-6-8-8-22z" fill="#a9703c"/><path d="M156 92c8-16 30-20 46-8" stroke="#8a5528" strokeWidth="3" fill="none" strokeLinecap="round"/><path d="M176 60c2-10 10-14 18-12" stroke="#8a5528" strokeWidth="4" fill="none" strokeLinecap="round"/><rect x="166" y="46" width="22" height="20" rx="3" fill="#2f9e63" transform="rotate(-12 177 56)"/><path d="M175 46l-8 -6M181 46l8-6" stroke="#f4c24a" strokeWidth="3" strokeLinecap="round"/><rect x="196" y="52" width="18" height="18" rx="3" fill="#4c8dff" transform="rotate(10 205 61)"/><rect x="203" y="52" width="4" height="18" fill="#fff" transform="rotate(10 205 61)"/></g><path d="M118 118c-10-4-14-14-8-20 4-4 10-2 12 2 6 12 24 16 70 16h74c10 0 18 8 14 18-6 14-20 22-42 26H156c-24 0-40-10-38-42z" fill="url(#slRed)"/><path d="M130 126c20 8 60 10 140 6" stroke="#f4c24a" strokeWidth="4" fill="none" strokeLinecap="round"/><path d="M104 188c10 10 40 12 170 12 40 0 64-8 74-32 3-8-6-12-12-6-12 12-30 18-56 18H140c-20 0-30-4-36-12-5-6-14-2-10 6z" fill="#f4c24a"/><path d="M146 168v18M196 168v18M246 168v18" stroke="#c99a2e" strokeWidth="4" strokeLinecap="round"/><g transform="translate(-92 -44) scale(1.4)"><circle cx="230" cy="86" r="22" fill="#f9cfa8"/><path d="M206 98c4 22 14 30 24 30s20-8 24-30c-10 8-16 8-24 4-8 4-14 4-24-4z" fill="#fff"/><path d="M214 94c6-6 12-6 16-2 4-4 10-4 16 2-4 10-10 10-16 6-6 4-12 4-16-6z" fill="#fff"/><circle cx="222" cy="82" r="2.4" fill="#222"/><circle cx="240" cy="82" r="2.4" fill="#222"/><ellipse cx="231" cy="89" rx="4.2" ry="3.6" fill="#f08f86"/><path d="M208 76c-2-24 12-38 30-36 12 1 20 10 20 22-6-4-13-2-17 3-3 4-3 9-1 13z" fill="#d62839"/><path d="M206 76c0-8 5-12 12-12h30c7 0 12 4 12 12s-5 10-12 10h-30c-7 0-12-2-12-10z" fill="#fff"/><circle cx="260" cy="48" r="8" fill="#fff"/><path d="M206 122c0-18 12-28 26-28s26 10 26 28v6h-52z" fill="#d62839"/><path d="M258 112l30-34" stroke="#d62839" strokeWidth="14" strokeLinecap="round"/><circle cx="292" cy="74" r="8.5" fill="#fff"/></g><path d="M292 76C330 80 354 96 392 110M290 128c40-4 66-2 108-4" stroke="#f4c24a" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeDasharray="1 0"/><g transform="translate(330 20)"><path d="M18 92c-8-18 0-34 20-36l54-4c20-2 34 10 34 24 0 18-14 30-36 30H40c-10 0-18-6-22-14z" fill="#9a6232"/><path d="M110 52c8-18 22-30 34-34l8 12-14 16c-6 8-10 14-14 20z" fill="#9a6232"/><ellipse cx="156" cy="22" rx="16" ry="11" fill="#a96d3a" transform="rotate(-24 156 22)"/><path d="M146 10c-2-10-8-14-16-14M146 10c2-12 10-18 18-16M138 2c-6-2-10-1-14 4M162 -2c4-6 10-8 14-6" stroke="#6b3f1a" strokeWidth="3.2" strokeLinecap="round" fill="none"/><circle cx="154" cy="18" r="2.2" fill="#222"/><circle cx="168" cy="26" r="3.6" fill="#3a2414"/><path d="M50 96l-34 22 6 8 40-18zM96 100l-36 26 8 6 40-22zM118 96l32 22 8-8-32-24zM84 100l24 28 10-6-18-30z" fill="#7d4c23"/><path d="M18 84c-8-2-12-8-10-14 6 2 12 4 18 10z" fill="#fff"/><path d="M112 66c12-4 22-10 28-18" stroke="#f4c24a" strokeWidth="3" fill="none"/><circle cx="70" cy="76" r="8" fill="#f4c24a"/><circle cx="70" cy="76" r="4" fill="#c99a2e"/></g><g transform="translate(448 -4)"><path d="M18 92c-8-18 0-34 20-36l54-4c20-2 34 10 34 24 0 18-14 30-36 30H40c-10 0-18-6-22-14z" fill="#b2733f"/><path d="M110 52c8-18 22-30 34-34l8 12-14 16c-6 8-10 14-14 20z" fill="#b2733f"/><ellipse cx="156" cy="22" rx="16" ry="11" fill="#c28350" transform="rotate(-24 156 22)"/><path d="M146 10c-2-10-8-14-16-14M146 10c2-12 10-18 18-16M138 2c-6-2-10-1-14 4M162 -2c4-6 10-8 14-6" stroke="#6b3f1a" strokeWidth="3.2" strokeLinecap="round" fill="none"/><circle cx="154" cy="18" r="2.2" fill="#222"/><circle cx="169" cy="26" r="16" fill="url(#slNose)"/><circle cx="169" cy="26" r="5.2" fill="#ff3b3b"/><path d="M50 96l-38 18 4 9 44-12zM96 100l-40 22 6 8 44-18zM118 96l34 22 8-8-34-24zM84 100l26 26 10-6-20-28z" fill="#8f5a2c"/><path d="M18 84c-8-2-12-8-10-14 6 2 12 4 18 10z" fill="#fff"/><path d="M112 66c12-4 22-10 28-18" stroke="#f4c24a" strokeWidth="3" fill="none"/><circle cx="70" cy="76" r="8" fill="#f4c24a"/><circle cx="70" cy="76" r="4" fill="#c99a2e"/><circle cx="150" cy="34" r="7" fill="#d62839"/><circle cx="150" cy="34" r="2.4" fill="#f4c24a"/></g>
-    </svg>
+    <img
+      src={chismislogo.src}
+      alt="Christmas Logo"
+      className="object-contain"
+      {...props}
+    />
   );
 }
 
