@@ -1,32 +1,32 @@
 /* Seasonal layer: every declaration is scoped to the root master switch. */
 html[data-ik-season="christmas"] {
-  --ik-pine: #09254B;
-  --ink-seasonal: #09254B;
-  --ik-pine-dark: #09254B;
-  --ik-pine-light: #2A5288;
+  --ik-pine: #103e32;
+  --ink-seasonal: #103e32;
+  --ik-pine-dark: #103e32;
+  --ik-pine-light: #287453;
 
   --ik-berry: #a5233d;
   --ik-berry-dark: #801a30;
   --ik-champagne: #f1cb77;
   --ik-cream: #fff9ef;
-  --ik-snow: #F2F6FB;
-  --ik-line: #C8D6E7;
+  --ik-snow: #f5faf5;
+  --ik-line: #d1e2d6;
 
-  /* Navy palette */
-  --ik-navy-900: #09254B;
-  --ik-navy-800: #123159;
-  --ik-navy-700: #1B3F6B;
-  --ik-navy-600: #2A5288;
-  --ik-navy-500: #3E6AA6;
-  --ik-navy-400: #6E90BE;
-  --ik-navy-300: #9DB5D4;
-  --ik-navy-200: #C8D6E7;
-  --ik-navy-100: #E4EBF4;
-  --ik-navy-50: #F2F6FB;
+  /* Evergreen palette (legacy token names) */
+  --ik-navy-900: #103e32;
+  --ik-navy-800: #164b3a;
+  --ik-navy-700: #205b45;
+  --ik-navy-600: #287453;
+  --ik-navy-500: #398766;
+  --ik-navy-400: #73a88a;
+  --ik-navy-300: #a4c5b0;
+  --ik-navy-200: #d1e2d6;
+  --ik-navy-100: #e8f1e9;
+  --ik-navy-50: #f5faf5;
 
-  --navy: #09254B;
-  --navy-deep: #09254B;
-  --navy-soft: #1B3F6B;
+  --navy: #103e32;
+  --navy-deep: #103e32;
+  --navy-soft: #205b45;
 
   --gold: #f1cb77;
   --gold-lift: #ffe1a2;
@@ -35,38 +35,38 @@ html[data-ik-season="christmas"] {
   --ivory: #fff9ef;
   --ivory-dim: #e9e3d4;
 
-  --ink: #09254B;
-  --ink-soft: #1B3F6B;
+  --ink: #103e32;
+  --ink-soft: #205b45;
 
-  --line-light: rgba(9, 37, 75, .16);
+  --line-light: rgba(16, 62, 50, .16);
 
   --color-brand-gold: #f1cb77;
   --color-brand-gold-dark: #d8a950;
   --color-brand-gold-light: #fff2d9;
 
-  --color-brand-dark-blue: #09254B;
-  --color-brand-dark-blue-light: #1B3F6B;
+  --color-brand-dark-blue: #103e32;
+  --color-brand-dark-blue-light: #205b45;
 
   --color-brand-cream: #fff9ef;
 
-  --color-brand-navy: #2A5288;
-  --color-brand-navy-dark: #09254B;
-  --color-brand-navy-darker: #09254B;
-  --color-brand-navy-light: #3E6AA6;
+  --color-brand-navy: #287453;
+  --color-brand-navy-dark: #103e32;
+  --color-brand-navy-darker: #103e32;
+  --color-brand-navy-light: #398766;
 
-  --color-border-light: #C8D6E7;
+  --color-border-light: #d1e2d6;
   --color-background-light: #fff9ef;
 
-  --color-text-primary: #09254B;
-  --color-text-secondary: #1B3F6B;
+  --color-text-primary: #103e32;
+  --color-text-secondary: #205b45;
 
-  --color-gray-50: #F2F6FB;
-  --color-gray-100: #E4EBF4;
-  --color-gray-200: #C8D6E7;
+  --color-gray-50: #f5faf5;
+  --color-gray-100: #e8f1e9;
+  --color-gray-200: #d1e2d6;
 
-  --color-slate-50: #F2F6FB;
-  --color-slate-100: #E4EBF4;
-  --color-slate-200: #C8D6E7;
+  --color-slate-50: #f5faf5;
+  --color-slate-100: #e8f1e9;
+  --color-slate-200: #d1e2d6;
 
   --color-neutral-50: #faf9f5;
   --color-neutral-100: #f2f3ed;
@@ -75,7 +75,7 @@ html[data-ik-season="christmas"] {
 
 html[data-ik-season="christmas"] ::selection {
   background: #f1cb77;
-  color: #09254B;
+  color: #103e32;
 }
 
 html[data-ik-season="christmas"] :focus-visible {
@@ -94,7 +94,7 @@ html[data-ik-season="christmas"] footer.bg-white {
   background: linear-gradient(
     145deg,
     #fff9ef,
-    #F2F6FB 70%,
+    #f5faf5 70%,
     #fffaf1
   );
 }
@@ -122,13 +122,13 @@ html[data-ik-season="christmas"] .premium-header .premium-main {
     115deg,
     #fff8e9,
     #fff 44%,
-    #F2F6FB
+    #f5faf5
   );
-  border-bottom-color: #C8D6E7;
+  border-bottom-color: #d1e2d6;
 }
 
 html[data-ik-season="christmas"] .premium-header .premium-nav {
-  background: #F2F6FB;
+  background: #f5faf5;
   border-bottom: 2px solid #d4a959;
 }
 
@@ -143,23 +143,23 @@ html[data-ik-season="christmas"] .premium-header .premium-nav-active::after {
 
 html[data-ik-season="christmas"] .premium-header .premium-search-form {
   background: #fff;
-  border-color: #C8D6E7;
+  border-color: #d1e2d6;
 }
 
 html[data-ik-season="christmas"] .premium-header .premium-search-form:focus-within {
-  border-color: #3E6AA6;
+  border-color: #398766;
   box-shadow: 0 0 0 3px #3E6AA620;
 }
 
 html[data-ik-season="christmas"] .premium-header .premium-action:hover {
-  background: #E4EBF4;
+  background: #e8f1e9;
 }
 
 html[data-ik-season="christmas"] #distributor-sidebar {
-  border-right-color: #C8D6E7;
+  border-right-color: #d1e2d6;
   background: linear-gradient(
     180deg,
-    #F2F6FB,
+    #f5faf5,
     #fff 45%,
     #fff9ef
   );

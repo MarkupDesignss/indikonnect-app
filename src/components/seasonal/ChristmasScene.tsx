@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CHRISTMAS_MODE, fx } from "@/config/christmas.config";
+import ChristmasAudio from "./ChristmasAudio";
 import { SantaClaus, SantaSleigh } from "./ChristmasArt";
 
 /* -------------------------------------------------------------------------- */
@@ -35,12 +36,12 @@ function SnowCanvas() {
     const sparks: Spark[] = [];
 
     const makeFlake = (spawnTop: boolean): Flake => {
-      const r = 1 + Math.random() * 2.8;
+      const r = 0.65 + Math.pow(Math.random(), 2) * 4.2;
       return {
         x: Math.random() * w,
         y: spawnTop ? -10 : Math.random() * h,
         r,
-        vy: 22 + r * 16 + Math.random() * 14, // px / second
+        vy: 35 + r * 19 + Math.random() * 23, // px / second
         sway: 8 + Math.random() * 18,
         phase: Math.random() * Math.PI * 2,
         o: 0.55 + Math.random() * 0.4,
@@ -54,24 +55,31 @@ function SnowCanvas() {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const target = snowOn ? Math.round(Math.min(150, Math.max(36, (w * h) / 15000))) : 0;
+      const target = snowOn ? Math.round(Math.min(w < 640 ? 95 : 230, Math.max(55, (w * h) / 6500))) : 0;
       if (flakes.length > target) flakes = flakes.slice(0, target);
       while (flakes.length < target) flakes.push(makeFlake(false));
       if (reduce) drawStatic();
     };
 
+    // Cached soft snow sprites: bright cores, feathered edges and depth.
+    const sprites = [0, 1, 2].map((layer) => {
+      const sprite = document.createElement("canvas");
+      sprite.width = sprite.height = 48;
+      const c = sprite.getContext("2d");
+      if (!c) return sprite;
+      const halo = c.createRadialGradient(24, 24, 0, 24, 24, 23);
+      halo.addColorStop(0, "rgba(255,255,255,1)");
+      halo.addColorStop(.32, "rgba(255,255,255,.98)");
+      halo.addColorStop(.52, layer === 2 ? "rgba(223,237,255,.65)" : "rgba(154,189,218,.55)");
+      halo.addColorStop(1, "rgba(172,204,230,0)");
+      c.fillStyle = halo;
+      c.fillRect(0, 0, 48, 48);
+      return sprite;
+    });
     const drawFlake = (f: Flake) => {
-      // soft blue halo keeps snow visible on white pages, white core on dark ones
-      ctx.globalAlpha = f.o * 0.38;
-      ctx.fillStyle = "#8fb4dc";
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, f.r + 1.1, 0, Math.PI * 2);
-      ctx.fill();
       ctx.globalAlpha = f.o;
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-      ctx.fill();
+      const size = f.r * 4.4 + 3;
+      ctx.drawImage(sprites[f.r > 3.3 ? 2 : f.r > 1.8 ? 1 : 0], f.x - size / 2, f.y - size / 2, size, size * 1.12);
     };
 
     const drawSpark = (p: Spark) => {
@@ -103,7 +111,7 @@ function SnowCanvas() {
       for (const f of flakes) {
         f.phase += dt * 0.9;
         f.y += f.vy * dt;
-        f.x += Math.sin(f.phase) * f.sway * dt;
+        f.x += (12 + Math.sin(f.phase) * f.sway + Math.sin(now / 2400) * 19) * dt;
         if (f.y > h + 10) Object.assign(f, makeFlake(true));
         if (f.x > w + 10) f.x = -10;
         else if (f.x < -10) f.x = w + 10;
@@ -159,7 +167,7 @@ function SnowCanvas() {
     window.addEventListener("resize", resize);
     document.addEventListener("visibilitychange", onVisibility);
     if (!reduce) {
-      raf = requestAnimationFrame(frame);
+      if (!document.hidden) raf = requestAnimationFrame(frame);
       if (sparkOn && window.matchMedia("(pointer: fine)").matches) {
         window.addEventListener("pointermove", onMove, { passive: true });
       }
@@ -279,12 +287,23 @@ function SantaPopup() {
 function Scene() {
   return (
     <div className="ik-xmas-scene">
+      {fx("welcomeAudio") && <ChristmasAudio />}
       {fx("lights") && <Lights />}
       {fx("santaSleigh") && (
         <div className="ik-xmas-sky" aria-hidden="true">
           <div className="ik-xmas-sleigh">
             <div className="ik-xmas-sleigh-bob">
-              <SantaSleigh />
+              <img
+                src="/christmas/santa-sleigh.gif"
+                alt=""
+                style={{
+                  width: "100%",
+                  height: "auto",
+                  display: "block",
+                  objectFit: "contain",
+                  pointerEvents: "none",
+                }}
+              />
             </div>
           </div>
         </div>

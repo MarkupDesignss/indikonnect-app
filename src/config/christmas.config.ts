@@ -18,6 +18,8 @@ export const CHRISTMAS_MODE: boolean = true;
 export const CHRISTMAS_FX = {
   /** Falling snow canvas over the whole app. */
   snow: true,
+  /** Five-second festive welcome melody, once per document load. */
+  welcomeAudio: true,
   /** Santa + reindeer sleigh flying across the sky every so often. */
   santaSleigh: true,
   /** Twinkling string lights hanging from the top of every page. */

@@ -81,8 +81,10 @@ const HAT_CSS = `/* ===== Animated Santa hat (bounce + sparkles) =====
   }
 }
 
-/* NOTE: reduced-motion block intentionally removed – if your OS has
-   "animation effects" turned off it was silently killing the bounce. */
+@media (prefers-reduced-motion: reduce) {
+  .ik-hat-bounce, .ik-hat-spark { animation: none !important; }
+  .ik-hat-spark { display: none; }
+}
 `;
 
 /** Mounted once in the root layout: snow, Santa's sleigh, string lights, popup. */

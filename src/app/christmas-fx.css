@@ -8,36 +8,36 @@
     --xm-red: #d62839;
     --xm-red-deep: #a5233d;
   
-    /* Navy replaces seasonal green */
-    --xm-green: #2A5288;
-    --xm-green-deep: #09254B;
+    /* Classic evergreen */
+    --xm-green: #287453;
+    --xm-green-deep: #103e32;
   
     --xm-gold: #f1cb77;
     --xm-snow: #ffffff;
     --xm-ice: #cfe0f3;
   
-    /* Navy palette */
-    --xm-navy-900: #09254B;
-    --xm-navy-800: #123159;
-    --xm-navy-700: #1B3F6B;
-    --xm-navy-600: #2A5288;
-    --xm-navy-500: #3E6AA6;
-    --xm-navy-400: #6E90BE;
-    --xm-navy-300: #9DB5D4;
-    --xm-navy-200: #C8D6E7;
-    --xm-navy-100: #E4EBF4;
-    --xm-navy-50: #F2F6FB;
+    /* Evergreen palette (legacy token names) */
+    --xm-navy-900: #103e32;
+    --xm-navy-800: #164b3a;
+    --xm-navy-700: #205b45;
+    --xm-navy-600: #287453;
+    --xm-navy-500: #398766;
+    --xm-navy-400: #73a88a;
+    --xm-navy-300: #a4c5b0;
+    --xm-navy-200: #d1e2d6;
+    --xm-navy-100: #e8f1e9;
+    --xm-navy-50: #f5faf5;
   }
   
   /* Festive scrollbars + soft seasonal wash on the page background */
   html[data-ik-season="christmas"] * {
-    scrollbar-color: #a5233d #F2F6FB;
+    scrollbar-color: #a5233d #f5faf5;
   }
   
   html[data-ik-season="christmas"] body {
     background-image:
       radial-gradient(900px 420px at 8% -4%, rgba(214, 40, 57, .06), transparent 70%),
-      radial-gradient(900px 420px at 96% -2%, rgba(42, 82, 136, .07), transparent 70%);
+      radial-gradient(900px 420px at 96% -2%, rgba(40, 116, 83, .07), transparent 70%);
     background-repeat: no-repeat;
   }
   
@@ -214,7 +214,7 @@
     border-color: #e9a3ac;
     box-shadow:
       0 14px 30px -14px rgba(165, 35, 61, .38),
-      0 0 0 1.5px rgba(42, 82, 136, .28);
+      0 0 0 1.5px rgba(40, 116, 83, .28);
   }
   
   html[data-ik-season="christmas"] .ik-xmas-trim {
@@ -277,7 +277,7 @@
   }
   
   html[data-ik-season="christmas"] .ik-xmas-bulbs i:nth-child(4n+3) {
-    color: #3E6AA6;
+    color: #398766;
     animation-delay: -.9s;
   }
   
@@ -322,7 +322,7 @@
       -45deg,
       #d62839 0 7px,
       #fff 7px 14px,
-      #2A5288 14px 21px,
+      #287453 14px 21px,
       #fff 21px 28px
     );
   }
@@ -330,17 +330,17 @@
   /* Festive cart buttons on cards */
   
   html[data-ik-season="christmas"] button[aria-label="Add to cart"]:not(:disabled):hover {
-    background-color: #2A5288;
-    border-color: #2A5288;
+    background-color: #287453;
+    border-color: #287453;
     color: #fff;
   }
   
   html[data-ik-season="christmas"] .ik-xmas-card a[class*="bg-[#1e1d1b]"] {
-    background-color: #2A5288;
+    background-color: #287453;
   }
   
   html[data-ik-season="christmas"] .ik-xmas-card a[class*="bg-[#1e1d1b]"]:hover {
-    background-color: #1B3F6B;
+    background-color: #205b45;
   }
   
   /* Santa hat for logos / avatars (parent must be position: relative) */
@@ -371,7 +371,7 @@
     border-radius: 22px;
     background:
       radial-gradient(ellipse at 82% 18%, rgba(255, 235, 170, .16), transparent 42%),
-      linear-gradient(180deg, #071a33 0%, #123159 52%, #1B3F6B 100%);
+      linear-gradient(180deg, #071a33 0%, #164b3a 52%, #205b45 100%);
     box-shadow: 0 14px 38px -10px rgba(7, 26, 51, .55);
   }
   
@@ -909,7 +909,7 @@
   }
   
   html[data-ik-season="christmas"] .ik-xmas-loader-dots i:nth-child(3) {
-    background: #2A5288;
+    background: #287453;
     animation-delay: .3s;
   }
   
@@ -922,7 +922,7 @@
     font-size: 12px;
     font-weight: 600;
     letter-spacing: .06em;
-    color: #09254B;
+    color: #103e32;
   }
   
   html[data-ik-season="christmas"] .ik-xmas-confetti {
@@ -975,7 +975,7 @@
     border: 1px solid #e4bb6c;
     background:
       radial-gradient(ellipse at 90% 0, rgba(255, 224, 138, .22), transparent 50%),
-      linear-gradient(110deg, #09254B, #1B3F6B 70%, #09254B);
+      linear-gradient(110deg, #103e32, #205b45 70%, #103e32);
   }
   
   html[data-ik-season="christmas"] .ik-xmas-welcome svg {
@@ -992,7 +992,7 @@
   
   html[data-ik-season="christmas"] .ik-xmas-welcome span {
     font-size: 12px;
-    color: #E4EBF4;
+    color: #e8f1e9;
   }
   
   /* --------------------------------------------------------------------------
@@ -1082,3 +1082,31 @@
   html[data-ik-season="christmas"] .ik-xmas-card .ik-xmas-bulbs {
     top: 12px;
   }
+/* Premium seasonal finish: scoped, non-blocking and responsive. */
+html[data-ik-season="christmas"] body {
+  background-image: radial-gradient(ellipse at 0% 0%, #e4f2e9 0%, transparent 45%), radial-gradient(ellipse at 100% 0%, #fbe8e5 0%, transparent 42%);
+}
+html[data-ik-season="christmas"] .ik-xmas-sleigh {
+  width: clamp(240px, 36vw, 520px);
+  animation-duration: 36s;
+  animation-delay: 1s;
+}
+html[data-ik-season="christmas"] .ik-reindeer-leap { animation: ik-deer-hop .85s ease-in-out infinite; }
+html[data-ik-season="christmas"] :is(.ik-deer-leg-a,.ik-deer-leg-b) { transform-box: fill-box; transform-origin: top center; animation: ik-deer-gallop .65s ease-in-out infinite alternate; }
+html[data-ik-season="christmas"] .ik-deer-leg-b { animation-direction: alternate-reverse; }
+@keyframes ik-deer-hop { 50% { transform: translateY(-5px); } }
+@keyframes ik-deer-gallop { from { transform: rotate(-16deg); } to { transform: rotate(18deg); } }
+html[data-ik-season="christmas"] .ik-xmas-audio {
+  position: fixed; right: 14px; top: 36px; z-index: 10002;
+  background: #103e32; color: #fff; border: 1px solid #f1cb77;
+  border-radius: 999px; padding: 8px 13px; font-size: 12px;
+  box-shadow: 0 4px 16px #103e3240; cursor: pointer;
+}
+html[data-ik-season="christmas"] .ik-xmas-audio:focus-visible { outline: 3px solid #f1cb77; outline-offset: 3px; }
+@media (max-width:640px) {
+  html[data-ik-season="christmas"] .ik-xmas-sleigh { width: clamp(220px, 58vw, 300px); }
+}
+@media (prefers-reduced-motion:reduce) {
+  html[data-ik-season="christmas"] :is(.ik-hat-bounce,.ik-hat-spark,.ik-reindeer-leap,.ik-deer-leg-a,.ik-deer-leg-b) { animation: none !important; }
+  html[data-ik-season="christmas"] .ik-hat-spark { display:none; }
+}
