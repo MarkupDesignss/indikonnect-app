@@ -1,0 +1,108 @@
+/* ===== Animated Santa hat (bounce + sparkles) =====
+   Paste at the END of your existing christmas CSS file (must load AFTER old hat rules). */
+
+/* trim container must not clip the jump / sparkles */
+.ik-xmas-trim {
+  overflow: visible !important;
+}
+
+/* wrapper: old class (position:absolute) wins; otherwise relative */
+:where(.ik-hat-fx) {
+  position: relative;
+  display: inline-block;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* bigger hat (1.35x) */
+.ik-hat-fx {
+  scale: 1.35;
+  transform-origin: 50% 100%;
+  overflow: visible !important;
+}
+
+/* the bouncing layer: a plain span, so no old svg rules can interfere */
+.ik-hat-bounce {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 100%;
+  animation: ik-hat-jump 1.6s cubic-bezier(0.3, 0.6, 0.4, 1) infinite !important;
+  will-change: transform;
+}
+
+.ik-hat-fx__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.25));
+  animation: none !important;
+}
+
+@keyframes ik-hat-jump {
+  0% {
+    transform: translateY(0) rotate(-6deg) scale(1.1, 0.88);
+  }
+  20% {
+    transform: translateY(-22px) rotate(-14deg) scale(0.95, 1.12);
+  }
+  40% {
+    transform: translateY(-34px) rotate(12deg) scale(1);
+  }
+  60% {
+    transform: translateY(-14px) rotate(-8deg) scale(1);
+  }
+  75% {
+    transform: translateY(0) rotate(0deg) scale(1.14, 0.84);
+  }
+  88% {
+    transform: translateY(-8px) rotate(5deg) scale(0.98, 1.05);
+  }
+  100% {
+    transform: translateY(0) rotate(-6deg) scale(1.1, 0.88);
+  }
+}
+
+/* gold 4-point star sparkles */
+.ik-hat-spark {
+  position: absolute;
+  left: 50%;
+  top: 20%;
+  width: var(--size, 8px);
+  height: var(--size, 8px);
+  margin: -4px 0 0 -4px;
+  background: linear-gradient(135deg, #fffbe0, #ffd54a 60%, #ffb300);
+  clip-path: polygon(
+    50% 0,
+    62% 38%,
+    100% 50%,
+    62% 62%,
+    50% 100%,
+    38% 62%,
+    0 50%,
+    38% 38%
+  );
+  opacity: 0;
+  animation: ik-hat-spark 1.6s ease-out var(--delay, 0s) infinite;
+}
+
+@keyframes ik-hat-spark {
+  0%,
+  28% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.2) rotate(0deg);
+  }
+  40% {
+    opacity: 1;
+    transform: translate(calc(var(--dx) * 0.35), calc(var(--dy) * 0.35))
+      scale(1.3) rotate(60deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), calc(var(--dy) + 14px)) scale(0.1)
+      rotate(220deg);
+  }
+}
+
+/* NOTE: reduced-motion block intentionally removed – if your OS has
+   "animation effects" turned off it was silently killing the bounce. */

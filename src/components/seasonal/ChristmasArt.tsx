@@ -1,7 +1,7 @@
 /* Self-contained Christmas artwork (inline SVG, no assets). Every component renders nothing when CHRISTMAS_MODE is false. */
 import type { SVGProps } from "react";
 import { CHRISTMAS_MODE } from "@/config/christmas.config";
-import chismislogo from "../../../public/indiekonnect-web/images/chismas.png"
+import chismislogo from "../../../public/indiekonnect-web/images/Santa’s Sleigh Galloping Through Christmas.gif"
 
 type ArtProps = SVGProps<SVGSVGElement>;
 

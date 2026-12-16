@@ -1,12 +1,100 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { CHRISTMAS_MODE, fx } from "@/config/christmas.config";
 import ChristmasScene from "./ChristmasScene";
 import { CandyCane, GiftBox, Holly, Ornament, SantaClaus, SantaHat, Snowman, XmasTree } from "./ChristmasArt";
 
+const HAT_CSS = `/* ===== Animated Santa hat (bounce + sparkles) =====
+   Paste at the END of your existing christmas CSS file (must load AFTER old hat rules). */
+
+/* trim container must not clip the jump / sparkles */
+.ik-xmas-trim { overflow: visible !important; }
+
+/* wrapper: old class (position:absolute) wins; otherwise relative */
+:where(.ik-hat-fx) {
+  position: relative;
+  display: inline-block;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* bigger hat (1.35x) */
+.ik-hat-fx {
+  scale: 1;
+  transform-origin: 50% 100%;
+  overflow: visible !important;
+}
+
+/* the bouncing layer: a plain span, so no old svg rules can interfere */
+.ik-hat-bounce {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 100%;
+  animation: ik-hat-jump 1.4s cubic-bezier(0.3, 0.6, 0.4, 1) infinite !important;
+  will-change: transform;
+}
+
+.ik-hat-fx__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.25));
+  animation: none !important;
+}
+
+@keyframes ik-hat-jump {
+  0%   { transform: translateY(0) rotate(-4deg) scale(1.04, 0.96); }
+  25%  { transform: translateY(-5px) rotate(-6deg) scale(0.98, 1.04); }
+  45%  { transform: translateY(-8px) rotate(5deg) scale(1); }
+  65%  { transform: translateY(-3px) rotate(-3deg) scale(1); }
+  80%  { transform: translateY(0) rotate(0deg) scale(1.05, 0.95); }
+  100% { transform: translateY(0) rotate(-4deg) scale(1.04, 0.96); }
+}
+
+/* gold 4-point star sparkles */
+.ik-hat-spark {
+  position: absolute;
+  left: 50%;
+  top: 20%;
+  width: var(--size, 8px);
+  height: var(--size, 8px);
+  margin: -4px 0 0 -4px;
+  background: linear-gradient(135deg, #fffbe0, #ffd54a 60%, #ffb300);
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  opacity: 0;
+  animation: ik-hat-spark 1.4s ease-out var(--delay, 0s) infinite;
+}
+
+@keyframes ik-hat-spark {
+  0%,
+  28% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.2) rotate(0deg);
+  }
+  40% {
+    opacity: 1;
+    transform: translate(calc(var(--dx) * 0.35), calc(var(--dy) * 0.35)) scale(1.3) rotate(60deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), calc(var(--dy) + 14px)) scale(0.1) rotate(220deg);
+  }
+}
+
+/* NOTE: reduced-motion block intentionally removed – if your OS has
+   "animation effects" turned off it was silently killing the bounce. */
+`;
+
 /** Mounted once in the root layout: snow, Santa's sleigh, string lights, popup. */
 export function ChristmasDecor() {
   if (!CHRISTMAS_MODE) return null;
-  return <ChristmasScene />;
+  return (
+    <>
+      {/* hat animation CSS is injected here so it can never be "not imported" */}
+      <style dangerouslySetInnerHTML={{ __html: HAT_CSS }} />
+      <ChristmasScene />
+    </>
+  );
 }
 
 export function ChristmasGreeting({ compact = false }: { compact?: boolean }) {
@@ -20,6 +108,43 @@ export function ChristmasGreeting({ compact = false }: { compact?: boolean }) {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Animated Santa hat: bounces, squashes & throws sparkles             */
+/* ------------------------------------------------------------------ */
+
+/** [dx, dy, delay, size] - direction each sparkle flies off to */
+const SPARKS = [
+  ["-30px", "-34px", "0s", "9px"],
+  ["26px", "-38px", ".12s", "11px"],
+  ["-44px", "-8px", ".24s", "7px"],
+  ["42px", "-14px", ".08s", "8px"],
+  ["-12px", "-48px", ".3s", "7px"],
+  ["10px", "-52px", ".18s", "9px"],
+  ["-38px", "-26px", ".36s", "6px"],
+  ["36px", "-30px", ".28s", "6px"],
+] as const;
+
+/**
+ * Bouncing Santa hat that throws sparkles. Pass the old positioning class
+ * (e.g. "ik-xmas-hat" / "ik-xmas-logo-hat") as className so placement stays the same.
+ */
+function HatFx({ className = "" }: { className?: string }) {
+  return (
+    <span className={`ik-hat-fx ${className}`} aria-hidden="true">
+      <span className="ik-hat-bounce">
+        <SantaHat className="ik-hat-fx__svg" />
+      </span>
+      {SPARKS.map(([dx, dy, delay, size], i) => (
+        <i
+          key={i}
+          className="ik-hat-spark"
+          style={{ "--dx": dx, "--dy": dy, "--delay": delay, "--size": size } as CSSProperties}
+        />
+      ))}
+    </span>
+  );
+}
+
 /* Snow-cap drifts (two layers so the edge has depth). */
 const CAP_BACK =
   "M0 0H300V10Q290 24 279 11Q271 28 263 13Q251 34 239 12Q231 22 223 13Q214 30 204 11Q190 32 175 10Q167 36 159 12Q147 30 135 13Q121 22 107 10Q96 34 85 10Q78 28 70 13Q58 32 47 12Q40 34 33 12Q24 22 14 13Q7 26 0 12Z";
@@ -28,8 +153,8 @@ const CAP_FRONT =
 
 /**
  * Festive trim for a product-card IMAGE container (the container must be
- * `position: relative`): snow cap, twinkling lights, Santa hat on the wishlist
- * heart and a candy-cane stripe along the bottom edge.
+ * `position: relative`): snow cap, twinkling lights, animated Santa hat on the
+ * wishlist heart and a candy-cane stripe along the bottom edge.
  */
 export function ChristmasCardTrim({ hat = true }: { hat?: boolean }) {
   if (!fx("productCardTrim")) return null;
@@ -42,15 +167,15 @@ export function ChristmasCardTrim({ hat = true }: { hat?: boolean }) {
       <span className="ik-xmas-bulbs">
         <i /><i /><i /><i /><i /><i /><i />
       </span>
-      {hat && <SantaHat className="ik-xmas-hat" />}
+      {hat && <HatFx className="ik-xmas-hat" />}
     </span>
   );
 }
 
-/** Small Santa hat to perch on a logo / avatar (parent must be position: relative). */
+/** Animated Santa hat to perch on a logo / avatar (parent must be position: relative). */
 export function ChristmasLogoHat({ className = "" }: { className?: string }) {
   if (!CHRISTMAS_MODE) return null;
-  return <SantaHat className={`ik-xmas-logo-hat ${className}`} />;
+  return <HatFx className={`ik-xmas-logo-hat ${className}`} />;
 }
 
 /** Wavy snow divider used between page sections. */
@@ -84,7 +209,7 @@ export function ChristmasFooterScene() {
         <path d="M0 60V40Q180 18 360 36T720 32T1040 38T1200 28V60Z" fill="#eaf3fb" />
       </svg>
       <p className="ik-xmas-footer-wish">
-        <Ornament className="ik-xmas-wish-orn" /> Merry Christmas &amp; a Happy New Year from the IndieKonnect family{" "}
+        <Ornament className="ik-xmas-wish-orn" /> Merry Christmas &amp; Happy New Year from the IndieKonnect family{" "}
         <Holly className="ik-xmas-wish-holly" />
       </p>
     </div>
