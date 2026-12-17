@@ -337,44 +337,54 @@
   }
 }
 
-/* ==========================================================================
-   CHRISTMAS HERO OVERRIDE
-   Force local Navy palette even when global Christmas CSS is active.
-   Original image, animation, gold details and red accents are preserved.
-   ========================================================================== */
 
 :global(html[data-ik-season="christmas"]) .hero {
-  --navy: #09254B !important;
-  --navy-deep: #09254B !important;
-  --navy-soft: #1B3F6B !important;
+  --ik-hero-navy-900: #103e32;
+  --ik-hero-navy-800: #164b3a;
+  --ik-hero-navy-700: #205b45;
+  --ik-hero-navy-600: #287453;
+  --ik-hero-navy-500: #398766;
+  --ik-hero-navy-400: #73a88a;
+  --ik-hero-navy-300: #a4c5b0;
+  --ik-hero-navy-200: #d1e2d6;
+  --ik-hero-navy-100: #e8f1e9;
+  --ik-hero-navy-50: #f5faf5;
 
-  --emerald: #09254B !important;
+  --navy: #103e32 !important;
+  --navy-deep: #103e32 !important;
+  --navy-soft: #205b45 !important;
 
-  background: #09254B !important;
+  --emerald: #103e32 !important;
+  --ruby: #801a30 !important;
+
+  --gold-1: #f1cb77;
+  --gold-2: #d8a950;
+
+  background: #103e32 !important;
 }
 
-/* Force blue veil instead of global green seasonal veil */
+/* Evergreen Christmas background veil */
 :global(html[data-ik-season="christmas"]) .hero .veil {
   background:
     radial-gradient(
       100% 80% at 55% 110%,
-      rgba(9, 37, 75, .96) 0%,
-      rgba(9, 37, 75, 0) 67%
+      rgba(16, 62, 50, .96) 0%,
+      rgba(16, 62, 50, 0) 67%
     ),
     radial-gradient(
       65% 50% at 88% 8%,
-      rgba(128, 26, 48, .5) 0%,
-      rgba(128, 26, 48, 0) 70%
+      rgba(165, 35, 61, .5) 0%,
+      rgba(165, 35, 61, 0) 70%
     ),
     radial-gradient(
       60% 46% at 4% 96%,
-      rgba(42, 82, 136, .32) 0%,
-      rgba(42, 82, 136, 0) 70%
+      rgba(40, 116, 83, .38) 0%,
+      rgba(40, 116, 83, 0) 70%
     ),
     linear-gradient(
       180deg,
-      rgba(9, 37, 75, .86) 0%,
-      rgba(18, 49, 89, .48) 38%,
-      rgba(9, 37, 75, .96) 100%
+      rgba(16, 62, 50, .86) 0%,
+      rgba(22, 75, 58, .48) 38%,
+      rgba(16, 62, 50, .96) 100%
     ) !important;
 }

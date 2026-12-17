@@ -147,6 +147,40 @@ export function SantaClaus(props: ArtProps) {
   );
 }
 
+function Reindeer({ x, redNose = false }: { x: number; redNose?: boolean }) {
+  return (
+    <g transform={`translate(${x} 34)`}>
+      {/* legs */}
+      <path
+        d="M16 46 4 62l-6 8M24 48l-6 18 2 9M52 48l14 14 12 2M58 42l18 10 8 10"
+        stroke="#7a4a22"
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+      {/* body, neck, head */}
+      <ellipse cx="36" cy="40" rx="28" ry="15" fill="#a86b34" />
+      <path d="M50 34 64 10l14 6-14 30z" fill="#a86b34" />
+      <ellipse cx="76" cy="14" rx="15" ry="10" fill="#b87a40" />
+      <path d="M10 34 2 26l12 2z" fill="#f3dfc4" />
+      <ellipse cx="65" cy="3" rx="4" ry="8" fill="#a86b34" transform="rotate(-35 65 3)" />
+      {/* antlers */}
+      <path
+        d="M72 6 68-14l-8-8M69-8l8-10M78 6l8-16 10-4M84-6l-1-12"
+        stroke="#6b4423"
+        strokeWidth="3"
+        strokeLinecap="round"
+        fill="none"
+      />
+      <circle cx="78" cy="11" r="2.2" fill="#222" />
+      <circle cx="91" cy="16" r="4" fill={redNose ? "#ff2d3f" : "#3b2414"} />
+      <path d="M54 30 66 44" stroke="#d62839" strokeWidth="5" strokeLinecap="round" />
+      <circle cx="62" cy="40" r="3" fill="#ffd75a" />
+    </g>
+  );
+}
+
 export function SantaSleigh() {
   if (!CHRISTMAS_MODE) return null;
 
@@ -157,7 +191,7 @@ export function SantaSleigh() {
       aria-hidden="true"
       draggable={false}
       style={{
-        width: "100%",
+        width: "clamp(90px, 14vw, 160px)", // size yahan se control hoga
         height: "auto",
         display: "block",
         objectFit: "contain",

@@ -297,11 +297,14 @@ function Scene() {
                 src="/christmas/santa-sleigh.gif"
                 alt=""
                 style={{
-                  width: "100%",
+                  width: "clamp(200px, 32vw, 390px)",
+                  maxWidth: "390px",
+                  maxHeight: "215px",
                   height: "auto",
                   display: "block",
                   objectFit: "contain",
                   pointerEvents: "none",
+                  userSelect: "none",
                 }}
               />
             </div>
