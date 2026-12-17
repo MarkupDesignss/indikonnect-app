@@ -436,27 +436,28 @@ function SantaFlight() {
         right: auto;
         width: max-content;
         opacity: 1;
-        animation: ik-xmas-fast-travel 6s linear infinite alternate;
+        animation: ik-xmas-fast-travel 90s linear infinite;
         will-change: transform;
         pointer-events: none;
       }
 
       .ik-xmas-sleigh-direction {
-        animation: ik-xmas-fast-turn 12s steps(1, end) infinite;
+        animation: ik-xmas-fast-turn 90s steps(1, end) infinite;
         transform-origin: center;
         will-change: transform;
       }
 
       @keyframes ik-xmas-fast-travel {
-        from { transform: translate3d(calc(-100% - 24px), 0, 0); }
-        to { transform: translate3d(calc(100vw + 24px), 0, 0); }
+        /* 15s forward + 15s reverse + 60s off-screen wait. */
+        0%, 33.333333333%, 100% { transform: translate3d(calc(-100% - 24px), 0, 0); }
+        16.666666667% { transform: translate3d(calc(100vw + 24px), 0, 0); }
       }
 
       /* Assumes the source GIF faces right. Swap 1 and -1 if it faces left. */
       @keyframes ik-xmas-fast-turn {
         0% { transform: scaleX(1); }
-        50% { transform: scaleX(-1); }
-        100% { transform: scaleX(1); }
+        16.666666667% { transform: scaleX(-1); }
+        33.333333333%, 100% { transform: scaleX(1); }
       }
 
       @media (prefers-reduced-motion: reduce) {

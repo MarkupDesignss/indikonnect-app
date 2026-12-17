@@ -1,48 +1,65 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { fx } from "@/config/christmas.config";
 import { JINGLE_AUDIO } from "./jingleAudio";
 
-// Root layout persists during client-side navigation. A full reload resets this flag.
+// Once per document load; a hard refresh resets this module flag.
 let played = false;
+
 export default function ChristmasAudio() {
-  const [blocked, setBlocked] = useState(false);
-  const [retry, setRetry] = useState<(() => void) | null>(null);
   useEffect(() => {
-    if (played) return;
+    if (!fx("welcomeAudio") || played) return;
+
     const audio = new Audio(JINGLE_AUDIO);
-    audio.volume = .32;
+    audio.preload = "auto";
+    audio.volume = 0.32;
+    audio.loop = false;
     let active = true;
-    let pending = false;
-    const detach = () => {
-      window.removeEventListener("pointerdown", gesture);
-      window.removeEventListener("keydown", gesture);
-    };
-    const start = () => {
-      if (!active || played || pending) return;
-      pending = true;
+
+    const events = ["pointerdown", "pointerup", "touchend", "click", "keydown"] as const;
+
+    function detach() {
+      for (const event of events) {
+        window.removeEventListener(event, onGesture, true);
+      }
+    }
+
+    function start() {
+      if (!active || played) return;
+      // Call directly in the gesture handler so user activation is retained.
       void audio.play().then(() => {
-        if (!active) { audio.pause(); return; }
+        if (!active) {
+          audio.pause();
+          return;
+        }
         played = true;
-        setBlocked(false);
         detach();
-      }).catch(() => {
-        if (active && !played) setBlocked(true);
-      }).finally(() => { pending = false; });
-    };
-    function gesture(event: Event) {
+      }).catch((error: unknown) => {
+        if (!active || played) return;
+        if (error instanceof DOMException &&
+            (error.name === "NotAllowedError" || error.name === "AbortError")) return;
+        console.warn("Christmas audio playback failed:", error);
+      });
+    }
+
+    function onGesture(event: Event) {
       if (event.isTrusted) start();
     }
-    window.addEventListener("pointerdown", gesture, { passive: true });
-    window.addEventListener("keydown", gesture);
-    setRetry(() => start);
+
+    for (const event of events) {
+      window.addEventListener(event, onGesture, { capture: true, passive: true });
+    }
+
+    // Try immediately; if blocked, the next allowed interaction retries.
     start();
+
     return () => {
       active = false;
       detach();
       audio.pause();
     };
   }, []);
-  if (!blocked) return null;
-  return <button type="button" className="ik-xmas-audio" onClick={() => retry?.()} aria-label="Play twenty-second Christmas jingle">♫ Play Christmas bells</button>;
+
+  return null;
 }
