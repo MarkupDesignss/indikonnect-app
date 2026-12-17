@@ -14,16 +14,6 @@ import ScrollToTop from "@/components/common/ScrollToTop";
 export const metadata: Metadata = {
   title: CHRISTMAS_MODE ? "🎄 IndieKonnect · Merry Christmas" : "IndieKonnect",
   description: "One Nation, One Network, Endless Possibilities",
-
-  // Prevent search engine indexing until public launch
-  robots: {
-    index: false,
-    follow: false,
-    googleBot: {
-      index: false,
-      follow: false,
-    },
-  },
 };
 
 export default function RootLayout({
