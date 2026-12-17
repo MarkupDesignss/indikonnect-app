@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CHRISTMAS_MODE, fx } from "@/config/christmas.config";
 import ChristmasAudio from "./ChristmasAudio";
-import { SantaClaus, SantaSleigh } from "./ChristmasArt";
+import { SantaClaus } from "./ChristmasArt";
 
 /* -------------------------------------------------------------------------- */
 /* Snow + cursor sparkles (one shared <canvas>, pointer-events: none)          */
@@ -284,32 +284,229 @@ function SantaPopup() {
 /* Whole scene                                                                */
 /* -------------------------------------------------------------------------- */
 
+/* -------------------------------------------------------------------------- */
+/* Flying Santa with a world-space golden star trail                           */
+/* -------------------------------------------------------------------------- */
+
+type TrailStar = {
+  x: number; y: number; vx: number; vy: number;
+  life: number; maxLife: number; size: number; angle: number;
+  spin: number; color: string;
+};
+
+const TRAIL_COLORS = ["#ffd45c", "#fff4b3", "#ffffff", "#ffb83e"];
+
+function SantaFlight() {
+  const sleighRef = useRef<HTMLImageElement>(null);
+  const trailRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = trailRef.current;
+    const sleigh = sleighRef.current;
+    if (!canvas || !sleigh) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const stars: TrailStar[] = [];
+    let raf = 0;
+    let last = 0;
+    let lastX: number | null = null;
+    let emit = 0;
+    let w = 0;
+    let h = 0;
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = canvas.clientWidth;
+      h = canvas.clientHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      stars.length = 0;
+      lastX = null;
+      emit = 0;
+    };
+
+    const drawStar = (p: TrailStar) => {
+      const remaining = p.life / p.maxLife;
+      const twinkle = 0.78 + Math.sin(p.angle * 5 + p.life * 13) * 0.22;
+      const r = p.size * (0.5 + remaining * 0.5);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+      ctx.globalAlpha = Math.min(1, remaining * 2) * twinkle;
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 9;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + i * Math.PI / 5;
+        const radius = i % 2 === 0 ? r : r * 0.38;
+        const x = Math.cos(a) * radius;
+        const y = Math.sin(a) * radius;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+
+    const frame = (now: number) => {
+      const dt = Math.min(0.05, (now - (last || now)) / 1000);
+      last = now;
+      const bounds = sleigh.getBoundingClientRect();
+      const surface = canvas.getBoundingClientRect();
+      const centerX = bounds.left + bounds.width / 2;
+      const dx = lastX === null ? 0 : centerX - lastX;
+      lastX = centerX;
+      const direction = Math.sign(dx);
+      const moving = Math.abs(dx) > 0.05;
+      if (moving && bounds.width > 0 && bounds.height > 0) {
+        // The rear edge changes with the actual direction of travel.
+        const rearX = (direction > 0 ? bounds.left + bounds.width * 0.10
+          : bounds.right - bounds.width * 0.10) - surface.left;
+        const rearY = bounds.top + bounds.height * 0.62 - surface.top;
+        if (rearX > -15 && rearX < w + 15 && rearY > -15 && rearY < h + 15) {
+          emit += dt * 52;
+          while (emit >= 1 && stars.length < 110) {
+            emit -= 1;
+            const maxLife = 0.65 + Math.random() * 0.85;
+            stars.push({
+              x: rearX + (Math.random() - 0.5) * 13,
+              y: rearY + (Math.random() - 0.5) * 24,
+              vx: -direction * (12 + Math.random() * 42),
+              vy: -18 + Math.random() * 42,
+              life: maxLife, maxLife,
+              size: 2 + Math.random() * 5.5,
+              angle: Math.random() * Math.PI * 2,
+              spin: (Math.random() - 0.5) * 3,
+              color: TRAIL_COLORS[Math.floor(Math.random() * TRAIL_COLORS.length)],
+            });
+          }
+          if (stars.length >= 110) emit = 0;
+        } else emit = 0;
+      } else emit = 0;
+
+      ctx.clearRect(0, 0, w, h);
+      for (let i = stars.length - 1; i >= 0; i--) {
+        const p = stars[i];
+        p.life -= dt;
+        if (p.life <= 0) { stars.splice(i, 1); continue; }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 12 * dt;
+        p.angle += p.spin * dt;
+        drawStar(p);
+      }
+      raf = requestAnimationFrame(frame);
+    };
+
+    const sync = () => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      last = 0;
+      lastX = null;
+      emit = 0;
+      stars.length = 0;
+      ctx.clearRect(0, 0, w, h);
+      if (!motion.matches && !document.hidden) raf = requestAnimationFrame(frame);
+    };
+
+    resize();
+    sync();
+    window.addEventListener("resize", resize);
+    document.addEventListener("visibilitychange", sync);
+    motion.addEventListener("change", sync);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", sync);
+      motion.removeEventListener("change", sync);
+    };
+  }, []);
+
+  return (
+    <div className="ik-xmas-sky" aria-hidden="true">
+      <style>{`
+      .ik-xmas-sky .ik-xmas-sleigh.ik-xmas-sleigh-fast-loop {
+        position: absolute;
+        left: 0;
+        right: auto;
+        width: max-content;
+        opacity: 1;
+        animation: ik-xmas-fast-travel 6s linear infinite alternate;
+        will-change: transform;
+        pointer-events: none;
+      }
+
+      .ik-xmas-sleigh-direction {
+        animation: ik-xmas-fast-turn 12s steps(1, end) infinite;
+        transform-origin: center;
+        will-change: transform;
+      }
+
+      @keyframes ik-xmas-fast-travel {
+        from { transform: translate3d(calc(-100% - 24px), 0, 0); }
+        to { transform: translate3d(calc(100vw + 24px), 0, 0); }
+      }
+
+      /* Assumes the source GIF faces right. Swap 1 and -1 if it faces left. */
+      @keyframes ik-xmas-fast-turn {
+        0% { transform: scaleX(1); }
+        50% { transform: scaleX(-1); }
+        100% { transform: scaleX(1); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .ik-xmas-sky .ik-xmas-sleigh.ik-xmas-sleigh-fast-loop {
+          animation: none;
+          display: none;
+        }
+        .ik-xmas-sleigh-direction { animation: none; }
+      }
+    `}</style>
+      <canvas
+        ref={trailRef}
+        aria-hidden="true"
+        style={{
+          position: "fixed", inset: 0, width: "100%", height: "100%",
+          display: "block", pointerEvents: "none", userSelect: "none",
+        }}
+      />
+      <div className="ik-xmas-sleigh ik-xmas-sleigh-fast-loop">
+        <div className="ik-xmas-sleigh-direction">
+          <div className="ik-xmas-sleigh-bob">
+            <img
+              ref={sleighRef}
+              src="/christmas/santa-sleigh.gif"
+              alt=""
+              style={{
+                width: "clamp(200px, 32vw, 390px)",
+                maxWidth: "450px",
+                maxHeight: "400px",
+                height: "auto",
+                display: "block",
+                objectFit: "contain",
+                pointerEvents: "none",
+                userSelect: "none",
+              }}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Scene() {
   return (
     <div className="ik-xmas-scene">
       {fx("welcomeAudio") && <ChristmasAudio />}
       {fx("lights") && <Lights />}
       {fx("santaSleigh") && (
-        <div className="ik-xmas-sky" aria-hidden="true">
-          <div className="ik-xmas-sleigh">
-            <div className="ik-xmas-sleigh-bob">
-              <img
-                src="/christmas/santa-sleigh.gif"
-                alt=""
-                style={{
-                  width: "clamp(200px, 32vw, 390px)",
-                  maxWidth: "390px",
-                  maxHeight: "215px",
-                  height: "auto",
-                  display: "block",
-                  objectFit: "contain",
-                  pointerEvents: "none",
-                  userSelect: "none",
-                }}
-              />
-            </div>
-          </div>
-        </div>
+        <SantaFlight />
       )}
       {(fx("snow") || fx("cursorSparkles")) && <SnowCanvas />}
       {fx("santaPopup") && <SantaPopup />}
