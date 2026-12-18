@@ -66,6 +66,30 @@ export interface ExpandDistributorGenealogyResponse {
   };
 }
 
+export interface DistributorBinarySearchRequest {
+  query: string;
+}
+
+export interface DistributorBinarySearchPathNode {
+  ba_id: string | null;
+  member_id: number;
+  binary_side: number | null;
+  global_level: number | null;
+}
+
+export interface DistributorBinarySearchResponse {
+  success: boolean;
+  found: boolean;
+  search_complete: boolean;
+  message?: string;
+  matched_by?: "ba_id" | "name" | string | null;
+  global_level?: number | null;
+  data: GenealogyMember[];
+  path?: DistributorBinarySearchPathNode[];
+  total: number;
+  next_cursor?: string | null;
+}
+
 export interface GenealogyReferral {
   member_id: number;
   ba_id: string;
@@ -113,6 +137,17 @@ export const distributorGenealogyApi = baseApi.injectEndpoints({
         body,
       }),
     }),
+    searchDistributorBinaryTree: builder.query<
+      DistributorBinarySearchResponse,
+      DistributorBinarySearchRequest
+    >({
+      query: ({ query }) => ({
+        url: "/distributor/genealogy/binary-search",
+        method: "GET",
+        params: { query: query.trim() },
+      }),
+      keepUnusedDataFor: 0,
+    }),
     getDistributorMyReferrals: builder.query<
       DistributorReferralsResponse,
       void
@@ -128,6 +163,8 @@ export const distributorGenealogyApi = baseApi.injectEndpoints({
 export const {
   useGetDistributorGenealogyTreeQuery,
   useExpandDistributorGenealogyTreeMutation,
+  useSearchDistributorBinaryTreeQuery,
+  useLazySearchDistributorBinaryTreeQuery,
   useGetDistributorMyReferralsQuery,
 } = distributorGenealogyApi;
 

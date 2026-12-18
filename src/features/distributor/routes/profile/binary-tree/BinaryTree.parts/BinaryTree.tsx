@@ -24,6 +24,7 @@ import {
 import {
   useGetDistributorGenealogyTreeQuery,
   useExpandDistributorGenealogyTreeMutation,
+  useSearchDistributorBinaryTreeQuery,
   type GenealogyMember,
   type DistributorGenealogyResponse,
 } from "@/lib/redux/api/distributor/distributorGenealogyApi";
@@ -36,6 +37,8 @@ type ExpansionCache = {
   source: DistributorGenealogyResponse;
   rows: GenealogyMember[];
   completed: ReadonlySet<string>;
+  // Search results can be deeper than the currently loaded tree.
+  searchRootIds?: ReadonlySet<string>;
 };
 type ExpansionOperation = {
   source: DistributorGenealogyResponse;
@@ -61,6 +64,28 @@ import { TreeNodeView } from "@/features/distributor/routes/profile/binary-tree/
 // or display_ba_id as an internal key, and never send a synthetic BA ID to Ignite.
 const EXPANSION_DEPTH = 5;
 const INITIAL_DEPTH = 5;
+const SEARCH_DEBOUNCE_MS = 350;
+
+function getBinarySearchErrorDetails(error: unknown): {
+  message: string | undefined;
+  status: number | undefined;
+} {
+  if (!error || typeof error !== "object") {
+    return { message: undefined, status: undefined };
+  }
+
+  const status = "status" in error && typeof error.status === "number"
+    ? error.status
+    : undefined;
+  const payload = "data" in error ? error.data : undefined;
+  const message =
+    payload && typeof payload === "object" &&
+    "message" in payload && typeof payload.message === "string"
+      ? payload.message.trim() || undefined
+      : undefined;
+
+  return { message, status };
+}
 
 type MemberTreeNode = {
   member: GenealogyMember;
@@ -307,8 +332,42 @@ export const BinaryTree = () => {
   const [branchHistory, setBranchHistory] = useState<string[]>([]);
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchError, setSearchError] = useState("");
+  const pendingSearchExpansionRef = useRef<{
+    source: DistributorGenealogyResponse;
+    id: string;
+  } | null>(null);
+
+  const trimmedSearchQuery = searchQuery.trim();
+  const searchReady = Boolean(
+    searchOpen && trimmedSearchQuery && trimmedSearchQuery === debouncedSearchQuery,
+  );
+
+  // The same search endpoint accepts a member's full name or BA ID (including TC suffix).
+  // Keep currentData rather than data so an older request cannot replace a newer query.
+  const {
+    currentData: binarySearchResponse,
+    isFetching: isBinarySearching,
+    isError: isBinarySearchError,
+    error: binarySearchError,
+    refetch: refetchBinarySearch,
+  } = useSearchDistributorBinaryTreeQuery(
+    { query: debouncedSearchQuery },
+    { skip: !searchReady, refetchOnMountOrArgChange: true },
+  );
+
+  useEffect(() => {
+    if (!searchOpen || !trimmedSearchQuery) {
+      setDebouncedSearchQuery("");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedSearchQuery(trimmedSearchQuery);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [trimmedSearchQuery, searchOpen]);
 
   // TC dropdown state.
   const [rootDropdownOpen, setRootDropdownOpen] = useState(false);
@@ -453,21 +512,33 @@ export const BinaryTree = () => {
 
     if (!tree) return index;
 
-    const stack = [tree];
+    const visit = (root: MemberTreeNode) => {
+      const stack = [root];
+      while (stack.length) {
+        const node = stack.pop()!;
+        const id = memberKey(node.member);
+        if (index.has(id)) continue;
+        index.set(id, node);
+        if (node.right) stack.push(node.right);
+        if (node.left) stack.push(node.left);
+      }
+    };
 
-    while (stack.length) {
-      const node = stack.pop()!;
+    visit(tree);
 
-      if (index.has(memberKey(node.member))) continue;
-
-      index.set(memberKey(node.member), node);
-
-      if (node.right) stack.push(node.right);
-      if (node.left) stack.push(node.left);
+    // Index only genuine search-result roots returned by the authenticated API.
+    // If the intervening ancestors are not loaded, render the result as a focused
+    // branch without inventing parent records or changing the main tree topology.
+    if (data && currentCache?.searchRootIds?.size) {
+      const rows = data.rows ?? [];
+      const byId = new Map(rows.map((member) => [memberKey(member), member]));
+      for (const id of currentCache.searchRootIds) {
+        const member = byId.get(id);
+        if (member && !index.has(id)) visit(buildGenealogyTree(member, rows));
+      }
     }
-
     return index;
-  }, [tree]);
+  }, [tree, data, currentCache]);
 
   const currentRootId =
     activeRootId && nodesById.has(activeRootId)
@@ -586,6 +657,7 @@ export const BinaryTree = () => {
             source: response,
             rows: Array.from(members.values()),
             completed: new Set(completed),
+            searchRootIds: currentCache?.searchRootIds,
           });
         }
         if (operationRef.current !== operation) return;
@@ -613,7 +685,7 @@ export const BinaryTree = () => {
         }
       }
     },
-    [response, data, nodesById, completedExpansions, expandTree, isFetching],
+    [response, data, nodesById, completedExpansions, currentCache, expandTree, isFetching],
   );
 
   // The initial query currently has no argument. If the backend still defaults
@@ -640,39 +712,47 @@ export const BinaryTree = () => {
   // SEARCH: NAME + BA ID
   // --------------------------------------------------
 
+  const searchLoading = Boolean(
+    searchOpen && trimmedSearchQuery && (!searchReady || isBinarySearching || (!binarySearchResponse && !isBinarySearchError)),
+  );
+  const searchFailed = Boolean(
+    searchReady && !searchLoading && (isBinarySearchError || binarySearchResponse?.success === false),
+  );
+
+  const searchErrorDetails = getBinarySearchErrorDetails(binarySearchError);
+  const searchBackendMessage = isBinarySearchError
+    ? searchErrorDetails.message
+    : binarySearchResponse?.success === false
+      ? binarySearchResponse.message
+      : undefined;
+
+  const searchSuggestion = Boolean(
+    searchFailed &&
+    searchBackendMessage &&
+    (
+      searchErrorDetails.status === 400 ||
+      searchErrorDetails.status === 422 ||
+      /full name or BA ID|more specific search/i.test(searchBackendMessage)
+    ),
+  );
+
+  const searchFailureMessage = searchBackendMessage || "Unable to search members. Please try again.";
+
   const searchResults = useMemo(() => {
-    const query = normalizeSearch(searchQuery);
-
-    if (!query) return [];
-
-    const allNodes = [...nodesById.values()];
-
-    const results = allNodes.filter((node) => {
-      const name = normalizeSearch(memberName(node.member));
-      const baId = normalizeSearch(node.member.ba_id || "");
-
-      return name.includes(query) || baId.includes(query) || memberKey(node.member).includes(query);
-    });
-
-    // Exact BA ID first, then exact name, then partial matches.
-    return results
-      .sort((a, b) => {
-        const aId = normalizeSearch(a.member.ba_id || "");
-        const bId = normalizeSearch(b.member.ba_id || "");
-        const aName = normalizeSearch(memberName(a.member));
-        const bName = normalizeSearch(memberName(b.member));
-
-        const aPriority = aId === query ? 0 : aName === query ? 1 : 2;
-        const bPriority = bId === query ? 0 : bName === query ? 1 : 2;
-
-        if (aPriority !== bPriority) {
-          return aPriority - bPriority;
-        }
-
-        return aName.localeCompare(bName);
-      })
-      .slice(0, 60);
-  }, [nodesById, searchQuery]);
+    if (!searchReady || searchLoading || searchFailed || !binarySearchResponse?.success || !binarySearchResponse.found) return [];
+    const query = normalizeSearch(trimmedSearchQuery);
+    const members = Array.isArray(binarySearchResponse.data) ? binarySearchResponse.data : [];
+    const unique = new Map<string, GenealogyMember>();
+    for (const member of members) {
+      // Retain server masking; do not make external identities searchable locally.
+      if (member.member_id != null && !isExternalMember(member)) unique.set(memberKey(member), member);
+    }
+    const priority = (member: GenealogyMember) =>
+      normalizeSearch(member.ba_id) === query ? 0 : normalizeSearch(memberName(member)) === query ? 1 : 2;
+    return Array.from(unique.values()).sort((a, b) =>
+      priority(a) - priority(b) || memberName(a).localeCompare(memberName(b)) || a.ba_id.localeCompare(b.ba_id),
+    );
+  }, [searchReady, searchLoading, searchFailed, binarySearchResponse, trimmedSearchQuery]);
 
   // --------------------------------------------------
   // CLOSE SEARCH DROPDOWN
@@ -751,6 +831,7 @@ export const BinaryTree = () => {
         return;
       }
 
+      pendingSearchExpansionRef.current = null;
       setSearchError("");
       setSearchQuery("");
       setSearchOpen(false);
@@ -774,10 +855,79 @@ export const BinaryTree = () => {
   );
 
   // --------------------------------------------------
+  // OPEN A BACKEND SEARCH RESULT (including unloaded deeper levels)
+  // --------------------------------------------------
+
+  const openSearchResult = useCallback((member: GenealogyMember) => {
+    if (!response?.data || !data || operationRef.current || isFetching || isExternalMember(member)) return;
+    const id = memberKey(member);
+    const original = response.data;
+    const previousMember = nodesById.get(id)?.member;
+    const globalLevel = member.global_level ?? previousMember?.global_level ?? previousMember?.level ?? member.level;
+    const selected: GenealogyMember = {
+      ...previousMember,
+      ...member,
+      level: globalLevel,
+      global_level: globalLevel,
+    };
+
+    setExpansionCache((previous) => {
+      const cache = previous?.source === response ? previous : null;
+      const members = new Map<string, GenealogyMember>();
+      for (const row of cache?.rows ?? original.rows ?? []) members.set(memberKey(row), row);
+      const rootId = memberKey(original.root);
+      if (!members.has(rootId)) members.set(rootId, original.root);
+      members.set(id, selected);
+      const searchRootIds = new Set(cache?.searchRootIds ?? []);
+      searchRootIds.add(id);
+      return {
+        source: response,
+        rows: Array.from(members.values()),
+        completed: cache?.completed ?? EMPTY_COMPLETED,
+        searchRootIds,
+      };
+    });
+
+    pendingSearchExpansionRef.current = { source: response, id };
+    if (currentRootId && id !== currentRootId) {
+      setBranchHistory((history) => [...history, currentRootId]);
+    }
+    setActiveRootId(id);
+    setSearchError("");
+    setExpansionStatus("");
+    setSearchQuery("");
+    setSearchOpen(false);
+    setRootDropdownOpen(false);
+    setCollapsed(false);
+    setZoom(DEFAULT_ZOOM);
+    setContentSize({ w: 0, h: 0 });
+    centerTreeInViewport();
+  }, [response, data, nodesById, currentRootId, isFetching, centerTreeInViewport]);
+
+  // Wait until the real result has entered the index, then reuse the existing
+  // token-based expansion handler. A leaf result needs no expansion request.
+  useEffect(() => {
+    const pending = pendingSearchExpansionRef.current;
+    if (!pending) return;
+    if (pending.source !== response) {
+      pendingSearchExpansionRef.current = null;
+      return;
+    }
+    if (currentRootId !== pending.id || isFetching || operationRef.current) return;
+    const target = nodesById.get(pending.id);
+    if (!target) return;
+    pendingSearchExpansionRef.current = null;
+    if (canRequestExpansion(target.member) && !completedExpansions.has(pending.id)) {
+      void runExpansion(pending.id);
+    }
+  }, [response, currentRootId, nodesById, completedExpansions, isFetching, runExpansion]);
+
+  // --------------------------------------------------
   // BACK NAVIGATION
   // --------------------------------------------------
 
   const goBackBranch = () => {
+    pendingSearchExpansionRef.current = null;
     const previous = branchHistory[branchHistory.length - 1];
     if (!previous) return;
 
@@ -793,6 +943,7 @@ export const BinaryTree = () => {
   // --------------------------------------------------
 
   const showFullTree = () => {
+    pendingSearchExpansionRef.current = null;
     setActiveRootId(null);
     setBranchHistory([]);
     setSearchQuery("");
@@ -1158,8 +1309,8 @@ export const BinaryTree = () => {
           </div>
 
           <p className="mb-3 text-[12px] leading-5 text-[#667B96]">
-            Search across {nodesById.size} loaded nodes. Expand branches to load
-            additional members before searching deeper levels.
+            Search your network by member name or BA ID, including deeper levels.
+            Select a result to open their branch.
           </p>
 
           <div className="flex flex-wrap items-center gap-2.5">
@@ -1296,32 +1447,23 @@ export const BinaryTree = () => {
                   onKeyDown={(event) => {
                     if (event.key === "Enter") {
                       event.preventDefault();
-                      const query = normalizeSearch(searchQuery);
-                      if (!query) return;
-
-                      const exactBAId = [...nodesById.values()].find(
-                        (node) =>
-                          normalizeSearch(node.member.ba_id || "") === query,
-                      );
-
-                      const exactName = [...nodesById.values()].find(
-                        (node) =>
-                          normalizeSearch(memberName(node.member)) === query,
-                      );
-
-                      const match = exactBAId || exactName || searchResults[0];
-
-                      if (match) {
-                        openBranch(memberKey(match.member));
-                      } else {
-                        setSearchError("Member not found in the loaded tree.");
-                      }
+                      if (!trimmedSearchQuery) return;
+                      setSearchOpen(true);
+                      setDebouncedSearchQuery(trimmedSearchQuery);
+                      if (!searchReady || searchLoading || searchFailed) return;
+                      const query = normalizeSearch(trimmedSearchQuery);
+                      const exactBAId = searchResults.find((member) => normalizeSearch(member.ba_id) === query);
+                      const exactNames = searchResults.filter((member) => normalizeSearch(memberName(member)) === query);
+                      const match = exactBAId || (exactNames.length === 1 ? exactNames[0] : undefined) || (searchResults.length === 1 ? searchResults[0] : undefined);
+                      if (match) openSearchResult(match);
                     }
 
                     if (event.key === "Escape") {
                       setSearchOpen(false);
                     }
                   }}
+                  autoComplete="off"
+                  aria-expanded={searchOpen && Boolean(trimmedSearchQuery)}
                   placeholder="Search member name or BA ID..."
                   aria-label="Search member name or BA ID across all levels"
                   className="w-full min-w-0 bg-transparent text-[13px] font-semibold text-[#1D3557] outline-none placeholder:font-normal placeholder:text-[#8FA0B7]"
@@ -1343,56 +1485,74 @@ export const BinaryTree = () => {
                 )}
               </div>
 
-              {searchOpen && searchQuery.trim() && (
-                <div className="absolute left-0 right-0 top-[62px] z-[100] max-h-[400px] overflow-y-auto overscroll-contain rounded-[16px] border border-[#D9E6F5] bg-white p-2 shadow-[0_20px_50px_rgba(18,43,83,.18)]">
-                  {searchResults.length > 0 ? (
-                    <div className="space-y-1">
-                      {searchResults.map((node) => {
-                        const displayName = memberName(node.member);
-                        const memberBAId = node.member.ba_id || `Hidden · Member ${memberKey(node.member)}`;
-
-                        return (
-                          <button
-                            key={memberKey(node.member)}
-                            type="button"
-                            onClick={() => openBranch(memberKey(node.member))}
-                            className="flex w-full items-center justify-between gap-3 rounded-[10px] px-3.5 py-3 text-left transition-colors hover:bg-[#EFF5FF] active:bg-[#E4EEFC]"
-                          >
-                            <span className="min-w-0 flex-1">
-                              <span
-                                className="block truncate text-[13px] font-bold leading-5 text-[#172C4D]"
-                                title={displayName}
-                              >
-                                {displayName}
-                              </span>
-
-                              <span
-                                className="mt-1 block break-all text-[10px] font-semibold tracking-[.02em] text-[#3268C8]"
-                                title={memberBAId}
-                              >
-                                {memberBAId}
-                              </span>
-                            </span>
-                          </button>
-                        );
-                      })}
+              {searchOpen && trimmedSearchQuery && (
+                <div className="absolute left-0 right-0 top-[62px] z-[100] max-h-[420px] overflow-y-auto overscroll-contain rounded-[16px] border border-[#D9E6F5] bg-white p-2 shadow-[0_20px_50px_rgba(18,43,83,.18)]">
+                  {searchLoading ? (
+                    <div role="status" className="flex items-center justify-center gap-2 px-3 py-6 text-[12px] font-semibold text-[#3268C8]">
+                      <Loader2 size={17} className="animate-spin" /> Searching members...
                     </div>
+                  ) : searchSuggestion ? (
+                    <div role="status" className="flex items-start gap-2.5 rounded-[10px] bg-[#EFF5FF] px-3 py-3.5">
+                      <Search size={17} className="mt-0.5 shrink-0 text-[#3268C8]" />
+                      <p className="text-[12px] font-medium leading-5 text-[#244269]">
+                        {searchFailureMessage}
+                      </p>
+                    </div>
+                  ) : searchFailed ? (
+                    <div role="alert" className="px-3 py-5 text-center">
+                      <AlertCircle size={20} className="mx-auto text-red-500" />
+                      <p className="mt-2 text-[12px] font-semibold text-[#475569]">{searchFailureMessage}</p>
+                      <button type="button" onClick={() => void refetchBinarySearch()} className="mt-3 rounded-lg border border-[#D9E6F5] px-3 py-1.5 text-[12px] font-bold text-[#3268C8] hover:bg-[#EFF5FF]">Retry</button>
+                    </div>
+                  ) : searchResults.length > 0 ? (
+                    <>
+                      <div className="mb-1 border-b border-[#EDF1F6] px-3 py-2 text-[11px] font-semibold text-[#64748b]" role="status">
+                        {searchResults.length} {searchResults.length === 1 ? "member" : "members"} found
+                      </div>
+                      <div className="space-y-1">
+                        {searchResults.map((member) => {
+                          const displayName = memberName(member);
+                          const memberBAId = member.ba_id;
+                          const globalLevel = member.global_level ?? (searchResults.length === 1 ? binarySearchResponse?.global_level : null);
+                          return (
+                            <button
+                              key={memberKey(member)}
+                              type="button"
+                              disabled={Boolean(expandingId) || isFetching}
+                              onClick={() => openSearchResult(member)}
+                              className="flex w-full items-center justify-between gap-2 rounded-[10px] px-3 py-3 text-left transition-colors hover:bg-[#EFF5FF] active:bg-[#E4EEFC] disabled:cursor-wait disabled:opacity-50"
+                            >
+                              <span className="min-w-0 flex-1">
+                                <span className="block break-words text-[13px] font-bold leading-5 text-[#172C4D]" title={displayName}>
+                                  {displayName}
+                                </span>
+                                <span className="mt-1 block break-all text-[11px] font-semibold tracking-[.02em] text-[#3268C8]" title={memberBAId}>
+                                  BA ID: {memberBAId}
+                                </span>
+                                <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-[#64748b]">
+                                  {member.tc_label && <span className="rounded bg-[#E8F0FC] px-1.5 py-0.5 font-semibold text-[#244269]">{member.tc_label}</span>}
+                                  {globalLevel != null && <span>Level {globalLevel}</span>}
+                                </span>
+                              </span>
+                              <Network size={15} className="shrink-0 text-[#3268C8]" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
                   ) : (
-                    <div className="px-3 py-5 text-center">
+                    <div className="px-3 py-5 text-center" role="status">
                       <Search size={20} className="mx-auto text-[#A0AEC0]" />
                       <p className="mt-2 text-[12px] font-semibold text-[#475569]">
-                        No matching member found
+                        {binarySearchResponse?.search_complete === false ? "No match in the current search results" : "No matching member found"}
                       </p>
-                      <p className="mt-1 text-[10px] text-[#94A3B8]">
-                        Try searching with another name or BA ID.
-                      </p>
+                      <p className="mt-1 text-[11px] text-[#64748b]">Try searching with another name or BA ID.</p>
                     </div>
                   )}
 
-                  {searchResults.length === 60 && (
-                    <div className="mt-1 border-t border-[#EDF1F6] px-3 py-2.5 text-center text-[10px] text-[#64748b]">
-                      Showing first 60 matches. Type more characters to narrow
-                      results.
+                  {!searchLoading && !searchFailed && (binarySearchResponse?.next_cursor || binarySearchResponse?.search_complete === false || (binarySearchResponse?.total ?? 0) > searchResults.length) && (
+                    <div className="mt-1 border-t border-[#EDF1F6] px-3 py-2.5 text-center text-[11px] text-[#64748b]">
+                      More results may be available. Enter a more specific name or BA ID.
                     </div>
                   )}
                 </div>
