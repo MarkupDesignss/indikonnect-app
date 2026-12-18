@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useGetDistributorMyReferralsQuery } from "@/lib/redux/api/distributor/distributorGenealogyApi";
 import { Users, UserPlus, Network, Wallet, Search, Inbox, RefreshCw, Loader2, AlertCircle, Copy, Check, X, ChevronDown, SlidersHorizontal, UserRound } from "lucide-react";
 
@@ -13,10 +13,11 @@ const INDIGO = "#3955A6";
 // Helpers
 // --------------------------------------------------
 const formatNumber = (value: string | number | null | undefined) => {
-  const number = Number(value ?? 0);
+  if (value == null || String(value).trim() === "") return "—";
+  const number = Number(value);
   return Number.isFinite(number)
     ? number.toLocaleString("en-IN", { maximumFractionDigits: 2 })
-    : "0";
+    : "—";
 };
 
 const formatDate = (value: string | null) => {
@@ -83,6 +84,8 @@ function CopyButton({ value }: { value: string }) {
 // Component
 // --------------------------------------------------
 const Referral = () => {
+  const [page, setPage] = useState(1);
+  const perPage = 20;
   const [searchQuery, setSearchQuery] = useState("");
   const [sideFilter, setSideFilter] = useState<"all" | "1" | "2">("all");
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "name">("newest");
@@ -92,12 +95,18 @@ const Referral = () => {
   // My Referrals API
   // --------------------------------------------------
   const {
-    data: response,
+    currentData: response,
     isLoading,
     isFetching,
     isError,
     refetch,
-  } = useGetDistributorMyReferralsQuery();
+  } = useGetDistributorMyReferralsQuery({ page, per_page: perPage });
+  const lastPage = Math.max(1, response?.pagination?.last_page ?? 1);
+  const currentPage = response?.pagination?.current_page ?? page;
+  const busy = isFetching || isLoading;
+  useEffect(() => {
+    if (response && page > lastPage) setPage(lastPage);
+  }, [response, page, lastPage]);
 
   // API response:
   // {
@@ -105,8 +114,23 @@ const Referral = () => {
   //   data: [...referrals],
   //   pagination: { total, per_page, current_page, last_page }
   // }
-  const referrals = response?.data ?? [];
-  const totalReferrals = response?.pagination?.total ?? referrals.length;
+  // Extend the existing API type locally without changing the Redux endpoint.
+  const summary = (response as (typeof response & {
+    summary?: {
+      direct_referrals: number;
+      left_position: number;
+      right_position: number;
+      unresolved_position: number;
+      total_cv: string | number | null;
+      cv_complete: boolean;
+      cv_unavailable_count: number;
+    };
+  }))?.summary;
+  const referrals = useMemo(() => (response?.data ?? []).map((member) => ({
+    ...member,
+    network_side: (member as typeof member & { network_side?: number | null }).network_side ?? null,
+  })), [response?.data]);
+  const totalReferrals = summary?.direct_referrals ?? response?.pagination?.total ?? null;
 
   // --------------------------------------------------
   // Search / Filter
@@ -122,7 +146,7 @@ const Referral = () => {
           String(member.member_id).includes(query);
         return (
           matchesText &&
-          (sideFilter === "all" || String(member.binary_side) === sideFilter)
+          (sideFilter === "all" || String(member.network_side) === sideFilter)
         );
       })
       .slice()
@@ -140,16 +164,12 @@ const Referral = () => {
   // --------------------------------------------------
   // Stats
   // --------------------------------------------------
-  const leftPositionCount = referrals.filter(
-    (member) => member.binary_side === 1,
-  ).length;
-  const rightPositionCount = referrals.filter(
-    (member) => member.binary_side === 2,
-  ).length;
-  const totalCV = referrals.reduce(
-    (total, member) => total + Number(member.cv || 0),
-    0,
-  );
+  const leftPositionCount = summary?.left_position;
+  const rightPositionCount = summary?.right_position;
+  const rawCV = summary?.total_cv;
+  const totalCV = summary?.cv_complete === true && rawCV != null &&
+    String(rawCV).trim() !== "" && Number.isFinite(Number(rawCV))
+    ? Number(rawCV) : null;
   const stats = [
     {
       label: "Direct Referrals",
@@ -181,7 +201,7 @@ const Referral = () => {
       color: BRASS,
       bg: "#FBF4E8",
       icon: Wallet,
-      helper: "Across listed referrals",
+      helper: totalCV === null ? "Complete CV unavailable" : "Across all direct referrals",
     },
   ];
 
@@ -255,7 +275,7 @@ const Referral = () => {
                   {label}
                 </p>
                 <p className="mt-2 break-all text-[23px] font-black leading-none tracking-[-0.045em] text-[#15233B] sm:text-[29px]">
-                  {isLoading ? "···" : value}
+                  {isLoading ? "···" : isError ? "—" : value}
                 </p>
               </div>
               <span
@@ -280,7 +300,7 @@ const Referral = () => {
               Find a referral
             </h2>
             <p className="mt-1 text-[12px] leading-5 text-[#75839A]">
-              Search by member name, BA ID or member ID.
+              Search loaded referrals by member name, BA ID or member ID.
             </p>
           </div>
           <button
@@ -365,7 +385,7 @@ const Referral = () => {
                 />
               </span>
             </label>
-            
+
           </div>
         )}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#EDF0F6] pt-4">
@@ -376,7 +396,7 @@ const Referral = () => {
             </strong>{" "}
             of{" "}
             <strong className="text-[#183763]">
-              {isLoading ? "…" : totalReferrals}
+              {isLoading ? "…" : formatNumber(totalReferrals)}
             </strong>{" "}
             direct referrals
           </p>
@@ -392,6 +412,11 @@ const Referral = () => {
         </div>
       </section>
 
+      {(response?.pagination?.last_page ?? 1) > 1 && (
+        <p className="text-[12px] text-[#75839A]">
+          Search, filters and sorting apply to the current page. Summary cards include all referrals.
+        </p>
+      )}
       {/* Referral List */}
       <section className={`${cardStyle} overflow-hidden`}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EBEFF5] px-4 py-4 sm:px-5">
@@ -409,7 +434,7 @@ const Referral = () => {
         </div>
 
         {/* Loading */}
-        {isLoading ? (
+        {busy && !response ? (
           <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 p-6">
             <Loader2 size={28} className="animate-spin text-[#375E99]" />
             <p className="text-[13px] text-[#78879B]">
@@ -417,174 +442,186 @@ const Referral = () => {
             </p>
           </div>
         ) : /* Error */
-        isError ? (
-          <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 p-6 text-center">
-            <span className="rounded-2xl bg-[#FFF1EE] p-3 text-[#C1493D]">
-              <AlertCircle size={25} />
-            </span>
-            <h3 className="font-bold text-[#263550]">
-              Unable to load referrals
-            </h3>
-            <p className="text-[12px] text-[#7B889C]">
-              Please check your connection and try again.
-            </p>
-            <button onClick={() => void refetch()} className={smallButton}>
-              <RefreshCw size={15} /> Try again
-            </button>
-          </div>
-        ) : /* Empty / No Results */
-        filteredReferrals.length === 0 ? (
-          <div className="flex min-h-[280px] flex-col items-center justify-center gap-3 p-6 text-center">
-            <span className="rounded-2xl bg-[#F0F4FA] p-4 text-[#6C82A3]">
-              <Inbox size={29} />
-            </span>
-            <h3 className="text-[16px] font-bold text-[#263550]">
-              {hasFilters ? "No matching referrals" : "No referrals yet"}
-            </h3>
-            <p className="max-w-sm text-[12px] leading-5 text-[#7B889C]">
-              {hasFilters
-                ? "Try another name, BA ID or leg filter."
-                : "Your direct referrals will appear here when they become available."}
-            </p>
-            {hasFilters && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className={smallButton}
-              >
-                Clear filters
+          isError ? (
+            <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 p-6 text-center">
+              <span className="rounded-2xl bg-[#FFF1EE] p-3 text-[#C1493D]">
+                <AlertCircle size={25} />
+              </span>
+              <h3 className="font-bold text-[#263550]">
+                Unable to load referrals
+              </h3>
+              <p className="text-[12px] text-[#7B889C]">
+                Please check your connection and try again.
+              </p>
+              <button onClick={() => void refetch()} className={smallButton}>
+                <RefreshCw size={15} /> Try again
               </button>
-            )}
-          </div>
-        ) : (
-          <>
-            {/* Mobile Referral Cards */}
-            <div className="grid gap-3 bg-[#F8FAFE] p-3 md:hidden">
-              {filteredReferrals.map((member) => (
-                <article
-                  key={member.member_id}
-                  className="min-w-0 rounded-2xl border border-[#E2E8F1] bg-white p-4 shadow-sm"
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EAF0F9] text-[#375B8B]">
-                      <UserRound size={21} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="break-words text-[14px] font-black text-[#172A47]">
-                        {member.full_name || "Member"}
-                      </p>
-                      <div className="mt-1 flex items-center gap-1">
-                        <span className="break-all text-[11px] font-bold text-[#4566A2]">
-                          {member.ba_id || "—"}
-                        </span>
-                        <CopyButton value={member.ba_id || ""} />
-                      </div>
-                    </div>
-                    <PositionPill side={member.binary_side} />
-                  </div>
-                  <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-[#F7F9FD] p-3">
-                    <div>
-                      <p className="text-[10px] text-[#8793A7]">CV</p>
-                      <p className="mt-1 text-[17px] font-black text-[#1E8860]">
-                        {formatNumber(member.cv)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] text-[#8793A7]">Level</p>
-                      <p className="mt-1 text-[17px] font-black text-[#203657]">
-                        {member.level ?? "—"}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-3 grid gap-2 text-[11px]">
-                    <div className="flex justify-between gap-3">
-                      <span className="text-[#8693A6]">Rank</span>
-                      <span className="font-semibold text-[#3E4F69]">
-                        {member.rank_name || "—"}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span className="text-[#8693A6]">Status</span>
-                      <span className="font-semibold text-[#3E4F69]">
-                        {member.status || "—"}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span className="text-[#8693A6]">Joined</span>
-                      <span className="font-semibold text-[#3E4F69]">
-                        {formatDate(member.joined_at)}
-                      </span>
-                    </div>
-                  </div>
-                </article>
-              ))}
             </div>
-            {/* Desktop Referral Rows */}
-            <div className="referral-scrollbar hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[880px] border-collapse text-left">
-                {/* Table Header */}
-                <thead>
-                  <tr className="bg-[#F7F9FD] text-[10px] font-black uppercase tracking-[0.08em] text-[#75839B]">
-                    <th className="px-4 py-4">BA ID / Name</th>
-                    <th className="px-4 py-4">Position</th>
-                    <th className="px-4 py-4">Level</th>
-                    <th className="px-4 py-4">Rank</th>
-                    <th className="px-4 py-4">CV</th>
-                    <th className="px-4 py-4">Status</th>
-                    <th className="px-4 py-4">Joined</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {/* Referral Rows */}
+          ) : /* Empty / No Results */
+            filteredReferrals.length === 0 ? (
+              <div className="flex min-h-[280px] flex-col items-center justify-center gap-3 p-6 text-center">
+                <span className="rounded-2xl bg-[#F0F4FA] p-4 text-[#6C82A3]">
+                  <Inbox size={29} />
+                </span>
+                <h3 className="text-[16px] font-bold text-[#263550]">
+                  {hasFilters ? "No matching referrals on this page" : "No referrals yet"}
+                </h3>
+                <p className="max-w-sm text-[12px] leading-5 text-[#7B889C]">
+                  {hasFilters
+                    ? "Try another name, BA ID or leg filter."
+                    : "Your direct referrals will appear here when they become available."}
+                </p>
+                {hasFilters && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className={smallButton}
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                {/* Mobile Referral Cards */}
+                <div className="grid gap-3 bg-[#F8FAFE] p-3 md:hidden">
                   {filteredReferrals.map((member) => (
-                    <tr
+                    <article
                       key={member.member_id}
-                      className="border-t border-[#EDF0F5] text-[12px] transition hover:bg-[#FAFCFF]"
+                      className="min-w-0 rounded-2xl border border-[#E2E8F1] bg-white p-4 shadow-sm"
                     >
-                      {/* BA ID + Full Name */}
-                      <td className="px-4 py-4">
-                        <div className="flex flex-col gap-0.5">
-                          <div className="flex items-center gap-0.5">
-                            <span className="max-w-[160px] break-all font-bold text-[#375B98]">
+                      <div className="flex items-start gap-3">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EAF0F9] text-[#375B8B]">
+                          <UserRound size={21} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="break-words text-[14px] font-black text-[#172A47]">
+                            {member.full_name || "Member"}
+                          </p>
+                          <div className="mt-1 flex items-center gap-1">
+                            <span className="break-all text-[11px] font-bold text-[#4566A2]">
                               {member.ba_id || "—"}
                             </span>
                             <CopyButton value={member.ba_id || ""} />
                           </div>
-                          <span className="max-w-[200px] break-words text-[12px] font-semibold text-[#172A47]">
-                            {member.full_name || "—"}
+                        </div>
+                        <PositionPill side={member.network_side} />
+                      </div>
+                      <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-[#F7F9FD] p-3">
+                        <div>
+                          <p className="text-[10px] text-[#8793A7]">CV</p>
+                          <p className="mt-1 text-[17px] font-black text-[#1E8860]">
+                            {formatNumber(member.cv)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] text-[#8793A7]">Level</p>
+                          <p className="mt-1 text-[17px] font-black text-[#203657]">
+                            {member.level ?? "—"}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="mt-3 grid gap-2 text-[11px]">
+                        <div className="flex justify-between gap-3">
+                          <span className="text-[#8693A6]">Rank</span>
+                          <span className="font-semibold text-[#3E4F69]">
+                            {member.rank_name || "—"}
                           </span>
                         </div>
-                      </td>
-                      {/* Position */}
-                      <td className="px-4 py-4">
-                        <PositionPill side={member.binary_side} />
-                      </td>
-                      {/* Level */}
-                      <td className="px-4 py-4 font-bold text-[#384B69]">
-                        {member.level ?? "—"}
-                      </td>
-                      {/* Rank */}
-                      <td className="px-4 py-4 font-medium text-[#63738C]">
-                        {member.rank_name || "—"}
-                      </td>
-                      {/* CV */}
-                      <td className="px-4 py-4 text-[13px] font-black tabular-nums text-[#19825B]">
-                        {formatNumber(member.cv)}
-                      </td>
-                      {/* Status */}
-                      <td className="px-4 py-4 font-medium text-[#63738C]">
-                        {member.status || "—"}
-                      </td>
-                      {/* Joined At */}
-                      <td className="whitespace-nowrap px-4 py-4 text-[#63738C]">
-                        {formatDate(member.joined_at)}
-                      </td>
-                    </tr>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-[#8693A6]">Status</span>
+                          <span className="font-semibold text-[#3E4F69]">
+                            {member.status || "—"}
+                          </span>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span className="text-[#8693A6]">Joined</span>
+                          <span className="font-semibold text-[#3E4F69]">
+                            {formatDate(member.joined_at)}
+                          </span>
+                        </div>
+                      </div>
+                    </article>
                   ))}
-                </tbody>
-              </table>
+                </div>
+                {/* Desktop Referral Rows */}
+                <div className="referral-scrollbar hidden overflow-x-auto md:block">
+                  <table className="w-full min-w-[880px] border-collapse text-left">
+                    {/* Table Header */}
+                    <thead>
+                      <tr className="bg-[#F7F9FD] text-[10px] font-black uppercase tracking-[0.08em] text-[#75839B]">
+                        <th className="px-4 py-4">BA ID / Name</th>
+                        <th className="px-4 py-4">Position</th>
+                        <th className="px-4 py-4">Level</th>
+                        <th className="px-4 py-4">Rank</th>
+                        <th className="px-4 py-4">CV</th>
+                        <th className="px-4 py-4">Status</th>
+                        <th className="px-4 py-4">Joined</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {/* Referral Rows */}
+                      {filteredReferrals.map((member) => (
+                        <tr
+                          key={member.member_id}
+                          className="border-t border-[#EDF0F5] text-[12px] transition hover:bg-[#FAFCFF]"
+                        >
+                          {/* BA ID + Full Name */}
+                          <td className="px-4 py-4">
+                            <div className="flex flex-col gap-0.5">
+                              <div className="flex items-center gap-0.5">
+                                <span className="max-w-[160px] break-all font-bold text-[#375B98]">
+                                  {member.ba_id || "—"}
+                                </span>
+                                <CopyButton value={member.ba_id || ""} />
+                              </div>
+                              <span className="max-w-[200px] break-words text-[12px] font-semibold text-[#172A47]">
+                                {member.full_name || "—"}
+                              </span>
+                            </div>
+                          </td>
+                          {/* Position */}
+                          <td className="px-4 py-4">
+                            <PositionPill side={member.network_side} />
+                          </td>
+                          {/* Level */}
+                          <td className="px-4 py-4 font-bold text-[#384B69]">
+                            {member.level ?? "—"}
+                          </td>
+                          {/* Rank */}
+                          <td className="px-4 py-4 font-medium text-[#63738C]">
+                            {member.rank_name || "—"}
+                          </td>
+                          {/* CV */}
+                          <td className="px-4 py-4 text-[13px] font-black tabular-nums text-[#19825B]">
+                            {formatNumber(member.cv)}
+                          </td>
+                          {/* Status */}
+                          <td className="px-4 py-4 font-medium text-[#63738C]">
+                            {member.status || "—"}
+                          </td>
+                          {/* Joined At */}
+                          <td className="whitespace-nowrap px-4 py-4 text-[#63738C]">
+                            {formatDate(member.joined_at)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+        {(lastPage > 1 || page > 1) && (
+          <nav aria-label="Referral pagination" className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EBEFF5] p-4 sm:px-5">
+            <p className="text-[12px] text-[#61718A]" aria-live="polite">
+              {busy ? "Loading page…" : `Page ${currentPage} of ${lastPage} · ${formatNumber(totalReferrals)} referrals`}
+            </p>
+            <div className="flex items-center gap-2">
+              <button type="button" className={smallButton} disabled={busy || page <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>Previous</button>
+              <span className="rounded-xl bg-[#183763] px-4 py-3 text-[12px] font-bold text-white" aria-current="page">{page}</span>
+              <button type="button" className={smallButton} disabled={busy || page >= lastPage} onClick={() => setPage(p => Math.min(lastPage, p + 1))}>Next</button>
             </div>
-          </>
+          </nav>
         )}
       </section>
       {isFetching && !isLoading && (
