@@ -20,6 +20,7 @@ import { showToast } from "@/lib/slices/toastSlice";
 import {
   useLazyGetStepDataQuery,
   useCheckDistributorMutation,
+  useStep2ExistingBaMutation,
   distributorAuthApi,
   useVerifySponsorMutation,
   useVerifyDistributorPlacementMutation,
@@ -148,7 +149,12 @@ async function verifyPlacementWithRetry(
   }
 }
 
-export const SponsorStep: React.FC<StepProps> = ({
+export const SponsorStep: React.FC<
+  StepProps & {
+    onExistingBaSaved?: (ba: string) => void;
+  }
+> = ({
+  onExistingBaSaved,
   data,
   errors,
   onChange,
@@ -175,10 +181,13 @@ export const SponsorStep: React.FC<StepProps> = ({
     };
   }, []);
   const [baId, setBaId] = useState("");
-  const [baIdValid, setBaIdValid] = useState(false);
+  // Set only after check-distributor accepts the BA ID.
+  const [existingBa, setExistingBa] = useState<{
+    baId: string;
+    name: string;
+    phone: string;
+  } | null>(null);
   const [baIdError, setBaIdError] = useState("");
-  const [baIdValidationAttempted, setBaIdValidationAttempted] = useState(false);
-  const [isSponsorAutoFilled, setIsSponsorAutoFilled] = useState(false);
   const [preferredBaId, setPreferredBaId] = useState("");
   const [verified, setVerified] = useState<VerifiedPlacement | null>(null);
   const [verifiedRequest, setVerifiedRequest] =
@@ -198,15 +207,20 @@ export const SponsorStep: React.FC<StepProps> = ({
   const operationRef = useRef(false);
   const hasNavigatedRef = useRef(false);
   const [hydrating, setHydrating] = useState(true);
-  const [checkDistributor] = useCheckDistributorMutation();
+  const [completeExistingBa] = useStep2ExistingBaMutation();
   const [getStepData, { isLoading: isLoadingStepData }] =
     useLazyGetStepDataQuery();
+  const [checkDistributor] = useCheckDistributorMutation();
   const [verifySponsor] = useVerifySponsorMutation();
   const [verifyPlacement] = useVerifyDistributorPlacementMutation();
   const [completeStep2] = useStep2SponsorMutation();
 
   const sponsorId = mainBaId(sponsorInput);
   const preferredId = mainBaId(preferredBaId);
+  const isExistingBa =
+    !!existingBa &&
+    existingBa.phone === phoneNumber &&
+    existingBa.baId === mainBaId(baId);
   const sponsorValid =
     !!verifiedSponsor &&
     verifiedSponsor.request.phone === phoneNumber &&
@@ -262,11 +276,9 @@ export const SponsorStep: React.FC<StepProps> = ({
       setHydrating(true);
       clearSponsor();
       setSponsorInput("");
-      setIsSponsorAutoFilled(false);
       setBaId("");
-      setBaIdValid(false);
+      setExistingBa(null);
       setBaIdError("");
-      setBaIdValidationAttempted(false);
       updateField("sponsor_id", "");
       setPhoneNumber("");
       const email =
@@ -288,7 +300,11 @@ export const SponsorStep: React.FC<StepProps> = ({
             localStorage.setItem("distributor_mobile", phone);
           }
         }
-        // Read only the verified phone. Do not restore saved sponsor or placement.
+        // Existing users: the server only accepts their saved BA ID, so prefill it.
+        const saved = user as { draft_ba_id?: string; distributor_id?: string };
+        const savedBa = saved.draft_ba_id || saved.distributor_id;
+        if (savedBa) setBaId(mainBaId(String(savedBa)));
+        // Do not restore saved sponsor or placement.
       } catch {
         // A missing saved step must not block fresh registration.
       } finally {
@@ -366,63 +382,80 @@ export const SponsorStep: React.FC<StepProps> = ({
     if (busy) return;
     setBaId(e.target.value);
     setBaIdError("");
-    setBaIdValid(false);
-    setBaIdValidationAttempted(false);
-    if (isSponsorAutoFilled) {
-      clearSponsor();
-      setIsSponsorAutoFilled(false);
-      setSponsorInput("");
+    if (existingBa) {
+      setExistingBa(null);
       updateField("sponsor_id", "");
-      setPreferredBaId("");
+      updateField("sponsor_name", "");
     }
   };
 
+  // Check BA displays the masked name. Continue saves the draft.
   const handleCheckBaId = async () => {
-    if (busy || operationRef.current || !baId.trim()) return;
+    const id = mainBaId(baId);
+    if (busy || operationRef.current || !phoneNumber || !id) return;
+    if (!/^[A-Z0-9]+$/.test(id)) {
+      setBaIdError("Enter a valid main BA ID.");
+      return;
+    }
     operationRef.current = true;
     setOperation("check");
     setBaIdError("");
-    setBaIdValid(false);
-    setBaIdValidationAttempted(false);
+    setExistingBa(null);
     clearSponsor();
+    setSponsorInput("");
+    updateField("sponsor_id", "");
+    updateField("sponsor_name", "");
     try {
       const response = await checkDistributor({
-        distributor_id: baId.trim(),
+        distributor_id: id,
       }).unwrap();
-      if (
-        !(
-          response?.status === true ||
-          response?.success === true ||
-          response?.status === "success"
-        ) ||
-        !response?.sponsor_id
-      ) {
-        throw new Error(
-          response?.message || "No sponsor found for this BA ID.",
-        );
+      // Existing BA never calls verify-sponsor or verify-placement.
+      // Accept both response shapes: top-level (lookupExistingBaName) and data.*
+      const result = response as unknown as {
+        status?: boolean | string;
+        success?: boolean;
+        message?: string;
+        distributor_id?: string;
+        ba_id?: string;
+        fullname_masked?: string | null;
+        data?: {
+          distributor_id?: string;
+          ba_id?: string;
+          fullname_masked?: string | null;
+        };
+      };
+      if (!(
+        result.status === true ||
+        result.status === "success" ||
+        result.success === true
+      )) {
+        throw new Error(result.message || "BA ID could not be verified.");
       }
-      const id = mainBaId(String(response.sponsor_id));
-      setSponsorInput(id);
-      updateField("sponsor_id", id);
-      setPreferredBaId("");
-      setIsSponsorAutoFilled(true);
-      setBaIdValid(true);
-      toast(`BA ID verified. Sponsor auto-filled: ${id}`, "success");
+      // Do not compare sponsor_id: it can be the BA's sponsor, not the BA itself.
+      const returnedId =
+        result.distributor_id ||
+        result.ba_id ||
+        result.data?.ba_id ||
+        result.data?.distributor_id;
+      if (returnedId && !matchesVerifiedBaId(id, returnedId)) {
+        throw new Error("The verified BA ID does not match your entry.");
+      }
+      setExistingBa({
+        baId: id,
+        // Masked name only; never show the full name here.
+        name: result.fullname_masked || result.data?.fullname_masked || "",
+        phone: phoneNumber,
+      });
+      setSubStep(2);
+      toast("BA ID verified successfully.", "success");
     } catch (error) {
       const message = errorMessage(
         error,
         "Failed to verify BA ID. Please try again.",
       );
       setBaIdError(message);
-      if (isSponsorAutoFilled) {
-        setSponsorInput("");
-        updateField("sponsor_id", "");
-        setPreferredBaId("");
-      }
-      setIsSponsorAutoFilled(false);
-      toast(`${message} You can enter Sponsor ID manually.`, "error");
+      toast(message, "error");
     } finally {
-      setBaIdValidationAttempted(true);
       setOperation(null);
       operationRef.current = false;
     }
@@ -431,7 +464,6 @@ export const SponsorStep: React.FC<StepProps> = ({
   const handleSponsorChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (busy) return;
     clearSponsor();
-    setIsSponsorAutoFilled(false);
     const value = e.target.value.replace(/-001$/i, "");
     setSponsorInput(value);
     updateField("sponsor_id", value);
@@ -521,7 +553,6 @@ export const SponsorStep: React.FC<StepProps> = ({
       ...(verifiedSponsor?.placementAccessToken
         ? { placement_access_token: verifiedSponsor.placementAccessToken }
         : {}),
-      ...(baIdValid && baId.trim() ? { ba_id: baId.trim() } : {}),
     };
     operationRef.current = true;
     setOperation("verify-placement");
@@ -614,8 +645,60 @@ export const SponsorStep: React.FC<StepProps> = ({
   const isContinueEnabled = () =>
     !busy &&
     !!phoneNumber &&
-    sponsorValid &&
-    (subStep === 1 || (placementValid && !!selectedCentre && !!selectedSide));
+    (isExistingBa ||
+      (sponsorValid &&
+        (subStep === 1 ||
+          (placementValid && !!selectedCentre && !!selectedSide))));
+
+  // Existing BA: skip sponsor/placement and go straight to KYC.
+  const handleExistingBaNext = async () => {
+    if (!existingBa) return;
+    operationRef.current = true;
+    setOperation("save");
+    setPlacementError("");
+    try {
+      const response = await completeExistingBa({
+        phone: phoneNumber,
+        ba_id: existingBa.baId,
+      }).unwrap();
+      // Only status and next_step decide the redirect. distributor_id: null or
+      // ba_linked: false must not block an existing BA.
+      if (response.status !== true || Number(response.next_step) !== 3) {
+        throw new Error(response.message || "Unable to continue to KYC.");
+      }
+      const draft = response as unknown as {
+        ba_id?: string;
+        is_existing_ba?: boolean;
+        registration_type?: string;
+      };
+      if (
+        draft.is_existing_ba === false ||
+        (draft.registration_type && draft.registration_type !== "migration") ||
+        (draft.ba_id && !matchesVerifiedBaId(existingBa.baId, draft.ba_id))
+      ) {
+        throw new Error("The saved BA does not match this registration.");
+      }
+      clearSponsorRelatedLocalStorage();
+      hasNavigatedRef.current = true;
+      setIsNavigating(true);
+      toast(
+        response.message || "BA ID verified. Continue with KYC.",
+        "success",
+      );
+      if (onExistingBaSaved) onExistingBaSaved(existingBa.baId);
+      else onNext();
+    } catch (error) {
+      const message = errorMessage(
+        error,
+        "Unable to continue to KYC. Please try again.",
+      );
+      setPlacementError(message);
+      toast(message, "error");
+    } finally {
+      setOperation(null);
+      operationRef.current = false;
+    }
+  };
 
   // FINAL SAVE: only successful step2-sponsor response can advance to Step 3.
   const handleNext = async () => {
@@ -623,6 +706,10 @@ export const SponsorStep: React.FC<StepProps> = ({
       return;
     if (subStep === 1) {
       setSubStep(2);
+      return;
+    }
+    if (isExistingBa) {
+      await handleExistingBaNext();
       return;
     }
     if (
@@ -670,9 +757,8 @@ export const SponsorStep: React.FC<StepProps> = ({
     }
   };
 
-  const isSponsorInputDisabled = busy || (baIdValid && isSponsorAutoFilled);
   const isCheckButtonDisabled =
-    busy || !baId.trim() || (isSponsorAutoFilled && baIdValid);
+    busy || !phoneNumber || !mainBaId(baId) || isExistingBa;
   const selectClass =
     "w-full h-12 sm:h-14 rounded-xl border border-gray-200 bg-white px-3 text-sm sm:text-base text-black focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 disabled:opacity-60";
 
@@ -706,15 +792,19 @@ export const SponsorStep: React.FC<StepProps> = ({
                       <Users className="w-4 sm:w-5 h-4 sm:h-5 text-[var(--navy)]" />
                     </div>
                     <h2 className="text-lg sm:text-2xl font-bold tracking-tight text-[var(--navy)]">
-                      {subStep === 1
-                        ? "Sponsor Verification"
-                        : "Preferred Placement"}
+                      {isExistingBa
+                        ? "Existing BA Verification"
+                        : subStep === 1
+                          ? "Sponsor Verification"
+                          : "Preferred Placement"}
                     </h2>
                   </div>
                   <p className="text-xs sm:text-sm text-gray-500 font-medium">
-                    {subStep === 1
-                      ? "Identify who introduced you to the network"
-                      : "Choose your preferred position in the sponsor network"}
+                    {isExistingBa
+                      ? "Continue to KYC with your existing BA ID"
+                      : subStep === 1
+                        ? "Identify who introduced you to the network"
+                        : "Choose your preferred position in the sponsor network"}
                   </p>
                   {isLoadingStepData && (
                     <div className="flex items-center justify-start gap-2 mt-2 text-xs sm:text-sm text-gray-500">
@@ -744,16 +834,22 @@ export const SponsorStep: React.FC<StepProps> = ({
                   <button
                     key={step}
                     type="button"
-                    disabled={busy || (step === 2 && !sponsorValid)}
+                    disabled={
+                      busy || (step === 2 && !sponsorValid && !isExistingBa)
+                    }
                     onClick={() => setSubStep(step)}
                     aria-current={subStep === step ? "step" : undefined}
                     className={`rounded-xl border p-3 text-left text-xs font-semibold transition-colors disabled:opacity-50 ${subStep === step ? "border-[var(--gold)] bg-[#FFFBEF] text-[var(--navy)]" : "border-gray-200 bg-white text-gray-600"}`}
                   >
                     <span className="block text-sm">Step 2.{step}</span>
                     {step === 1
-                      ? "Sponsor Verification"
-                      : "Preferred Placement"}
-                    {((step === 1 && sponsorValid) ||
+                      ? isExistingBa
+                        ? "BA Verification"
+                        : "Sponsor Verification"
+                      : isExistingBa
+                        ? "Continue to KYC"
+                        : "Preferred Placement"}
+                    {((step === 1 && (sponsorValid || isExistingBa)) ||
                       (step === 2 && placementValid)) && (
                       <CheckCircle className="mt-1 h-4 w-4 text-emerald-600" />
                     )}
@@ -761,9 +857,11 @@ export const SponsorStep: React.FC<StepProps> = ({
                 ))}
               </div>
               <InfoBox type="info" title="Why this is needed">
-                {subStep === 1
-                  ? "Verify your sponsor before selecting a placement."
-                  : "Enter a preferred BA ID within your sponsor network, verify it, and select an available tracking centre and placement side."}
+                {isExistingBa
+                  ? "Your BA ID is verified. Next: Aadhaar, PAN and bank verification."
+                  : subStep === 1
+                    ? "Verify your sponsor before selecting a placement."
+                    : "Enter a preferred BA ID within your sponsor network, verify it, and select an available tracking centre and placement side."}
               </InfoBox>
 
               <div className="space-y-3 sm:space-y-4">
@@ -790,9 +888,9 @@ export const SponsorStep: React.FC<StepProps> = ({
                             placeholder="Enter your BA ID"
                             disabled={busy}
                             className={`w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 transition-all duration-200 text-sm sm:text-base ${
-                              baIdValid
+                              isExistingBa
                                 ? "border-emerald-400 bg-emerald-50/60"
-                                : baIdValidationAttempted && !baIdValid
+                                : baIdError
                                   ? "border-red-400 bg-red-50/60"
                                   : ""
                             }`}
@@ -810,10 +908,10 @@ export const SponsorStep: React.FC<StepProps> = ({
                               <Loader2 className="w-4 h-4 animate-spin" />
                               <span>Checking...</span>
                             </>
-                          ) : isSponsorAutoFilled && baIdValid ? (
+                          ) : isExistingBa ? (
                             <>
                               <CheckCircle className="w-4 h-4" />
-                              <span>Checked</span>
+                              <span>Verified</span>
                             </>
                           ) : (
                             <>
@@ -825,92 +923,102 @@ export const SponsorStep: React.FC<StepProps> = ({
                       </div>
                     </div>
 
-                    {/* SPONSOR ID (MANDATORY) */}
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <label className="text-sm font-medium text-gray-700">
-                          Sponsor ID
-                        </label>
-                        <span className="text-[10px] font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
-                          REQUIRED
-                        </span>
-                      </div>
+                    {!phoneNumber && (
+                      <p role="alert" className="text-sm text-amber-700">
+                        Phone number not found. Please go back and verify your
+                        mobile.
+                      </p>
+                    )}
 
-                      <Input
-                        name="sponsor_id"
-                        value={sponsorInput}
-                        onChange={handleSponsorChange}
-                        error={errors.sponsor_id}
-                        placeholder={
-                          isSponsorAutoFilled
-                            ? "Auto-filled from BA ID"
-                            : "Enter your sponsor's distributor ID"
-                        }
-                        required
-                        disabled={isSponsorInputDisabled}
-                        className={`w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 transition-all duration-200 text-sm sm:text-base ${
-                          sponsorValid
-                            ? "border-emerald-400 bg-emerald-50/60"
-                            : validationAttempted && !sponsorValid
-                              ? "border-red-400 bg-red-50/60"
-                              : ""
-                        } ${isSponsorInputDisabled ? "cursor-not-allowed opacity-90" : ""}`}
-                      />
+                    {!isExistingBa && (
+                      <>
+                        {/* SPONSOR ID (MANDATORY) */}
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <label className="text-sm font-medium text-gray-700">
+                              Sponsor ID
+                            </label>
+                            <span className="text-[10px] font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
+                              REQUIRED
+                            </span>
+                          </div>
 
-                      {!phoneNumber && (
-                        <div className="bg-amber-50/80 p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-amber-200 text-xs sm:text-sm text-amber-700 flex items-center gap-2 sm:gap-2.5 font-medium">
-                          <span className="text-base sm:text-lg flex-shrink-0">
-                            ⚠️
-                          </span>
-                          <span>
-                            Phone number not found. Please go back and verify
-                            your mobile.
-                          </span>
+                          <Input
+                            name="sponsor_id"
+                            value={sponsorInput}
+                            onChange={handleSponsorChange}
+                            error={errors.sponsor_id}
+                            placeholder="Enter your sponsor's distributor ID"
+                            required
+                            disabled={busy}
+                            className={`w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 transition-all duration-200 text-sm sm:text-base ${
+                              sponsorValid
+                                ? "border-emerald-400 bg-emerald-50/60"
+                                : validationAttempted && !sponsorValid
+                                  ? "border-red-400 bg-red-50/60"
+                                  : ""
+                            } ${busy ? "cursor-not-allowed opacity-90" : ""}`}
+                          />
                         </div>
-                      )}
-                    </div>
 
-                    <button
-                      type="button"
-                      onClick={handleVerifySponsor}
-                      disabled={busy || !phoneNumber || !sponsorId}
-                      className="w-full h-12 rounded-xl font-semibold bg-[var(--navy)] text-white hover:bg-[var(--navy-soft)] disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
-                    >
-                      {sponsorLoading ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" /> Verifying
-                          sponsor...
-                        </>
-                      ) : sponsorValid ? (
-                        <>
-                          <CheckCircle className="w-4 h-4" /> Sponsor verified —
-                          verify again
-                        </>
-                      ) : (
-                        <>
-                          <BadgeCheck className="w-4 h-4" /> Verify Sponsor
-                        </>
-                      )}
-                    </button>
-                    {sponsorValid && verifiedSponsor && (
-                      <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-1">
-                        <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700">
-                          <CheckCircle className="w-4 h-4" /> Sponsor verified
-                          successfully
-                        </p>
-                        <p className="text-sm text-gray-700">
-                          Sponsor ID: {sponsorId}
-                        </p>
-                        {verifiedSponsor.name && (
-                          <p className="text-sm text-gray-700">
-                            Sponsor Name: {verifiedSponsor.name}
-                          </p>
+                        <button
+                          type="button"
+                          onClick={handleVerifySponsor}
+                          disabled={busy || !phoneNumber || !sponsorId}
+                          className="w-full h-12 rounded-xl font-semibold bg-[var(--navy)] text-white hover:bg-[var(--navy-soft)] disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
+                        >
+                          {sponsorLoading ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />{" "}
+                              Verifying sponsor...
+                            </>
+                          ) : sponsorValid ? (
+                            <>
+                              <CheckCircle className="w-4 h-4" /> Sponsor
+                              verified — verify again
+                            </>
+                          ) : (
+                            <>
+                              <BadgeCheck className="w-4 h-4" /> Verify Sponsor
+                            </>
+                          )}
+                        </button>
+                        {sponsorValid && verifiedSponsor && (
+                          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-1">
+                            <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700">
+                              <CheckCircle className="w-4 h-4" /> Sponsor
+                              verified successfully
+                            </p>
+                            <p className="text-sm text-gray-700">
+                              Sponsor ID: {sponsorId}
+                            </p>
+                            {verifiedSponsor.name && (
+                              <p className="text-sm text-gray-700">
+                                Sponsor Name: {verifiedSponsor.name}
+                              </p>
+                            )}
+                          </div>
                         )}
-                      </div>
+                      </>
                     )}
                   </>
                 )}
-                {subStep === 2 && sponsorValid && (
+                {isExistingBa && existingBa && (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-1">
+                    <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700">
+                      <CheckCircle className="w-4 h-4" /> BA ID verified
+                    </p>
+                    <p className="text-sm text-gray-700">
+                      BA ID: {existingBa.baId}
+                    </p>
+                    {existingBa.name && (
+                      <p className="text-sm text-gray-700">
+                        Name: {existingBa.name}
+                      </p>
+                    )}
+                  </div>
+                )}
+                {subStep === 2 && sponsorValid && !isExistingBa && (
                   <>
                     <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
                       <p className="flex items-center gap-2 font-semibold">
@@ -1072,9 +1180,11 @@ export const SponsorStep: React.FC<StepProps> = ({
                       ? "Loading next step..."
                       : isSubmitting
                         ? "Saving..."
-                        : subStep === 1
-                          ? "Continue to Step 2.2 →"
-                          : "Continue →"
+                        : isExistingBa
+                          ? "Continue to KYC →"
+                          : subStep === 1
+                            ? "Continue to Step 2.2 →"
+                            : "Continue →"
                   }
                 />
               </div>

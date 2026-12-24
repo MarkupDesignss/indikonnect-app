@@ -168,6 +168,19 @@ export type Step2PlacementResponse = Omit<
   message?: string;
 };
 
+// Existing BA (migration): same step2-sponsor endpoint, no placement fields.
+export interface Step2ExistingBaRequest {
+  phone: string;
+  ba_id: string;
+}
+
+export type Step2ExistingBaResponse = Step2PlacementResponse & {
+  next_step?: number | string;
+  // Can be null/false until registration is completed. Do not block on these.
+  distributor_id?: string | null;
+  ba_linked?: boolean;
+};
+
 // Prefer the registration session token; never hardcode a token.
 // Keep the current registration session isolated to this browser tab.
 // Registration credentials are stored only in this tab, never in localStorage.
@@ -282,7 +295,9 @@ export type RegistrationReadinessResponse = GetStepDataResponse & {
 export type RegistrationFinalSubmitResponse = Step7SubmitResponse & {
   can_login?: boolean;
   admin_approval_required?: boolean;
-  user?: NonNullable<Step7SubmitResponse["user"]> & { registration_step?: number };
+  user?: NonNullable<Step7SubmitResponse["user"]> & {
+    registration_step?: number;
+  };
 };
 
 // =====================================================
@@ -393,7 +408,10 @@ export const distributorAuthApi = baseApi.injectEndpoints({
     // GET STEP DATA
     // =================================================
 
-    getStepData: builder.query<RegistrationReadinessResponse, GetStepDataRequest>({
+    getStepData: builder.query<
+      RegistrationReadinessResponse,
+      GetStepDataRequest
+    >({
       keepUnusedDataFor: 0,
       query: ({ step, phone }) => ({
         url: `/distributor/step-data/${step}/${encodeURIComponent(phone)}`,
@@ -661,6 +679,36 @@ export const distributorAuthApi = baseApi.injectEndpoints({
     }),
 
     // =================================================
+    // STEP 2 - EXISTING BA
+    // =================================================
+
+    // Completes Step 2 for an existing BA. The server must check BA ID ownership.
+    step2ExistingBa: builder.mutation<
+      Step2ExistingBaResponse,
+      Step2ExistingBaRequest
+    >({
+      query: (data) => ({
+        url: "/distributor/step2-sponsor",
+        method: "POST",
+        headers: registrationHeaders(),
+        body: {
+          phone: normalizeSponsorPhone(data.phone),
+          temp_token: getRegistrationToken(),
+          ba_id: data.ba_id.trim(),
+          registration_type: "migration",
+          is_existing_ba: true,
+        },
+      }),
+      invalidatesTags: (result, error) =>
+        !error &&
+        (result?.status === true ||
+          result?.status === "success" ||
+          result?.success === true)
+          ? [...stepChainTags(2), DISTRIBUTOR_TAGS.SPONSOR]
+          : [],
+    }),
+
+    // =================================================
     // STEP 3 - AADHAAR
     // =================================================
 
@@ -829,7 +877,10 @@ export const distributorAuthApi = baseApi.injectEndpoints({
     // ✅ FIXED: Sends accept_terms_text
     // =================================================
 
-    step7Submit: builder.mutation<RegistrationFinalSubmitResponse, Step7SubmitRequest>({
+    step7Submit: builder.mutation<
+      RegistrationFinalSubmitResponse,
+      Step7SubmitRequest
+    >({
       query: (data) => ({
         url: "/distributor/step7-submit",
         method: "POST",
@@ -955,6 +1006,7 @@ export const {
   useVerifySponsorMutation,
   useVerifyDistributorPlacementMutation,
   useStep2SponsorMutation,
+  useStep2ExistingBaMutation,
   useInitiateDigiLockerMutation,
   useCompleteDigiLockerMutation,
   useStep3AadhaarMutation,

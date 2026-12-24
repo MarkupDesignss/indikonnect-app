@@ -10,6 +10,7 @@ import { ChristmasDecor } from "@/components/seasonal/ChristmasDecor";
 import { ReduxProvider } from "@/lib/providers/ReduxProvider";
 import { Toast } from "@/components/ui/Toast";
 import ScrollToTop from "@/components/common/ScrollToTop";
+import ReKycGate from "@/components/rekyc/ReKycGate";
 
 export const metadata: Metadata = {
   title: CHRISTMAS_MODE ? "🎄 IndieKonnect · Merry Christmas" : "IndieKonnect",
@@ -35,7 +36,7 @@ export default function RootLayout({
           {/* Route scroll reset + scroll-progress back-to-top button */}
           <ScrollToTop />
 
-          {children}
+          <ReKycGate>{children}</ReKycGate>
 
           <Toast />
           <ChristmasDecor />

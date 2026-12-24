@@ -43,6 +43,67 @@ import {
 } from "./resume";
 import { SavedStepSummary } from "./components/steps/SavedStepSummary";
 
+// The saved BA is in step_data.user until final submission. A migration
+// can complete Step 2 without any sponsor or placement fields.
+function restoreBaProgress(
+  snapshot: SavedRegistration,
+  response: unknown,
+  expectedBa: string | null,
+): SavedRegistration {
+  const raw = response as {
+    step_data?: {
+      requires_kyc_resubmission?: boolean;
+      user?: {
+        draft_ba_id?: string;
+        distributor_id?: string;
+        registration_step?: number;
+      };
+    };
+    completed_steps?: Record<string, unknown>;
+    registration_step?: number;
+    requires_kyc_resubmission?: boolean;
+  };
+  const user = raw.step_data?.user;
+  const normal = (value: unknown) =>
+    String(value ?? "")
+      .trim()
+      .toUpperCase()
+      .replace(/-001$/, "");
+  const ba = normal(user?.draft_ba_id || user?.distributor_id);
+  const done = raw.completed_steps;
+  const step = Number(user?.registration_step ?? raw.registration_step);
+  const confirmed = ba && step >= 2 && done?.step_2_sponsor === true;
+  if (expectedBa && (!confirmed || ba !== normal(expectedBa))) {
+    throw new Error(
+      "Could not confirm your saved BA. Retry to refresh your registration.",
+    );
+  }
+  if (
+    !confirmed ||
+    (!user?.draft_ba_id && !expectedBa) ||
+    snapshot.next !== 1 ||
+    done?.step_1_personal_info !== true
+  ) {
+    return snapshot;
+  }
+
+  // Visible indices: 2 KYC, 3 Bank, 4 Location, 5 Review.
+  let next: SavedRegistration["next"] = 2;
+  if (
+    !raw.requires_kyc_resubmission &&
+    !raw.step_data?.requires_kyc_resubmission &&
+    step >= 4 &&
+    done.step_3_aadhaar === true &&
+    done.step_4_pan === true
+  ) {
+    next = 3;
+    if (step >= 5 && done.step_5_bank === true) {
+      next = step >= 6 && done.step_6_location === true ? 5 : 4;
+    }
+  }
+  return { ...snapshot, next };
+}
+
 const steps: Step[] = [
   { title: "Identity", component: IdentityStep },
   { title: "Sponsor", component: SponsorStep },
@@ -112,6 +173,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [restoreError, setRestoreError] = useState("");
   const [saved, setSaved] = useState<SavedRegistration | null>(null);
+  const pendingExistingBa = useRef<string | null>(null);
   const navigationTarget = useRef<number | null>(null);
   const statusLookupPending = useRef(false);
   const recoveryTarget = useRef<number | null>(null);
@@ -190,6 +252,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
       .trim()
       .toLowerCase();
     const target = navigationTarget.current;
+    const expectedBa = pendingExistingBa.current;
     const fromStatus = statusLookupPending.current;
     let pending: { abort: () => void } | undefined;
     const blockAccess = (_error: unknown) => {
@@ -202,6 +265,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
 
       setPasswordError("");
       setRecoveringContacts(false);
+      pendingExistingBa.current = null;
       navigationTarget.current = null;
       setEmail(lookup);
       setFormData({ ...emptyForm(), email: lookup });
@@ -251,7 +315,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
           "Saved registration response did not match the verified draft.",
         );
       }
-      return snapshot;
+      return restoreBaProgress(snapshot, response, expectedBa);
     };
     const restore = async () => {
       try {
@@ -298,6 +362,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
           );
         const user = snapshot.user;
         const phone = normalizeSponsorPhone(user.phone);
+        pendingExistingBa.current = null;
         navigationTarget.current = null;
         statusLookupPending.current = false;
         selectRecoveryStep(null);
@@ -380,8 +445,10 @@ export const DistributorRegistrationFlow: React.FC = () => {
   const navigateWithSavedData = (
     target: number | null,
     authenticatedEmail?: string,
+    expectedBa: string | null = null,
   ) => {
     if (leavingRegistration.current) return;
+    pendingExistingBa.current = expectedBa;
     navigationTarget.current = target;
     const lookup = (
       authenticatedEmail ||
@@ -448,6 +515,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
     setRestoreError("");
     selectRecoveryStep(null);
 
+    pendingExistingBa.current = null;
     navigationTarget.current = null;
     statusLookupPending.current = false;
     setCurrentStep(-1);
@@ -472,6 +540,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
     setPasswordError("");
     setRestoreError("");
 
+    pendingExistingBa.current = null;
     navigationTarget.current = null;
     statusLookupPending.current = false;
     setCurrentStep(0);
@@ -529,6 +598,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
       setFormError(null);
       const hint = publicResumeHint(result);
       updateHint(hint);
+      pendingExistingBa.current = null;
       navigationTarget.current = null;
       statusLookupPending.current = false;
       selectRecoveryStep(null);
@@ -660,6 +730,7 @@ export const DistributorRegistrationFlow: React.FC = () => {
     setResumePassword("");
     setPasswordError("");
     setRecoveringContacts(false);
+    pendingExistingBa.current = null;
     navigationTarget.current = null;
     statusLookupPending.current = false;
     if (lookup) {
@@ -892,45 +963,51 @@ export const DistributorRegistrationFlow: React.FC = () => {
     return (
       <RegistrationLayout showHeader={false}>
         <div className="w-full" style={registrationThemeStyle}>
-        {registrationNavigation}
-        {(saved || resumeHint !== null) && (
-          <ProgressSteps
-            steps={steps}
-            currentStep={saved?.next ?? resumeHint ?? 0}
-            completedThrough={(saved?.next ?? resumeHint ?? 0) - 1}
-            unlockedStep={-1}
-            disabled
-            onStepClick={handleStepClick}
-          />
-        )}
-        <div className="mx-auto w-full max-w-2xl rounded-[20px] sm:rounded-[28px] border border-[#06101E]/[0.06] bg-white/90 px-4 py-6 text-center text-[#06101E] shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] backdrop-blur-xl sm:px-6 sm:py-8">
-          {restoring ? (
-            <p role="status" className="text-sm sm:text-base font-semibold text-[#06101E]">
-              Loading your saved registration…
-            </p>
-          ) : (
-            <>
-              <p role="alert" className="text-sm sm:text-base font-semibold text-[#06101E]">
-                {restoreError}
-              </p>
-              <button
-                type="button"
-                className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#F9C744] px-5 py-2.5 text-sm font-semibold text-[#06101E] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.4)] transition-colors hover:bg-[#E6B33D]"
-                onClick={() => setRestoreAttempt((n) => n + 1)}
-              >
-                Retry
-              </button>
-              <button
-                type="button"
-                className="ml-3 inline-flex items-center justify-center rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
-                onClick={handleBackToEmailCheck}
-              >
-                Change email
-              </button>
-            </>
+          {registrationNavigation}
+          {(saved || resumeHint !== null) && (
+            <ProgressSteps
+              steps={steps}
+              currentStep={saved?.next ?? resumeHint ?? 0}
+              completedThrough={(saved?.next ?? resumeHint ?? 0) - 1}
+              unlockedStep={-1}
+              disabled
+              onStepClick={handleStepClick}
+            />
           )}
-        </div>
-        {newRegistrationModal}
+          <div className="mx-auto w-full max-w-2xl rounded-[20px] sm:rounded-[28px] border border-[#06101E]/[0.06] bg-white/90 px-4 py-6 text-center text-[#06101E] shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] backdrop-blur-xl sm:px-6 sm:py-8">
+            {restoring ? (
+              <p
+                role="status"
+                className="text-sm sm:text-base font-semibold text-[#06101E]"
+              >
+                Loading your saved registration…
+              </p>
+            ) : (
+              <>
+                <p
+                  role="alert"
+                  className="text-sm sm:text-base font-semibold text-[#06101E]"
+                >
+                  {restoreError}
+                </p>
+                <button
+                  type="button"
+                  className="mt-4 inline-flex items-center justify-center rounded-xl bg-[#F9C744] px-5 py-2.5 text-sm font-semibold text-[#06101E] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.4)] transition-colors hover:bg-[#E6B33D]"
+                  onClick={() => setRestoreAttempt((n) => n + 1)}
+                >
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  className="ml-3 inline-flex items-center justify-center rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
+                  onClick={handleBackToEmailCheck}
+                >
+                  Change email
+                </button>
+              </>
+            )}
+          </div>
+          {newRegistrationModal}
         </div>
       </RegistrationLayout>
     );
@@ -938,251 +1015,274 @@ export const DistributorRegistrationFlow: React.FC = () => {
   return (
     <RegistrationLayout showHeader={showEmailCheck}>
       <div className="w-full" style={registrationThemeStyle}>
-      {registrationNavigation}
-      {showEmailCheck ? (
-        <div className="mx-auto flex min-h-[60vh] w-full items-center justify-center rounded-[20px] sm:rounded-[28px] border border-[#06101E]/[0.06] bg-white/90 px-3 py-6 shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] backdrop-blur-xl sm:px-5 sm:py-8">
-          <EmailCheckScreen
-            onCheckStatus={handleCheckStatus}
-            isLoading={isLoading}
-            statusMessage={statusMessage}
-            statusType={statusType}
-            mobile={email}
-            setMobile={setEmail}
-            error={emailError}
-            onClear={handleClearStatus}
-            checkResponse={checkResponse} // ✅ NEW — modal trigger karne ke liye
-          />
-        </div>
-      ) : recoveringSession ? (
-        <div ref={progressTopRef} className="mx-auto w-full max-w-2xl scroll-mt-2">
-          {resumeHint !== null && recoveryStep !== null && (
-            <>
+        {registrationNavigation}
+        {showEmailCheck ? (
+          <div className="mx-auto flex min-h-[60vh] w-full items-center justify-center rounded-[20px] sm:rounded-[28px] border border-[#06101E]/[0.06] bg-white/90 px-3 py-6 shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] backdrop-blur-xl sm:px-5 sm:py-8">
+            <EmailCheckScreen
+              onCheckStatus={handleCheckStatus}
+              isLoading={isLoading}
+              statusMessage={statusMessage}
+              statusType={statusType}
+              mobile={email}
+              setMobile={setEmail}
+              error={emailError}
+              onClear={handleClearStatus}
+              checkResponse={checkResponse} // ✅ NEW — modal trigger karne ke liye
+            />
+          </div>
+        ) : recoveringSession ? (
+          <div
+            ref={progressTopRef}
+            className="mx-auto w-full max-w-2xl scroll-mt-2"
+          >
+            {resumeHint !== null && recoveryStep !== null && (
+              <>
+                <ProgressSteps
+                  steps={steps}
+                  currentStep={recoveryStep}
+                  completedThrough={resumeHint - 1}
+                  unlockedStep={resumeHint}
+                  onStepClick={handleStepClick}
+                />
+                <p
+                  className="mt-2 text-center text-[10px] sm:text-xs font-medium text-gray-600"
+                  role="status"
+                >
+                  Saved progress: Step {resumeHint + 1} —{" "}
+                  {steps[resumeHint]?.title}
+                </p>
+              </>
+            )}
+            <section className="relative mt-5 overflow-hidden rounded-[20px] sm:rounded-[28px] border border-[#06101E]/[0.06] bg-white/90 px-4 py-6 shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] backdrop-blur-xl sm:px-6 md:px-9 sm:py-8">
+              <div className="pointer-events-none absolute inset-x-0 -top-10 flex justify-center">
+                <div className="h-32 w-32 rounded-full bg-[radial-gradient(circle,_rgba(249,199,68,0.24)_0%,_rgba(249,199,68,0)_70%)] blur-xl sm:h-40 sm:w-40" />
+              </div>
+              <div className="relative">
+                <div className="mb-1 flex items-center gap-2 sm:gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F9C744] via-[#E6B33D] to-[#C9922A] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.45)] sm:h-11 sm:w-11 sm:rounded-2xl">
+                    <RefreshCw className="h-4 w-4 text-[#06101E] sm:h-5 sm:w-5" />
+                  </div>
+                  <h2 className="text-lg font-bold tracking-tight text-[#06101E] sm:text-2xl">
+                    Continue your registration
+                  </h2>
+                </div>
+                <p className="text-xs font-medium text-gray-500 sm:text-sm">
+                  Use the password you created in Personal Information. You do
+                  not need to enter your saved application details again.
+                </p>
+                <form
+                  onSubmit={handlePasswordResume}
+                  className="mt-5 space-y-4 sm:mt-6"
+                >
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="resume-email"
+                      className="mb-1 block text-xs font-semibold text-gray-700 sm:text-sm"
+                    >
+                      Email address
+                    </label>
+                    <input
+                      id="resume-email"
+                      value={email}
+                      readOnly
+                      autoComplete="username"
+                      className="h-12 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-700 outline-none transition-all sm:h-14 sm:px-4 sm:text-base"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="resume-password"
+                      className="mb-1 block text-xs font-semibold text-gray-700 sm:text-sm"
+                    >
+                      Registration password
+                    </label>
+                    <input
+                      id="resume-password"
+                      type="password"
+                      required
+                      maxLength={255}
+                      value={resumePassword}
+                      onChange={(e) => setResumePassword(e.target.value)}
+                      autoComplete="current-password"
+                      disabled={resumeBusy}
+                      placeholder="Enter your registration password"
+                      className="h-12 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:border-[#F9C744] focus:ring-2 focus:ring-[#F9C744]/20 sm:h-14 sm:px-4 sm:text-base"
+                    />
+                  </div>
+                  {passwordError && (
+                    <p
+                      role="alert"
+                      className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800 sm:text-sm"
+                    >
+                      {passwordError}
+                    </p>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={resumeBusy || !resumePassword}
+                    className="flex w-full items-center justify-center rounded-xl bg-[#F9C744] px-5 py-3 text-sm font-semibold text-[#06101E] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.5)] transition-all duration-200 hover:bg-[#E6B33D] hover:shadow-[0_12px_28px_-8px_rgba(249,199,68,0.6)] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {resumeBusy
+                      ? "Signing in…"
+                      : `Continue${recoveryStep !== null ? ` to ${steps[recoveryStep]?.title}` : " registration"}`}
+                  </button>
+                </form>
+                <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2">
+                  <button
+                    type="button"
+                    disabled={resumeBusy}
+                    onClick={openPersonalVerification}
+                    className="text-xs font-medium text-[#C9922A] underline underline-offset-4 transition-colors hover:text-[#06101E] sm:text-sm"
+                  >
+                    Recover using email and mobile
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resumeBusy}
+                    onClick={handleBackToEmailCheck}
+                    className="text-xs font-medium text-[#C9922A] underline underline-offset-4 transition-colors hover:text-[#06101E] sm:text-sm"
+                  >
+                    Change email
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        ) : (
+          <>
+            <div
+              ref={progressTopRef}
+              className="mx-auto mb-4 w-full max-w-5xl scroll-mt-2 px-1"
+            >
               <ProgressSteps
                 steps={steps}
-                currentStep={recoveryStep}
-                completedThrough={resumeHint - 1}
-                unlockedStep={resumeHint}
+                currentStep={displayStep}
+                completedThrough={
+                  activeManual?.submitted ? 5 : unlockedStep - 1
+                }
+                unlockedStep={unlockedStep}
                 onStepClick={handleStepClick}
               />
-              <p
-                className="mt-2 text-center text-[10px] sm:text-xs font-medium text-gray-600"
-                role="status"
-              >
-                Saved progress: Step {resumeHint + 1} —{" "}
-                {steps[resumeHint]?.title}
-              </p>
-            </>
-          )}
-          <section className="relative mt-5 overflow-hidden rounded-[20px] sm:rounded-[28px] border border-[#06101E]/[0.06] bg-white/90 px-4 py-6 shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] backdrop-blur-xl sm:px-6 md:px-9 sm:py-8">
-            <div className="pointer-events-none absolute inset-x-0 -top-10 flex justify-center">
-              <div className="h-32 w-32 rounded-full bg-[radial-gradient(circle,_rgba(249,199,68,0.24)_0%,_rgba(249,199,68,0)_70%)] blur-xl sm:h-40 sm:w-40" />
-            </div>
-            <div className="relative">
-            <div className="mb-1 flex items-center gap-2 sm:gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F9C744] via-[#E6B33D] to-[#C9922A] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.45)] sm:h-11 sm:w-11 sm:rounded-2xl">
-                <RefreshCw className="h-4 w-4 text-[#06101E] sm:h-5 sm:w-5" />
-              </div>
-              <h2 className="text-lg font-bold tracking-tight text-[#06101E] sm:text-2xl">
-              Continue your registration
-              </h2>
-            </div>
-            <p className="text-xs font-medium text-gray-500 sm:text-sm">
-              Use the password you created in Personal Information. You do not
-              need to enter your saved application details again.
-            </p>
-            <form onSubmit={handlePasswordResume} className="mt-5 space-y-4 sm:mt-6">
-              <div className="space-y-1">
-                <label
-                  htmlFor="resume-email"
-                  className="mb-1 block text-xs font-semibold text-gray-700 sm:text-sm"
-                >
-                  Email address
-                </label>
-                <input
-                  id="resume-email"
-                  value={email}
-                  readOnly
-                  autoComplete="username"
-                  className="h-12 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-700 outline-none transition-all sm:h-14 sm:px-4 sm:text-base"
-                />
-              </div>
-              <div className="space-y-1">
-                <label
-                  htmlFor="resume-password"
-                  className="mb-1 block text-xs font-semibold text-gray-700 sm:text-sm"
-                >
-                  Registration password
-                </label>
-                <input
-                  id="resume-password"
-                  type="password"
-                  required
-                  maxLength={255}
-                  value={resumePassword}
-                  onChange={(e) => setResumePassword(e.target.value)}
-                  autoComplete="current-password"
-                  disabled={resumeBusy}
-                  placeholder="Enter your registration password"
-                  className="h-12 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900 outline-none transition-all placeholder:text-gray-400 focus:border-[#F9C744] focus:ring-2 focus:ring-[#F9C744]/20 sm:h-14 sm:px-4 sm:text-base"
-                />
-              </div>
-              {passwordError && (
-                <p
-                  role="alert"
-                  className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800 sm:text-sm"
-                >
-                  {passwordError}
-                </p>
-              )}
-              <button
-                type="submit"
-                disabled={resumeBusy || !resumePassword}
-                className="flex w-full items-center justify-center rounded-xl bg-[#F9C744] px-5 py-3 text-sm font-semibold text-[#06101E] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.5)] transition-all duration-200 hover:bg-[#E6B33D] hover:shadow-[0_12px_28px_-8px_rgba(249,199,68,0.6)] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {resumeBusy
-                  ? "Signing in…"
-                  : `Continue${recoveryStep !== null ? ` to ${steps[recoveryStep]?.title}` : " registration"}`}
-              </button>
-            </form>
-            <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2">
-              <button
-                type="button"
-                disabled={resumeBusy}
-                onClick={openPersonalVerification}
-                className="text-xs font-medium text-[#C9922A] underline underline-offset-4 transition-colors hover:text-[#06101E] sm:text-sm"
-              >
-                Recover using email and mobile
-              </button>
-              <button
-                type="button"
-                disabled={resumeBusy}
-                onClick={handleBackToEmailCheck}
-                className="text-xs font-medium text-[#C9922A] underline underline-offset-4 transition-colors hover:text-[#06101E] sm:text-sm"
-              >
-                Change email
-              </button>
-            </div>
-            </div>
-          </section>
-        </div>
-      ) : (
-        <>
-          <div ref={progressTopRef} className="mx-auto mb-4 w-full max-w-5xl scroll-mt-2 px-1">
-            <ProgressSteps
-              steps={steps}
-              currentStep={displayStep}
-              completedThrough={activeManual?.submitted ? 5 : unlockedStep - 1}
-              unlockedStep={unlockedStep}
-              onStepClick={handleStepClick}
-            />
-            {saved && (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-                {currentStep > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleBack}
-                    className="rounded-xl border border-gray-200 bg-white px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-gray-700 shadow-sm transition-all hover:border-[#F9C744] hover:text-[#06101E]"
-                  >
-                    ← Previous step
-                  </button>
-                )}
-                {reviewingPrevious && (
-                  <button
-                    type="button"
-                    onClick={() => navigateWithSavedData(saved.next)}
-                    className="ml-auto rounded-xl bg-[#F9C744] px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-[#06101E] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.4)] transition-all hover:bg-[#E6B33D]"
-                  >
-                    Return to Step {saved.next + 1}: {steps[saved.next]?.title}{" "}
-                    →
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div
-            className={
-              currentStep === 0
-                ? "w-full"
-                : "relative mx-auto w-full max-w-5xl overflow-hidden rounded-[20px] border border-[#06101E]/[0.06] bg-white/90 px-4 py-6 shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] backdrop-blur-xl sm:rounded-[28px] sm:px-6 sm:py-8 md:px-9 md:py-10"
-            }
-          >
-            {currentStep !== 0 && (
-              <div className="pointer-events-none absolute inset-x-0 -top-10 flex justify-center">
-                <div className="h-32 w-32 rounded-full bg-[radial-gradient(circle,_rgba(249,199,68,0.20)_0%,_rgba(249,199,68,0)_70%)] blur-xl sm:h-40 sm:w-40" />
-              </div>
-            )}
-            <div className={currentStep === 0 ? "mx-auto mb-3 flex w-full max-w-lg items-center justify-between gap-3 px-1" : "relative mb-5 flex items-center justify-between gap-3 sm:mb-6"}>
-              <span className="text-[10px] font-semibold text-gray-400 sm:text-xs">
-                Step {displayStep + 1} of {totalSteps}
-                {reviewingPrevious ? " · Viewing saved step" : ""}
-              </span>
-              <div className="flex items-center gap-2">
-                <div className="h-1.5 w-20 overflow-hidden rounded-full bg-gray-100">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#F9C744] to-[#E6B33D] transition-all duration-500"
-                    style={{
-                      width: `${progressPercent}%`,
-                    }}
-                  />
+              {saved && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+                  {currentStep > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleBack}
+                      className="rounded-xl border border-gray-200 bg-white px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-gray-700 shadow-sm transition-all hover:border-[#F9C744] hover:text-[#06101E]"
+                    >
+                      ← Previous step
+                    </button>
+                  )}
+                  {reviewingPrevious && (
+                    <button
+                      type="button"
+                      onClick={() => navigateWithSavedData(saved.next)}
+                      className="ml-auto rounded-xl bg-[#F9C744] px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-[#06101E] shadow-[0_8px_20px_-6px_rgba(249,199,68,0.4)] transition-all hover:bg-[#E6B33D]"
+                    >
+                      Return to Step {saved.next + 1}:{" "}
+                      {steps[saved.next]?.title} →
+                    </button>
+                  )}
                 </div>
-                <span className="text-[10px] font-bold text-[#C9922A] sm:text-xs">
-                  {progressPercent}%
+              )}
+            </div>
+
+            <div
+              className={
+                currentStep === 0
+                  ? "w-full"
+                  : "relative mx-auto w-full max-w-5xl overflow-hidden rounded-[20px] border border-[#06101E]/[0.06] bg-white/90 px-4 py-6 shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] backdrop-blur-xl sm:rounded-[28px] sm:px-6 sm:py-8 md:px-9 md:py-10"
+              }
+            >
+              {currentStep !== 0 && (
+                <div className="pointer-events-none absolute inset-x-0 -top-10 flex justify-center">
+                  <div className="h-32 w-32 rounded-full bg-[radial-gradient(circle,_rgba(249,199,68,0.20)_0%,_rgba(249,199,68,0)_70%)] blur-xl sm:h-40 sm:w-40" />
+                </div>
+              )}
+              <div
+                className={
+                  currentStep === 0
+                    ? "mx-auto mb-3 flex w-full max-w-lg items-center justify-between gap-3 px-1"
+                    : "relative mb-5 flex items-center justify-between gap-3 sm:mb-6"
+                }
+              >
+                <span className="text-[10px] font-semibold text-gray-400 sm:text-xs">
+                  Step {displayStep + 1} of {totalSteps}
+                  {reviewingPrevious ? " · Viewing saved step" : ""}
                 </span>
+                <div className="flex items-center gap-2">
+                  <div className="h-1.5 w-20 overflow-hidden rounded-full bg-gray-100">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#F9C744] to-[#E6B33D] transition-all duration-500"
+                      style={{
+                        width: `${progressPercent}%`,
+                      }}
+                    />
+                  </div>
+                  <span className="text-[10px] font-bold text-[#C9922A] sm:text-xs">
+                    {progressPercent}%
+                  </span>
+                </div>
+              </div>
+
+              <div className={currentStep === 0 ? "" : "relative"}>
+                {formError && <ErrorMessage message={formError} />}
+                {successMessage && <SuccessMessage message={successMessage} />}
+
+                {saved && currentStep > 0 && currentStep < saved.next ? (
+                  <SavedStepSummary
+                    step={currentStep}
+                    saved={saved}
+                    onNext={handleNext}
+                    onBack={currentStep > 0 ? handleBack : undefined}
+                  />
+                ) : currentStep === 0 ? (
+                  <IdentityStep
+                    key={`identity:${formData.email}:${saved ? "verified" : "new"}`}
+                    data={formData}
+                    errors={errors}
+                    onChange={handleChange}
+                    onNext={handleNext}
+                    onResume={handleResume}
+                    onBackToMobile={handleBackToEmailCheck}
+                    verifiedDraft={!!saved}
+                    completedPersonal={!!saved && saved.next > 0}
+                    recoveryMode={recoveringContacts}
+                  />
+                ) : (
+                  StepComponent && (
+                    <StepComponent
+                      {...(currentStep === 1
+                        ? {
+                            onExistingBaSaved: (ba: string) =>
+                              navigateWithSavedData(2, undefined, ba),
+                          }
+                        : {})}
+                      data={formData}
+                      errors={errors}
+                      onChange={handleChange}
+                      onNext={handleNext}
+                      onResume={handleResume}
+                      onBack={handleBack}
+                      onSubmit={handleSubmit}
+                      isLoading={isLoading}
+                      onBackToMobile={handleBackToEmailCheck}
+                      onManualProgress={onManualProgress}
+                      onRegistrationSessionRequired={
+                        handleRegistrationSessionRequired
+                      }
+                      onVerifiedReview={() => navigateWithSavedData(5)}
+                      manualNavigation={manualNavigation}
+                    />
+                  )
+                )}
               </div>
             </div>
+          </>
+        )}
 
-            <div className={currentStep === 0 ? "" : "relative"}>
-            {formError && <ErrorMessage message={formError} />}
-            {successMessage && <SuccessMessage message={successMessage} />}
-
-            {saved && currentStep > 0 && currentStep < saved.next ? (
-              <SavedStepSummary
-                step={currentStep}
-                saved={saved}
-                onNext={handleNext}
-                onBack={currentStep > 0 ? handleBack : undefined}
-              />
-            ) : currentStep === 0 ? (
-              <IdentityStep
-                key={`identity:${formData.email}:${saved ? "verified" : "new"}`}
-                data={formData}
-                errors={errors}
-                onChange={handleChange}
-                onNext={handleNext}
-                onResume={handleResume}
-                onBackToMobile={handleBackToEmailCheck}
-                verifiedDraft={!!saved}
-                completedPersonal={!!saved && saved.next > 0}
-                recoveryMode={recoveringContacts}
-              />
-            ) : (
-              StepComponent && (
-                <StepComponent
-                  data={formData}
-                  errors={errors}
-                  onChange={handleChange}
-                  onNext={handleNext}
-                  onResume={handleResume}
-                  onBack={handleBack}
-                  onSubmit={handleSubmit}
-                  isLoading={isLoading}
-                  onBackToMobile={handleBackToEmailCheck}
-                  onManualProgress={onManualProgress}
-                  onRegistrationSessionRequired={
-                    handleRegistrationSessionRequired
-                  }
-                  onVerifiedReview={() => navigateWithSavedData(5)}
-                  manualNavigation={manualNavigation}
-                />
-              )
-            )}
-            </div>
-          </div>
-        </>
-      )}
-
-      {newRegistrationModal}
+        {newRegistrationModal}
       </div>
     </RegistrationLayout>
   );
