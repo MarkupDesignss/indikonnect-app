@@ -217,6 +217,8 @@ export const SponsorStep: React.FC<
 
   const sponsorId = mainBaId(sponsorInput);
   const preferredId = mainBaId(preferredBaId);
+  // BA ID bhara ho toh Sponsor ID ki entry band rahegi.
+  const hasBaId = !!baId.trim();
   const isExistingBa =
     !!existingBa &&
     existingBa.phone === phoneNumber &&
@@ -380,10 +382,14 @@ export const SponsorStep: React.FC<
 
   const handleBaIdChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (busy) return;
-    setBaId(e.target.value);
+    const value = e.target.value;
+    setBaId(value);
     setBaIdError("");
-    if (existingBa) {
-      setExistingBa(null);
+    setExistingBa(null);
+    // BA ID likhte hi pehle se bhara/verified sponsor hata do.
+    if (value.trim() || existingBa) {
+      clearSponsor();
+      setSponsorInput("");
       updateField("sponsor_id", "");
       updateField("sponsor_name", "");
     }
@@ -950,21 +956,26 @@ export const SponsorStep: React.FC<
                             error={errors.sponsor_id}
                             placeholder="Enter your sponsor's distributor ID"
                             required
-                            disabled={busy}
+                            disabled={busy || hasBaId}
                             className={`w-full h-12 sm:h-14 px-3 sm:px-4 text-black rounded-xl border-gray-200 focus:border-[var(--gold)] focus:ring-2 focus:ring-[var(--gold)]/20 transition-all duration-200 text-sm sm:text-base ${
                               sponsorValid
                                 ? "border-emerald-400 bg-emerald-50/60"
                                 : validationAttempted && !sponsorValid
                                   ? "border-red-400 bg-red-50/60"
                                   : ""
-                            } ${busy ? "cursor-not-allowed opacity-90" : ""}`}
+                            } ${busy || hasBaId ? "cursor-not-allowed opacity-60" : ""}`}
                           />
+                          {hasBaId && (
+                            <p className="text-xs text-gray-500">
+                              Sponsor ID daalne ke liye BA ID field khali karein.
+                            </p>
+                          )}
                         </div>
 
                         <button
                           type="button"
                           onClick={handleVerifySponsor}
-                          disabled={busy || !phoneNumber || !sponsorId}
+                          disabled={busy || hasBaId || !phoneNumber || !sponsorId}
                           className="w-full h-12 rounded-xl font-semibold bg-[var(--navy)] text-white hover:bg-[var(--navy-soft)] disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
                         >
                           {sponsorLoading ? (
