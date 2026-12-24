@@ -667,7 +667,8 @@ export const ReviewStep: React.FC<StepProps> = ({
         return;
       }
 
-      if (response?.status === true && response.registration_status === "pending_approval" && isTruthy(response.user?.is_registered)) {
+      // The backend sends "pending"; "pending_approval" is kept for older responses.
+      if (response?.status === true && ["pending", "pending_approval"].includes(String(response.registration_status)) && isTruthy(response.user?.is_registered)) {
         const submitted = { ...response.data, distributor_id: response.user?.distributor_id ?? response.data?.distributor_id, status: "pending_approval" };
         setSubmitSuccess(true);
         setApplicationData(submitted);
@@ -685,8 +686,7 @@ export const ReviewStep: React.FC<StepProps> = ({
 
         dispatch(
           showToast({
-            message:
-              response.message || "Application submitted successfully!",
+            message: "Application submitted successfully. You can proceed to login once your account is approved.",
             type: "success",
           }),
         );
@@ -723,7 +723,7 @@ export const ReviewStep: React.FC<StepProps> = ({
 
         setTimeout(() => {
           clearNavigationHistory();
-        }, 2000);
+        }, 4000);
       } else {
         const errorMessage =
           response?.message ||
@@ -991,8 +991,8 @@ export const ReviewStep: React.FC<StepProps> = ({
                   <label
                     key={checkbox.name}
                     className={`flex items-start gap-2 sm:gap-3 ${isSubmitting || isNavigating || submitSuccess
-                        ? "cursor-not-allowed opacity-70"
-                        : "cursor-pointer"
+                      ? "cursor-not-allowed opacity-70"
+                      : "cursor-pointer"
                       } p-1.5 sm:p-2 rounded-lg hover:bg-gray-50 transition-colors`}
                   >
                     <input
@@ -1114,8 +1114,8 @@ export const ReviewStep: React.FC<StepProps> = ({
                     Application Submitted!
                   </h3>
                   <p className="text-xs sm:text-sm text-gray-500 mb-3 sm:mb-4">
-                    Your distributor application has been submitted
-                    successfully. Your account may require approval before login.
+                    Your application has been submitted successfully. You can
+                    proceed to login once your account is approved.
                   </p>
                   {applicationData?.application_id && (
                     <div className="bg-gray-50 rounded-xl p-2.5 sm:p-3 mb-1.5 sm:mb-2">
