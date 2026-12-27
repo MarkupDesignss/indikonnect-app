@@ -1,7 +1,6 @@
 "use client";
 import { useHydrated } from "@/lib/hooks/useHydrated";
-import ChristmasConfetti from "@/components/seasonal/ChristmasConfetti";
-import { ChristmasRibbon } from "@/components/seasonal/ChristmasDecor";
+import NewYearConfetti from "@/components/seasonal/NewYearConfetti";
 
 
 import { motion } from "framer-motion";
@@ -243,8 +242,7 @@ export default function OrderConfirmationPage() {
         <div className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-[radial-gradient(60%_100%_at_50%_0%,rgba(16,185,129,0.14),transparent)]" />
 
         <div className="relative mx-auto max-w-6xl px-4 pt-8 sm:pt-10 md:pt-14">
-          <ChristmasConfetti />
-          <ChristmasRibbon>Merry Christmas! 🎁 Thank you for shopping with IndieKonnect this festive season.</ChristmasRibbon>
+          <NewYearConfetti />
 
           {/* HERO */}
           <motion.section

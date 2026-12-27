@@ -1,3 +1,4 @@
+import { NewYearGreeting } from "@/components/seasonal/NewYearDecor";
 import Link from "next/link";
 import styles from "./ErrorState.module.css";
 
@@ -31,6 +32,7 @@ export default function ErrorState({ kind = "page", onRetry }: ErrorStateProps) 
         <main className={styles.page} aria-labelledby="error-state-title">
             <header className={styles.brand}>IndieKonnect</header>
             <section className={styles.content}>
+                <NewYearGreeting />
                 <div className={styles.illustration} aria-hidden="true">
                     <span className={styles.code}>{code}</span>
                 </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChristmasGreeting } from "@/components/seasonal/ChristmasDecor";
+import { NewYearGreeting } from "@/components/seasonal/NewYearDecor";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -1074,7 +1074,7 @@ export const CustomerRegistrationForm: React.FC<
               {/* =====================================================
                   FORM
               ===================================================== */}
-              <ChristmasGreeting compact />
+              <NewYearGreeting compact />
               <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
                 {/* Full Name */}
                 <div>

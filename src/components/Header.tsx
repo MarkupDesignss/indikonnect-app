@@ -2,7 +2,8 @@
 "use client";
 
 import { useHydrated } from "@/lib/hooks/useHydrated";
-import { ChristmasLogoHat } from "@/components/seasonal/ChristmasDecor";
+import { ny } from "@/config/newyear.config";
+import { NewYearLogoSpark } from "@/components/seasonal/NewYearDecor";
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
@@ -308,7 +309,7 @@ export default function Header() {
 
   const headerEl = (
     <header
-      className={`fixed inset-x-0 top-0 z-[9999] border-0 transition-all duration-500 ${
+      className={`${ny("ik-ny-landingnav")} fixed inset-x-0 top-0 z-[9999] border-0 transition-all duration-500 ${
         scrolled || mobileOpen
           ? "bg-[#0A1628]/95 shadow-2xl shadow-[#F9C744]/5 backdrop-blur-xl"
           : "bg-gradient-to-b from-[#0A1628]/80 to-transparent"
@@ -332,7 +333,7 @@ export default function Header() {
           >
             <div className="relative">
               <div className="absolute -inset-1 rounded-full bg-[#F9C744]/20 opacity-0 blur-xl transition-opacity duration-500 group-hover:opacity-100" />
-              <ChristmasLogoHat className="ik-xmas-logo-hat--sm" />
+              <NewYearLogoSpark />
 
               <Image
                 src={Logo}

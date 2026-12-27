@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import lottie, { AnimationItem } from "lottie-web";
-import { CHRISTMAS_MODE, fx } from "@/config/christmas.config";
-import ChristmasLoader from "@/components/seasonal/ChristmasLoader";
+import { fx } from "@/config/newyear.config";
+import NewYearLoader from "@/components/seasonal/NewYearLoader";
 import { LoaderProps, loaderAnimationData } from "@/components/ui/Spinner/Loader.parts/support";
 
 
@@ -68,10 +68,10 @@ function LottieLoader({
   );
 }
 
-/** Christmas ornament loader while the master switch is on; the original Lottie loader otherwise. */
+/** New Year loader while the master switch is on; the original Lottie loader otherwise. */
 export function Loader(props: LoaderProps) {
-  if (CHRISTMAS_MODE && fx("loader")) {
-    return <ChristmasLoader className={props.className ?? ""} />;
+  if (fx("loader")) {
+    return <NewYearLoader className={props.className ?? ""} />;
   }
   return <LottieLoader {...props} />;
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { Toaster } from "react-hot-toast";
+import { Toaster, ToastBar } from "react-hot-toast";
+import { NY_TEXT, fx, ny } from "@/config/newyear.config";
 
 export default function ToastProvider() {
   return (
@@ -12,6 +13,7 @@ export default function ToastProvider() {
         zIndex: 2147483647,
       }}
       toastOptions={{
+        className: ny("ik-ny-hot"),
         duration: 3000,
 
         style: {
@@ -61,6 +63,24 @@ export default function ToastProvider() {
           },
         },
       }}
-    />
+    >
+      {(t) => (
+        <ToastBar toast={t}>
+          {({ icon, message }) => (
+            <>
+              {icon}
+              <div>
+                {message}
+                {fx("toastWish") && t.type !== "loading" && (
+                  <small className="ik-ny-toast-wish">
+                    {t.type === "error" ? NY_TEXT.toastRetry : NY_TEXT.toastWish}
+                  </small>
+                )}
+              </div>
+            </>
+          )}
+        </ToastBar>
+      )}
+    </Toaster>
   );
 }

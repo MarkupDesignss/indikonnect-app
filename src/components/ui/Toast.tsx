@@ -1,5 +1,6 @@
 "use client";
 import { useHydrated } from "@/lib/hooks/useHydrated";
+import { NY_TEXT, fx, ny } from "@/config/newyear.config";
 
 
 import { motion, AnimatePresence } from "framer-motion";
@@ -153,6 +154,7 @@ export function Toast() {
                             rounded-lg
                             shadow-2xl
                             border
+                            ${ny("ik-ny-toast")}
                             ${getColors()}
                             p-4
                             flex
@@ -178,6 +180,11 @@ export function Toast() {
                             <p className="text-sm font-medium break-words">
                                 {message}
                             </p>
+                            {fx("toastWish") && (
+                                <p className="ik-ny-toast-wish">
+                                    {type === "error" ? NY_TEXT.toastRetry : NY_TEXT.toastWish}
+                                </p>
+                            )}
                         </div>
 
                         {/* Close */}

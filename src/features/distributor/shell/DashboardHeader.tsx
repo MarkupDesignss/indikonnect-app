@@ -1,6 +1,8 @@
 
 "use client";
 
+import { NewYearLogoSpark } from "@/components/seasonal/NewYearDecor";
+import NewYearRibbon from "@/components/seasonal/NewYearRibbon";
 import { useHydrated } from "@/lib/hooks/useHydrated";
 import { useGetHeaderQuery } from "@/lib/redux/api/headerApi";
 
@@ -450,6 +452,7 @@ export default function DashboardHeader(
     if (!logoUrl) return null;
 
     return (
+      <span className="relative inline-block">
       <Image
         src={logoUrl}
         alt={logoAlt}
@@ -464,6 +467,8 @@ export default function DashboardHeader(
             : "h-11 w-[120px] object-contain"
         }
       />
+      <NewYearLogoSpark />
+      </span>
     );
   };
 
@@ -614,6 +619,8 @@ export default function DashboardHeader(
           </div>
         </div>
       </header>
+      {/* Page-wise New Year greeting (renders nothing when the theme is off) */}
+      <NewYearRibbon />
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { baseApi } from "./api/baseApi";
+import { newYearMessages } from "./newYearMessages";
 import toastReducer from "../slices/toastSlice";
 
 export function makeStore() {
@@ -11,7 +12,7 @@ export function makeStore() {
     middleware: (getDefaultMiddleware) =>
       getDefaultMiddleware({
         serializableCheck: { ignoredActions: ["persist/PERSIST"] },
-      }).concat(baseApi.middleware),
+      }).concat(baseApi.middleware, newYearMessages),
   });
 }
 

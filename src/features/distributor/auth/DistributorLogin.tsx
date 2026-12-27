@@ -1,6 +1,6 @@
 "use client";
 
-import { ChristmasGreeting } from "@/components/seasonal/ChristmasDecor";
+import { NewYearGreeting } from "@/components/seasonal/NewYearDecor";
 
 import React, { useEffect, useState } from "react";
 import IdentityCorrectionModal, {
@@ -678,7 +678,7 @@ export const DistributorLogin: React.FC = () => {
               )}
 
               {/* LOGIN FORM */}
-              <ChristmasGreeting compact />
+              <NewYearGreeting compact />
               <form onSubmit={handleSubmit} className="space-y-5">
                 {/* LOGIN */}
                 <div>

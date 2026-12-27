@@ -1,0 +1,279 @@
+/* ==========================================================================
+   Happy New Year theme: cream paper, crimson script, olive text, gold lines and flowers.
+   Text stays dark on light everywhere. Every rule is scoped to
+   html[data-ik-season="newyear"], which the root layout sets only while HAPPY_NEW_YEAR is true.
+   ========================================================================== */
+
+html[data-ik-season="newyear"] {
+  --ny-ink: #3a2a24;
+  --ny-ink-2: #6b5a50;
+  --ny-crimson: #9b1b30;
+  --ny-olive: #4a5d23;
+  --ny-gold: #b8902f;
+  --ny-cream: #fdf7ec;
+  --ny-card: #fffdf8;
+  --ny-blush: #fde8ea;
+  --ny-line: rgba(184, 144, 47, .4);
+  --ny-shadow: 0 1px 2px rgba(90, 50, 20, .05), 0 12px 30px -16px rgba(120, 60, 30, .3);
+  --ny-script: "Great Vibes", "Dancing Script", cursive;
+  --ny-serif: "Playfair Display", Georgia, serif;
+  --ny-font: -apple-system, BlinkMacSystemFont, Inter, "Segoe UI", sans-serif;
+  color-scheme: light;
+
+  & body { background: var(--ny-cream); }
+  & .ik-ny-page { background: var(--ny-cream) !important; }
+  & ::selection { background: #f6c3cc; color: var(--ny-ink); }
+
+  /* ── Scene ── */
+  & .ik-ny-canvas,
+  & .ik-ny-confetti { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+  & .ik-ny-canvas { z-index: 9985; }
+  /* Shopping and form pages: nothing is painted over the middle of the screen. */
+  & .ik-ny-canvas--sides {
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 9%, transparent 17%, transparent 83%, #000 91%);
+    mask-image: linear-gradient(90deg, #000 0, #000 9%, transparent 17%, transparent 83%, #000 91%);
+  }
+  & .ik-ny-confetti { z-index: 10002; }
+
+  & .ik-ny-midnight {
+    position: fixed; inset: 0; z-index: 2147483002; display: grid; place-items: center; padding: 20px;
+    background: rgba(253, 247, 236, .96);
+  }
+  & .ik-ny-midnight canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  & .ik-ny-midnight-card {
+    position: relative; max-width: 460px; padding: 28px 24px; text-align: center; color: var(--ny-ink);
+    background: var(--ny-card); border-radius: 28px; box-shadow: var(--ny-shadow); animation: ik-ny-rise .8s ease both;
+  }
+  & .ik-ny-midnight-star { display: block; width: 40px; margin: 0 auto 12px; }
+  & .ik-ny-midnight h2 { margin: 0 0 12px; font: 800 clamp(30px, 7vw, 48px)/1.1 var(--ny-font); letter-spacing: -.02em; color: var(--ny-ink); }
+  & .ik-ny-midnight p { margin: 0 0 24px; font-size: 15px; color: var(--ny-ink-2); }
+  & .ik-ny-midnight button { padding: 13px 30px; border: 0; border-radius: 999px; font-weight: 600; cursor: pointer; background: var(--ny-blue); color: #fff; }
+
+  /* ── Light bulbs and balloons ── */
+  & .ik-ny-bulbs { display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; border-top: 1px solid rgba(90, 70, 50, .45); }
+  & .ik-ny-bulbs i {
+    flex: none; width: 7px; height: 10px; border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%; background: currentColor;
+    box-shadow: 0 0 8px 3px color-mix(in srgb, currentColor 55%, transparent); animation: ik-ny-bulb 1.6s steps(1, end) infinite;
+  }
+  & .ik-ny-bulbs--top { position: fixed; top: 1px; left: 0; right: 0; z-index: 2147483001; }
+  & .ik-ny-bulbs--banner { position: absolute; top: 14px; left: 14px; right: 14px; }
+  & .ik-ny-bulbs--strip { position: absolute; top: 0; left: 8px; right: 8px; }
+  & .premium-header .premium-benefits { padding-top: 14px; box-sizing: content-box; }
+  & .ik-ny-balloons { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+  & .ik-ny-balloons--page { position: fixed; z-index: 9984; }
+  & .ik-ny-balloon { position: absolute; top: 100%; width: clamp(30px, 4.6vw, 62px); animation: ik-ny-rise-up linear infinite; }
+  & .ik-ny-balloon svg { display: block; width: 100%; height: auto; overflow: visible; }
+  & .ik-ny-balloons--page .ik-ny-balloon { width: clamp(24px, 3.4vw, 46px); opacity: .92; }
+
+  /* ── Landing banner: the flower card, full screen ── */
+  & .ik-ny-landingnav { background: rgba(122, 16, 36, .96) !important; }
+  & #hero { background: var(--ny-cream) !important; }
+  & #hero > div:has(img):not(.ik-ny-herofx),
+  & #hero > div:has(+ .ik-ny-herofx),
+  & #hero > div:has(+ div + .ik-ny-herofx) { display: none; }
+  & .ik-ny-herofx { position: absolute !important; inset: 0; z-index: 1; pointer-events: none; }
+  & .ik-ny-herofx .ik-ny-frame { inset: 92px 10px 10px; }
+  & .ik-ny-herofx .ik-ny-flora--top { top: 80px; }
+  & .ik-ny-herofx .ik-ny-bulbs--banner { top: 94px; }
+  & #hero > .ik-ny-herofx + div { justify-content: center; align-items: center; text-align: center; }
+  & #hero > .ik-ny-herofx + div > div { display: flex; flex-direction: column; align-items: center; padding: 70px 14px 0; border-radius: 40px; background: radial-gradient(closest-side, rgba(255, 252, 244, .96) 0%, rgba(255, 252, 244, .84) 62%, rgba(255, 252, 244, 0) 100%); }
+  & .ik-ny-herowish { margin: 0; white-space: nowrap; font: 400 clamp(38px, 9vw, 118px)/1.3 var(--ny-script); color: var(--ny-crimson); text-shadow: 0 0 16px #fff; }
+  & .ik-ny-herowish b { font: 700 .42em var(--ny-serif); letter-spacing: .06em; color: #94701c; }
+  & .ik-ny-oneline { white-space: nowrap; font-size: clamp(24px, 4.4vw, 56px) !important; line-height: 1.25 !important; }
+  & .ik-ny-oneline > span { display: inline-block !important; vertical-align: top; }
+  & .ik-ny-oneline > span + span { margin-left: .26em; }
+  & #hero h1, & #hero h1 span { font-family: var(--ny-serif) !important; font-style: italic; color: var(--ny-olive) !important; }
+  & #hero h1 span[style*="italic"] { color: var(--ny-crimson) !important; }
+  & #hero p:not(.ik-ny-herowish) { max-width: 46ch; margin-inline: auto; color: var(--ny-ink) !important; text-shadow: 0 0 10px #fff; }
+  & #hero a:has(> svg) { margin-top: 14px; border-radius: 999px; background: var(--ny-crimson) !important; border-color: var(--ny-crimson) !important; color: #fff !important; }
+  & #hero a:has(> svg) * { color: #fff !important; }
+  & #hero > div:last-child { color: var(--ny-ink-2); }
+
+  /* ── Header ── */
+  & .premium-header .premium-benefits,
+  & .premium-header .premium-benefits-refreshed { background: var(--ny-blush); color: var(--ny-ink); border-bottom: 1px solid var(--ny-line); }
+  & .premium-header .premium-benefits :is(strong, svg) { color: var(--ny-crimson); }
+  & .premium-header .premium-deliver { background: var(--ny-card); color: var(--ny-ink); }
+  & .premium-header .premium-deliver :is(span, small, b, svg) { color: var(--ny-ink); }
+  & .premium-header .premium-main,
+  & .premium-header .premium-nav,
+  & .premium-header .premium-header-nav-wrap { background: var(--ny-card); border-color: var(--ny-line); }
+  & .premium-header .premium-search-form { border-color: var(--ny-line); }
+  & .premium-header .premium-all-categories { background: var(--ny-crimson) !important; color: #fff !important; }
+  & .premium-header .premium-all-categories svg { color: #fff; }
+  & .premium-header .premium-header-nav-button:hover { color: var(--ny-crimson) !important; }
+  & .premium-header .premium-header-nav-button:is(.premium-nav-active, [aria-current="page"]),
+  & .premium-header .premium-nav-link-wrap:has(> .premium-nav-active) > .premium-header-nav-button {
+    color: var(--ny-crimson) !important; background: var(--ny-blush) !important; border-radius: 999px;
+  }
+  & .premium-header .premium-header-nav-button:is(.premium-nav-active, [aria-current="page"])::after { background: transparent !important; }
+  & .ik-ny-announcement { flex: 1; min-width: 0; overflow: hidden; color: var(--ny-ink); }
+  & .ik-ny-announcement-track { display: flex; width: max-content; white-space: nowrap; animation: ik-ny-marquee 32s linear infinite; }
+  & .ik-ny-announcement-track span { padding: 0 28px; font-size: 12px; font-weight: 600; }
+  & .ik-ny-announcement-track span::before { content: "❀"; margin-right: 12px; color: var(--ny-crimson); }
+
+  /* ── Greeting card ── */
+  & .ik-ny-night {
+    position: relative; isolation: isolate; overflow: hidden; color: var(--ny-ink); font-family: var(--ny-font);
+    background: radial-gradient(70% 60% at 50% 45%, #fffdf6, var(--ny-cream) 70%, #fbeee4);
+  }
+  & .ik-ny-backdrop { position: absolute; inset: 0; z-index: -2; pointer-events: none; }
+  & .ik-ny-bannersky { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
+  & .ik-ny-frame { position: absolute; inset: 10px; border: 1.5px solid var(--ny-line); border-radius: 14px; }
+  & .ik-ny-flora { position: absolute; width: clamp(150px, 36vw, 440px); max-width: none; height: auto; }
+  & .ik-ny-flora--top { top: 0; left: 0; transform-origin: top left; animation: ik-ny-breeze 8s ease-in-out infinite; }
+  & .ik-ny-flora--bottom { right: 0; bottom: 0; transform-origin: bottom right; animation: ik-ny-breeze 9s -3s ease-in-out infinite; }
+
+  & .ik-ny-lettering { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+  /* A soft cream halo keeps the words clear while sky shots burst behind them. */
+  & .ik-ny-lettering { position: relative; isolation: isolate; }
+  & .ik-ny-lettering::before {
+    content: ""; position: absolute; inset: -6% -22%; z-index: -1; pointer-events: none;
+    background: radial-gradient(closest-side, rgba(255, 252, 244, .96) 0%, rgba(255, 252, 244, .86) 58%, rgba(255, 252, 244, 0) 100%);
+  }
+  & .ik-ny-title { display: flex; flex-direction: column; font: 400 clamp(52px, 9vw, 104px)/1.02 var(--ny-script); color: var(--ny-crimson); text-shadow: 0 0 14px #fff, 0 0 4px #fff; }
+  & .ik-ny-title > span { padding: 0 .2em; white-space: nowrap; }
+  & .ik-ny-yearline { font: 600 clamp(22px, 3.4vw, 34px)/1 var(--ny-serif); letter-spacing: .38em; padding-left: .38em; color: #94701c; }
+  & .ik-ny-blessing { max-width: 22ch; font: italic 500 clamp(17px, 2.4vw, 24px)/1.4 var(--ny-serif); color: var(--ny-olive); text-shadow: 0 0 8px #fff; }
+  & .ik-ny-divider { width: min(60vw, 240px); height: 24px; }
+  & .ik-ny-name { font: italic 500 clamp(16px, 2vw, 21px)/1.4 var(--ny-serif); color: var(--ny-crimson); text-shadow: 0 0 8px #fff; }
+
+  & .ik-ny-digits-mini { font: 700 38px var(--ny-serif); }
+  & .ik-ny-mini-year { width: 84px; height: auto; flex: none; }
+
+  /* Strips with a sprig of flowers at both ends */
+  & .ik-ny-ribbon,
+  & .ik-ny-homeline { position: relative; overflow: hidden; background: var(--ny-blush); color: var(--ny-ink); font-family: var(--ny-font); }
+  & .ik-ny-ribbon { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 84px; margin: 8px auto; padding: 18px 54px 10px; width: calc(100% - 16px); border-radius: 18px; border: 1px solid var(--ny-line); }
+  & .ik-ny-ribbon .ik-ny-balloon { width: 24px; }
+  & .ik-ny-ribbon-star { position: absolute; top: 50%; margin-top: -10px; left: 20px; width: 20px; animation: ik-ny-twinkle 2.4s ease-in-out infinite; }
+  & .ik-ny-ribbon-star:last-child { left: auto; right: 20px; animation-delay: -1.2s; }
+  & .ik-ny-ribbon-text { display: flex; flex-direction: column; min-width: 0; }
+  & .ik-ny-ribbon strong { font: 400 clamp(27px, 3.4vw, 36px)/1.1 var(--ny-script); color: var(--ny-crimson); }
+  & .ik-ny-ribbon span { font-size: 12.5px; color: var(--ny-ink-2); }
+  & .ik-ny-homeline { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 12px; margin: 0; padding: 16px 12px 6px; border-bottom: 1px solid var(--ny-line); }
+  & .ik-ny-homeline .ik-ny-mini-year { width: 58px; }
+  & .ik-ny-homeline strong { font: 400 28px/1.2 var(--ny-script); color: var(--ny-crimson); }
+  & .ik-ny-homeline span { font-size: 12.5px; color: var(--ny-ink-2); }
+
+  & .ik-ny-greeting { display: flex; align-items: center; justify-content: center; gap: 8px; width: fit-content; margin: 0 auto 16px; padding: 4px 22px; border-radius: 999px; background: var(--ny-blush); border: 1px solid var(--ny-line); color: var(--ny-crimson); font: 400 23px/1.4 var(--ny-script); }
+  & .ik-ny-greeting svg { width: 11px; color: var(--ny-gold); }
+  & .ik-ny-greeting--compact { font-size: 20px; padding: 2px 16px; margin-bottom: 12px; }
+
+  /* Year badge worn by every logo */
+  & .premium-brand { position: relative; }
+  & .ik-ny-logo-badge { position: absolute; right: -14px; bottom: -6px; z-index: 12; width: 28px; padding: 1px 3px; border-radius: 8px; background: #fff; box-shadow: var(--ny-shadow); pointer-events: none; }
+  & .premium-brand .ik-ny-logo-badge { right: auto; left: 34px; bottom: -4px; }
+  & .ik-ny-logo-year { display: block; width: 100%; height: auto; }
+  & .ik-ny-logo-badge > svg:last-child { position: absolute; top: -6px; right: -5px; width: 10px; color: var(--ny-gold); }
+
+  /* ── Product cards: cream with a gold edge and the app's own dark text ── */
+  & .ik-ny-card {
+    background: var(--ny-card) !important; border: 1px solid var(--ny-line) !important; border-radius: 20px !important;
+    box-shadow: var(--ny-shadow) !important; transition: box-shadow .25s ease, translate .25s ease;
+  }
+  & .ik-ny-card:hover { translate: 0 -5px; box-shadow: 0 22px 36px -20px rgba(155, 27, 48, .45) !important; }
+  & .ik-ny-card :has(> .ik-ny-trim) { background: radial-gradient(75% 65% at 50% 42%, #fff 0%, #fffaf2 60%, #fbeae4 100%) !important; }
+  & .ik-ny-card button[class*="bg-[#111]"],
+  & .ik-ny-card > a[class*="bg-[#1e1d1b]"] { background: var(--ny-crimson) !important; border-color: var(--ny-crimson) !important; color: #fff !important; border-radius: 999px; }
+  & .ik-ny-card button[class*="border-[#dedbd4]"] { background: #f1f4e8 !important; border-color: rgba(74, 93, 35, .3) !important; color: var(--ny-olive) !important; border-radius: 999px; }
+  & .ik-ny-trim { position: absolute; inset: 0; z-index: 25; pointer-events: none; overflow: hidden; }
+  & .ik-ny-tag {
+    position: absolute; left: 8px; top: 8px; padding: 4px 9px; white-space: nowrap; border-radius: 999px;
+    background: var(--ny-crimson); color: #fff; font-size: 9.5px; font-weight: 700; letter-spacing: .04em;
+  }
+
+  & .ik-ny-trim-flora { position: absolute; right: -4px; bottom: -4px; width: 46%; max-width: 110px; height: auto; }
+
+  /* ── Welcome scene and footer card ── */
+  & .ik-ny-intro-center { display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; min-height: 100%; padding: 30px 18px; text-align: center; }
+  & .ik-ny-hero-cta { display: flex; justify-content: center; margin-top: 18px; }
+  & .ik-ny-btn { display: inline-flex; padding: 13px 34px; border: 0; border-radius: 999px; font: 700 13px var(--ny-font); letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
+  & .ik-ny-btn--main { background: var(--ny-crimson); color: #fff; box-shadow: 0 12px 24px -12px rgba(155, 27, 48, .8); }
+  & .ik-ny-intro { position: fixed; inset: 0; z-index: 2147483002; overflow-y: auto; animation: ik-ny-fade-in .5s ease both; }
+  & .ik-ny-intro .ik-ny-backdrop { position: fixed; }
+  & .ik-ny-intro > canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  & .ik-ny-footer { width: calc(100% - 24px); margin: clamp(20px, 4vw, 40px) auto 16px; padding: 56px 16px 52px; border-radius: 24px; box-shadow: var(--ny-shadow); text-align: center; }
+  & .ik-ny-footer .ik-ny-flora { width: clamp(110px, 26vw, 300px); }
+  & .ik-ny-footer .ik-ny-title { font-size: clamp(42px, 6vw, 70px); }
+
+  /* ── Popups and dashboard cards ── */
+  & .ik-ny-midnight-card,
+  & .ik-ny-api,
+  & .ik-ny-welcome { background: var(--ny-card); border: 1px solid var(--ny-line); color: var(--ny-ink); box-shadow: var(--ny-shadow); font-family: var(--ny-font); }
+  & .ik-ny-midnight h2, & .ik-ny-api strong, & .ik-ny-welcome strong { font: 400 28px/1.15 var(--ny-script); color: var(--ny-crimson); }
+  & .ik-ny-midnight h2 { font-size: clamp(40px, 9vw, 62px); }
+  & .ik-ny-midnight p, & .ik-ny-api span, & .ik-ny-welcome span { color: var(--ny-ink-2); }
+  & .ik-ny-api {
+    position: fixed; left: 50%; bottom: 18px; translate: -50% 0; z-index: 2147483600; width: min(94vw, 420px);
+    display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 22px; animation: ik-ny-pop .45s cubic-bezier(.2, 1.4, .4, 1) both;
+  }
+  & .ik-ny-api-year { width: 70px; height: auto; flex: none; }
+  & .ik-ny-api > div { flex: 1; min-width: 0; }
+  & .ik-ny-api strong { display: block; font-size: 24px; }
+  & .ik-ny-api span { display: block; font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+  & .ik-ny-api button { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--ny-blush); color: var(--ny-crimson); font-size: 18px; cursor: pointer; }
+  & .ik-ny-welcome { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; padding: 14px 18px; border-radius: 22px; background: linear-gradient(100deg, var(--ny-card) 55%, var(--ny-blush)); }
+  & .ik-ny-welcome > svg { width: 28px; flex: none; }
+  & .ik-ny-welcome > div { flex: 1; min-width: 0; }
+  & .ik-ny-welcome strong { display: block; }
+  & .ik-ny-welcome span { font-size: 12.5px; }
+  & .ik-ny-welcome b { font: 700 clamp(24px, 4vw, 38px) var(--ny-serif); color: var(--ny-gold); }
+
+  & .ik-ny-loader { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; }
+  & .ik-ny-loader-ring { position: relative; display: grid; place-items: center; width: 80px; height: 80px; border-radius: 50%; background: #fff; box-shadow: var(--ny-shadow); }
+  & .ik-ny-loader-ring i { position: absolute; inset: 4px; border-radius: 50%; border: 3px solid var(--ny-line); border-top-color: var(--ny-crimson); animation: ik-ny-turn 1s linear infinite; }
+  & .ik-ny-loader-ring b { font: 700 18px var(--ny-serif); color: var(--ny-crimson); }
+  & .ik-ny-loader > span { font-size: 12.5px; font-weight: 600; color: var(--ny-ink-2); }
+  & .ik-ny-toast-wish { display: block; margin-top: 3px; font-size: 11px; font-weight: 600; color: var(--ny-crimson); }
+  & :is(.ik-ny-toast, .ik-ny-hot) { border: 1px solid var(--ny-line) !important; border-radius: 18px !important; }
+  & .ik-ny-hot { background: var(--ny-card) !important; color: var(--ny-ink) !important; }
+
+  /* ── Small screens ── */
+  @media (max-width: 640px) {
+    & .ik-ny-welcome b { display: none; }
+    & .ik-ny-ribbon { padding: 10px 36px; gap: 10px; }
+    & .ik-ny-ribbon .ik-ny-mini-year { width: 56px; }
+    & .ik-ny-ribbon-star { left: 10px; }
+    & .ik-ny-ribbon-star:last-child { right: 10px; }
+    & .ik-ny-api { bottom: 76px; }
+    & .ik-ny-api-year { width: 56px; }
+    & .ik-ny-flora { width: 56vw; }
+    & .ik-ny-footer { padding: 76px 14px; }
+    & .ik-ny-footer .ik-ny-flora { width: 46vw; }
+    & .ik-ny-canvas--sides {
+      -webkit-mask-image: linear-gradient(90deg, #000 0, transparent 11%, transparent 89%, #000);
+      mask-image: linear-gradient(90deg, #000 0, transparent 11%, transparent 89%, #000);
+    }
+    & .ik-ny-tag { font-size: 8.5px; padding: 3px 8px; }
+    & .ik-ny-bulbs--top i:nth-child(even), & .ik-ny-bulbs--banner i:nth-child(even), & .ik-ny-bulbs--strip i:nth-child(even) { display: none; }
+    & .ik-ny-balloons--page .ik-ny-balloon { width: 22px; opacity: .8; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & [class*="ik-ny-"], & [class*="ik-ny-"] * { animation: none !important; }
+  }
+
+  @media print {
+    & :is(.ik-ny-bulbs, .ik-ny-balloons, .ik-ny-scene, .ik-ny-intro, .ik-ny-footer, .ik-ny-ribbon, .ik-ny-homeline, .ik-ny-api, .ik-ny-logo-badge, .ik-ny-trim, .ik-ny-welcome, .ik-ny-confetti, .ik-ny-greeting) {
+      display: none !important;
+    }
+  }
+}
+
+@keyframes ik-ny-breeze { 50% { transform: rotate(1.2deg) scale(1.015); } }
+@keyframes ik-ny-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+@keyframes ik-ny-rise { from { opacity: 0; transform: translateY(28px) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes ik-ny-float { 50% { transform: translateY(-5px) rotate(1.5deg); } }
+@keyframes ik-ny-pop { from { opacity: 0; transform: translateY(30px) scale(.9); } }
+@keyframes ik-ny-marquee { to { transform: translateX(-50%); } }
+@keyframes ik-ny-spin { 50% { transform: rotate(90deg) scale(.7); } }
+@keyframes ik-ny-turn { to { transform: rotate(360deg); } }
+@keyframes ik-ny-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes ik-ny-write { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% 0 -20% 0); } }
+@keyframes ik-ny-fade { 0% { opacity: 0; } 12%, 90% { opacity: 1; } 100% { opacity: 1; } }
+@keyframes ik-ny-fade-in { from { opacity: 0; } }
+@keyframes ik-ny-sweep { 0%, 35% { translate: 0 0; } 80%, 100% { translate: 480% 0; } }
+@keyframes ik-ny-glint { 0%, 100% { opacity: .15; scale: .4; rotate: 0deg; } 50% { opacity: 1; scale: 1.15; rotate: 90deg; } }
+@keyframes ik-ny-bulb { 50% { opacity: .35; box-shadow: none; } }
+@keyframes ik-ny-rise-up { from { transform: translate(0, 0) rotate(-4deg); } 50% { transform: translate(14px, calc(-50vh - 80px)) rotate(4deg); } to { transform: translate(0, calc(-100vh - 180px)) rotate(-4deg); } }

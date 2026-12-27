@@ -1,6 +1,7 @@
 "use client";
 
-import { ChristmasGreeting } from "@/components/seasonal/ChristmasDecor";
+import { NewYearHeroFx, NewYearHeroWish } from "@/components/seasonal/NewYearDecor";
+import { HAPPY_NEW_YEAR } from "@/config/newyear.config";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -152,6 +153,7 @@ export function Hero({ start }: { start: boolean }) {
 
       <div className={styles.veil}></div>
       <div className={styles.grain}></div>
+      <NewYearHeroFx />
 
       {/* Hero Content */}
       <motion.div
@@ -162,12 +164,12 @@ export function Hero({ start }: { start: boolean }) {
         }}
       >
         <div>
-          <ChristmasGreeting />
+          <NewYearHeroWish />
           {/* Dynamic Heading */}
           <Display
             as="h1"
             size="xxl"
-            className={styles.h1}
+            className={cx(styles.h1, HAPPY_NEW_YEAR && heroHeading.length <= 28 && "ik-ny-oneline")}
           >
             {headingLines.map((line, lineIndex) => (
               <span

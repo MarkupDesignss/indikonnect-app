@@ -1,6 +1,6 @@
 "use client";
 import { useHydrated } from "@/lib/hooks/useHydrated";
-import { ChristmasFooterScene } from "@/components/seasonal/ChristmasDecor";
+import { NewYearFooterScene } from "@/components/seasonal/NewYearDecor";
 
 
 import Image from "next/image";
@@ -40,7 +40,7 @@ export default function Footer() {
 
   return (
     <>
-    <ChristmasFooterScene />
+    <NewYearFooterScene />
     <footer
       style={{
         backgroundColor: getColor("neutral.900"),

@@ -1,5 +1,6 @@
 "use client";
 
+import { HAPPY_NEW_YEAR, NY_TEXT } from "@/config/newyear.config";
 import React, { useState } from "react";
 import { motion } from "framer-motion";
 
@@ -68,7 +69,7 @@ const Loding: React.FC<PermissionLoadingStateProps> = ({ logoUrl }) => {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, delay: 0.2 }}
       >
-        <span>Loading</span>
+        <span>{HAPPY_NEW_YEAR ? NY_TEXT.loader.replace("…", "") : "Loading"}</span>
         <span className="flex items-center gap-1">
           {DOT_COLORS.map((color, i) => (
             <motion.span

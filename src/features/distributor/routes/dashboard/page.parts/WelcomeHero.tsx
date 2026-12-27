@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, UsersRound, ShieldCheck } from "lucide-react";
-import { ChristmasWelcome } from "@/components/seasonal/ChristmasDecor";
+import { NewYearWelcome } from "@/components/seasonal/NewYearDecor";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { toast } from "react-hot-toast";
@@ -43,7 +43,7 @@ export function WelcomeHero({
   };
   return (
     <>
-    <ChristmasWelcome name={displayName} />
+    <NewYearWelcome name={displayName} />
     <motion.section
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}

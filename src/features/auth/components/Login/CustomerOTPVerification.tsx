@@ -2,6 +2,7 @@
 
 "use client";
 
+import { NewYearGreeting } from "@/components/seasonal/NewYearDecor";
 import { getCustomerDomain } from "@/lib/appConfig";
 import IdentityCorrectionModal, {
   readCorrectionChallenge,
@@ -429,6 +430,7 @@ export const CustomerOTPVerification: React.FC<
         interactive={true}
       />
       <div className="w-full max-w-4xl mx-auto">
+        <NewYearGreeting compact />
         <div className="relative rounded-2xl sm:rounded-[28px] bg-white/90 backdrop-blur-xl border border-[var(--navy)]/[0.06] shadow-[0_20px_60px_-15px_rgba(6,16,30,0.15)] overflow-hidden">
           <div className="pointer-events-none absolute inset-x-0 -top-10 flex justify-center">
             <div className="w-40 sm:w-60 h-40 sm:h-60 rounded-full bg-[radial-gradient(circle,_rgba(249,199,68,0.25)_0%,_rgba(249,199,68,0)_70%)] blur-2xl" />

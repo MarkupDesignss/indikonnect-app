@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import ChristmasBanner from "@/components/seasonal/ChristmasBanner";
+import { NewYearHomeLine } from "@/components/seasonal/NewYearDecor";
 import Footer from "@/components/Footer/Footer";
 import Header from "@/components/common/Header";
 
@@ -1029,7 +1029,7 @@ export default function IndieKonnectHome() {
       }
     `}</style>
       <Header />
-      <ChristmasBanner />
+      <NewYearHomeLine />
       <section
         className="relative isolate flow-root w-full max-w-none overflow-hidden bg-white px-3 pt-3
              sm:left-1/2 sm:w-screen sm:-translate-x-1/2 sm:px-0 sm:pt-0"

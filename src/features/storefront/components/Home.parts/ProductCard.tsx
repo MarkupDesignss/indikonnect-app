@@ -1,8 +1,8 @@
 "use client";
 
 import type { MouseEvent } from "react";
-import { XMAS_CARD } from "@/config/christmas.config";
-import { ChristmasCardTrim } from "@/components/seasonal/ChristmasDecor";
+import { NY_CARD } from "@/config/newyear.config";
+import { NewYearCardTrim } from "@/components/seasonal/NewYearDecor";
 import type { HomeCardProduct, HomeProductImage } from "./support";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
@@ -492,7 +492,7 @@ export function ProductCard({
 
   return (
     <motion.article
-      className={`group/card flex h-full w-full min-w-0 flex-col ${XMAS_CARD}`}
+      className={`group/card flex h-full w-full min-w-0 flex-col ${NY_CARD}`}
       initial={{ opacity: 0, y: 30 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.1 }}
@@ -504,7 +504,7 @@ export function ProductCard({
     >
       {/* IMAGE */}
       <div className="relative aspect-[4/5] w-full shrink-0 overflow-hidden rounded-2xl bg-[#f4f3ef] ring-1 ring-black/5 transition-shadow duration-500 group-hover/card:shadow-[0_18px_36px_-20px_rgba(0,0,0,0.45)]">
-        <ChristmasCardTrim />
+        <NewYearCardTrim />
         <img
           src={currentImage || getPlaceholderImage()}
           alt={product?.name || "Product"}

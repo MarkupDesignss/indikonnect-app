@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { ChristmasFooterScene } from "@/components/seasonal/ChristmasDecor";
+import { NewYearFooterScene } from "@/components/seasonal/NewYearDecor";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -286,7 +286,7 @@ export default function Footer() {
 
   return (
     <>
-    <ChristmasFooterScene />
+    <NewYearFooterScene />
     <footer className="relative bg-white text-[#171717]">
       <div className="relative mx-auto w-full max-w-[1440px] px-5 sm:px-8 lg:px-12">
         {/* ===================================================

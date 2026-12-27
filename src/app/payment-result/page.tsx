@@ -1,5 +1,6 @@
 "use client";
 
+import { NewYearGreeting } from "@/components/seasonal/NewYearDecor";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -264,6 +265,7 @@ function VerifyResult({
       <div className="mb-7 text-2xl font-bold tracking-tight text-[#17231A]">
         IndieKonnect
       </div>
+      <NewYearGreeting />
       <section
         aria-live="polite"
         className="w-full max-w-[460px] rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8"
