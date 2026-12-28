@@ -100,7 +100,7 @@ const isExternalMember = (member: GenealogyMember): boolean =>
   !member.ba_id?.trim();
 
 const memberName = (member: GenealogyMember): string =>
-  isExternalMember(member) ? "External Member" : getMemberName(member);
+  isExternalMember(member) ? "Member" : getMemberName(member);
 
 const canRequestExpansion = (member: GenealogyMember): boolean =>
   !isExternalMember(member) &&
@@ -259,9 +259,9 @@ function MaskedTreeNodeView(props: MaskedTreeProps) {
           {memberName(member)}
         </button>
         <div className="mt-1 break-all text-[11px] font-semibold text-[#3268C8]">
-          {external ? "BA ID hidden by Ignite" : member.ba_id}
+          {external ? "BA ID - NA" : member.ba_id}
         </div>
-        {external && <div className="mt-1 text-[10px] text-amber-800">Occupied · Member ID: {id}</div>}
+        {external && <div className="mt-1 text-[10px] text-amber-800">Member ID: {id}</div>}
         <div className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-[#F4F8FD] p-2 text-[10px] text-[#244269]">
           <div><div>Left CV (settled)</div><strong>{Number(member.cv_left ?? 0).toLocaleString("en-IN")}</strong></div>
           <div><div>Right CV (settled)</div><strong>{Number(member.cv_right ?? 0).toLocaleString("en-IN")}</strong></div>
