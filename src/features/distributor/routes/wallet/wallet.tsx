@@ -35,21 +35,191 @@ import {
   WalletApiResponse,
   WalletPayload,
   WalletTab,
-  WalletTransaction,
-  WalletWithdrawal,
-  amountColor,
-  dateFmt,
-  fmt,
   friendly,
-  getCoinTransactionAmount,
   getErrorMessage,
-  getWalletTransactionAmount,
   isWithinDateFilter,
   numberOf,
-  signed,
 } from "@/features/distributor/routes/wallet/wallet.parts/support";
 
 import { RedeemModal } from "@/features/distributor/routes/wallet/wallet.parts/RedeemModal";
+
+type LedgerEntry = {
+  id: string | number;
+  date?: string | null;
+  date_ist?: string | null;
+  description?: string;
+  activity_label?: string;
+  category?: string;
+  tx_type?: string;
+  point_type?: string;
+  cash_group?: string | null;
+  direction?: string;
+  cv_leg?: string | null;
+  signed_amount?: number | null;
+  signed_cash_inr?: number | null;
+  signed_green_coin?: number | null;
+  signed_yellow_coin?: number | null;
+  signed_blue_coin?: number | null;
+  signed_cv?: number | null;
+  amount_inr?: number | null;
+  net_amount_inr?: number | null;
+  tds_amount_inr?: number | null;
+  is_tds_applicable?: boolean;
+  status?: string;
+  remark?: string;
+  order_id?: string | null;
+  related_member?: string | number | null;
+  redemption_link?: { cash_inr: number; basis: string } | null;
+};
+
+type Asset = "all" | "cash" | "green" | "yellow" | "blue" | "cv";
+type HistoryData = {
+  pagination?: { next_after_id?: number | null };
+  transactions?: LedgerEntry[];
+  withdrawals?: LedgerEntry[];
+  matching_bonus?: { rows?: LedgerEntry[] };
+};
+
+const decimal = (value: unknown) => {
+  if (value == null || String(value).trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+function istDate(row: LedgerEntry) {
+  if (row.date_ist) return row.date_ist;
+  if (!row.date) return "";
+  // The SDK sends unzoned times in UTC+8. Convert once, independent of browser TZ.
+  const raw = row.date.replace(" ", "T");
+  const ms = Date.parse(/(Z|[+-]\d\d:?\d\d)$/i.test(raw) ? raw : raw + "+08:00");
+  return Number.isFinite(ms)
+    ? new Date(ms + 330 * 60000).toISOString().slice(0, 19).replace("T", " ")
+    : "";
+}
+
+function displayDate(ist: string) {
+  return ist ? ist.slice(0, 10).split("-").reverse().join("/") + " · " + ist.slice(11, 16) : "—";
+}
+
+function activityName(r: LedgerEntry) {
+  switch (r.description || r.remark) {
+    case "comm_green": return "Green Coin Commission";
+    case "comm_yellow": return "Yellow Coin Commission";
+    case "comm_blue": return "Blue Coin Commission";
+    case "comm_green_redeem": return r.point_type === "cash_bal" ? "Green Redemption Cash Credit" : "Green Coin Redemption";
+    case "comm_pairing": return r.point_type === "cash_bal" ? "Pairing Commission" : "Pairing Coin Adjustment";
+    case "comm_retail": return "Retail Profit";
+    case "wd_partner_payout": return "Weekly Commission Payout";
+    case "adj_deduct": return "Adjustment Deduction";
+    case "cr_in": return "Coin Redemption Cash Credit";
+    case "pv_mp": return (r.signed_cv ?? 0) < 0 ? "CV Deduction" : "CV Credit";
+    case "pv_refund": return "CV Refund";
+    case "import_brought_forward": return "Opening Balance";
+    default: return r.tx_type === "cr" ? "Coin Redemption" :
+      r.activity_label || friendly(r.remark || r.description || r.category || "Other");
+  }
+}
+
+function historyRows(data: HistoryData, tab: WalletTab) {
+  const transactions = data.transactions ?? [];
+  const byId = new Map(transactions.map(t => [String(t.id), t]));
+  const payout = tab === "withdrawals";
+  const bonus = tab === "matchingBonus";
+  const source = payout ? data.withdrawals ?? [] : bonus ?
+    data.matching_bonus?.rows ?? transactions.filter(t => t.cash_group === "matching") : transactions;
+
+  return source.map(row => {
+    const tx = byId.get(String(row.id));
+    const r = bonus && tx ? { ...row, ...tx } : row;
+    const date = istDate(tx || row) || istDate(row);
+    const label = payout ? activityName({ ...row, description: row.remark || "wd_partner_payout" }) : activityName(r);
+    const magnitude = decimal(row.amount_inr);
+    const fallback = magnitude == null ? null : (payout || r.direction === "debit" ? -magnitude : magnitude);
+    const cash = decimal(tx?.signed_cash_inr ?? r.signed_cash_inr) ?? (bonus || payout ? fallback : null);
+    const taxable = !payout && (r.tx_type === "comm" || (bonus && !r.tx_type)) &&
+      r.is_tds_applicable !== false && cash != null && cash > 0;
+    const leg = r.cv_leg || (r.point_type === "pv1_bal" ? "left" : r.point_type === "pv2_bal" ? "right" : "");
+    return {
+      id: row.id, date, label, cash,
+      green: decimal(r.signed_green_coin), yellow: decimal(r.signed_yellow_coin),
+      blue: decimal(r.signed_blue_coin), cv: decimal(r.signed_cv),
+      leg: leg === "left" ? "Left" : leg === "right" ? "Right" : "",
+      net: taxable ? decimal(r.net_amount_inr) : null,
+      tax: taxable ? decimal(r.tds_amount_inr) : null,
+      status: row.status || "Unconfirmed", related: r.related_member,
+      reference: r.order_id, reason: r.description || r.remark,
+      link: !payout && r.point_type !== "cash_bal" ? r.redemption_link : null,
+    };
+  });
+}
+
+type HistoryRow = ReturnType<typeof historyRows>[number];
+const currency = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+
+function movement(value: number | null, cash = false) {
+  if (value == null) return null;
+  const magnitude = Math.abs(value);
+  return (
+    <span className={value < 0 ? "text-red-600" : value > 0 ? "text-emerald-700" : "text-slate-600"}>
+      {value < 0 ? "−" : value > 0 ? "+" : ""}
+      {cash ? currency(magnitude) : magnitude.toLocaleString("en-IN", { maximumFractionDigits: 4 })}
+    </span>
+  );
+}
+
+function HistoryTable({ entries, tab }: { entries: HistoryRow[]; tab: WalletTab }) {
+  const payout = tab === "withdrawals";
+  const bonus = tab === "matchingBonus";
+  const headings = payout
+    ? ["Date (IST)", "Withdrawal ID", "Wallet Debit", "Bank Status", "Remark"]
+    : ["Date (IST)", "Activity", "Wallet Change", "Est. Net",
+       ...(bonus ? ["Related BA"] : ["Green", "Yellow", "Blue", "CV"])];
+  return (
+    <div className="overflow-x-auto">
+      <table className="block w-full text-left text-xs text-[#193052] lg:table">
+        <thead className="hidden bg-[#F7F9FC] text-[10px] uppercase tracking-wide text-[#65758B] lg:table-header-group">
+          <tr>{headings.map(h => <th key={h} className="whitespace-nowrap px-3 py-3.5">{h}</th>)}</tr>
+        </thead>
+        <tbody className="block space-y-3 lg:table-row-group lg:space-y-0">
+          {entries.map(r => {
+            const activity = (
+              <div>
+                <span>{r.label}</span>
+                {r.link && decimal(r.link.cash_inr) != null && (
+                  <small className="mt-1 block font-normal text-slate-500">
+                    {r.link.basis === "inferred_same_time" ? "Possible link" : "Linked credit"} · {currency(Number(r.link.cash_inr))}
+                  </small>
+                )}
+              </div>
+            );
+            const net = r.net == null && r.tax == null ? null : (
+              <div className="whitespace-nowrap">
+                {r.net == null ? "—" : currency(r.net)}
+                {r.tax != null && <small className="block font-normal text-slate-500">Est. TDS {currency(r.tax)}</small>}
+              </div>
+            );
+            const cells = payout
+              ? [displayDate(r.date), "#"+r.id, movement(r.cash,true),
+                <span key="status" className="rounded-md bg-slate-100 px-2 py-1">{friendly(r.status)}</span>,r.label]
+              : [displayDate(r.date), activity, movement(r.cash,true), net,
+                ...(bonus ? [r.related] : [movement(r.green),movement(r.yellow),movement(r.blue),
+                  r.cv == null ? null : <span key="cv" className="whitespace-nowrap">{movement(r.cv)} {r.leg}</span>])];
+            return (
+              <tr key={r.id} className="grid grid-cols-2 gap-3 rounded-xl border border-slate-100 p-3 lg:table-row lg:border-x-0 lg:border-t-0 lg:hover:bg-slate-50">
+                {cells.map((cell,i) => (
+                  <td key={headings[i]} className={`min-w-0 break-words font-semibold tabular-nums lg:table-cell lg:px-3 lg:py-4 ${cell == null ? "hidden" : ""}`}>
+                    <span className="mb-1 block text-[10px] font-medium uppercase text-slate-500 lg:hidden">{headings[i]}</span>
+                    {cell ?? <span className="font-normal text-slate-400">—</span>}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 export default function WalletPage() {
   const router = useRouter();
@@ -57,6 +227,10 @@ export default function WalletPage() {
   const [mounted, setMounted] = useState(false);
   const [authorized, setAuthorized] = useState(false);
   const [wallet, setWallet] = useState<WalletPayload | null>(null);
+
+  const [history, setHistory] = useState<HistoryData>({});
+  const [asset, setAsset] = useState<Asset>("all");
+  const cursor = history.pagination?.next_after_id;
 
   const [loading, setLoading] = useState(true);
   const [fetching, setFetching] = useState(false);
@@ -115,7 +289,7 @@ export default function WalletPage() {
      FETCH WALLET
   ========================================================= */
 
-  const fetchWallet = useCallback(async (silent = false) => {
+  const fetchWallet = useCallback(async (silent = false, after?: number) => {
     const id = ++requestId.current;
 
     if (!silent) {
@@ -131,7 +305,7 @@ export default function WalletPage() {
 
     try {
       const res = await fetch(
-        "https://www.indiekonnect.com/backend/api/distributor/wallet",
+        "https://www.indiekonnect.com/backend/api/distributor/wallet" + (after == null ? "" : "?after_id=" + after),
         {
           method: "GET",
           headers: {
@@ -154,7 +328,25 @@ export default function WalletPage() {
       }
 
       if (id === requestId.current) {
+        const next = payload.data as unknown as HistoryData;
+        if (after != null && next.pagination?.next_after_id === after) {
+          throw new Error("Unable to load the next page. Please refresh.");
+        }
         setWallet(payload.data);
+        setHistory(previous => {
+          if (after == null) return next;
+          const merge = (a: LedgerEntry[] = [], b: LedgerEntry[] = []) =>
+            Array.from(new Map([...a, ...b].map(row => [String(row.id), row])).values());
+          return {
+            ...next,
+            transactions: merge(previous.transactions, next.transactions),
+            withdrawals: merge(previous.withdrawals, next.withdrawals),
+            matching_bonus: previous.matching_bonus || next.matching_bonus
+              ? { rows: merge(previous.matching_bonus?.rows, next.matching_bonus?.rows) }
+              : undefined,
+          };
+        });
+        if (after == null) setPage(1);
       }
     } catch (e) {
       if (id === requestId.current) {
@@ -176,114 +368,18 @@ export default function WalletPage() {
 
   const balances = wallet?.balances;
 
-  /* =========================================================
-     NET PAYABLE
-     cash_bal_estimated_net_inr poore cash balance ka total hai,
-     isliye sirf latest cash_bal transaction par dikhate hain.
-  ========================================================= */
-
-  const latestCashTxnId = (
-    wallet?.transactions as
-    | (WalletTransaction & { point_type?: string })[]
-    | undefined
-  )?.find((t) => t.point_type === "cash_bal")?.id;
-
-  const estimatedNetInr = (
-    balances as { cash_bal_estimated_net_inr?: number | string } | undefined
-  )?.cash_bal_estimated_net_inr;
-
-  const getRowNetPayable = (t: WalletTransaction): number | null => {
-    const row = t as WalletTransaction & {
-      net_amount_inr?: number | string | null;
-    };
-
-    const value =
-      latestCashTxnId !== undefined && t.id === latestCashTxnId
-        ? estimatedNetInr
-        : (row.net_payable_inr ?? row.net_amount_inr);
-
-    return value == null ? null : numberOf(value);
-  };
-
-  /* =========================================================
-     TRANSACTIONS FILTER
-  ========================================================= */
-
-  const visibleTransactions = useMemo(() => {
-    const needle = search.toLowerCase().trim();
-
-    return (wallet?.transactions ?? []).filter((item) => {
-      const matchesDate = isWithinDateFilter(
-        item.date,
-        dateFilter
-      );
-
-      if (!matchesDate) return false;
-
-      const matchesSearch =
-        !needle ||
-        [
-          item.date,
-          item.category,
-          item.description,
-          item.id,
-          item.order_id,
-          item.related_member,
-          item.wallet_change_inr,
-          item.net_payable_inr,
-          item.yellow_coin,
-          item.green_coin,
-          item.blue_coin,
-        ].some((v) =>
-          String(v ?? "").toLowerCase().includes(needle)
-        );
-
-      return matchesSearch;
+  const rows = useMemo(() => {
+    const needle = search.trim().replace(/^#/, "").toLowerCase();
+    return historyRows(history, tab).filter(r => {
+      if (dateFilter !== "all" && (!r.date || !isWithinDateFilter(r.date, dateFilter))) return false;
+      if (tab === "transactions" && asset !== "all" && r[asset] == null) return false;
+      return !needle || [r.id, r.date, displayDate(r.date), r.label, r.cash, r.green, r.yellow,
+        r.blue, r.cv, r.leg, r.reason, r.reference, r.related, r.tax, r.net,
+        tab === "withdrawals" ? r.status : null,
+        r.green != null ? "green" : "", r.yellow != null ? "yellow" : "", r.blue != null ? "blue" : ""
+      ].some(v => String(v ?? "").toLowerCase().includes(needle));
     });
-  }, [wallet?.transactions, search, dateFilter]);
-
-  /* =========================================================
-     WITHDRAWAL FILTER
-  ========================================================= */
-
-  const visibleWithdrawals = useMemo(() => {
-    const needle = search.toLowerCase().trim();
-
-    return (wallet?.withdrawals ?? []).filter((item) => {
-      const matchesDate = isWithinDateFilter(
-        item.date,
-        dateFilter
-      );
-
-      if (!matchesDate) return false;
-
-      const matchesSearch =
-        !needle ||
-        [
-          item.id,
-          item.date,
-          item.amount_inr,
-          item.net_payable_inr,
-          item.status,
-          item.remark,
-        ].some((v) =>
-          String(v ?? "").toLowerCase().includes(needle)
-        );
-
-      return matchesSearch;
-    });
-  }, [wallet?.withdrawals, search, dateFilter]);
-
-  /* =========================================================
-     ACTIVE TAB DATA
-  ========================================================= */
-
-  const rows: WalletTransaction[] | WalletWithdrawal[] =
-    tab === "transactions"
-      ? visibleTransactions
-      : tab === "withdrawals"
-        ? visibleWithdrawals
-        : [];
+  }, [history, tab, dateFilter, search, asset]);
 
   const totalPages = Math.max(
     1,
@@ -312,6 +408,7 @@ export default function WalletPage() {
 
   const handleTabChange = (nextTab: WalletTab) => {
     setTab(nextTab);
+    setAsset("all");
     setSearch("");
     setPage(1);
   };
@@ -566,14 +663,10 @@ export default function WalletPage() {
                   </div>
                 </div>
 
-                {tab !== "matchingBonus" && (
-                  <span className="w-fit shrink-0 rounded-full border border-[#E6EAF0] bg-[#F8F9FB] px-2.5 py-1 text-[10px] font-bold text-[#7C8797]">
-                    {tab === "transactions"
-                      ? visibleTransactions.length
-                      : visibleWithdrawals.length}{" "}
-                    records
-                  </span>
-                )}
+
+                <span className="w-fit shrink-0 rounded-full border border-[#E6EAF0] bg-[#F8F9FB] px-2.5 py-1 text-[10px] font-bold text-[#7C8797]">
+                  {rows.length} records
+                </span>
 
               </div>
 
@@ -634,7 +727,6 @@ export default function WalletPage() {
 
                 {/* Search + Date Filter */}
 
-                {tab !== "matchingBonus" && (
                   <div className="grid min-w-0 grid-cols-1 gap-2 min-[480px]:grid-cols-[minmax(0,1fr)_132px] sm:flex sm:items-center sm:justify-end">
 
                     {/* Search */}
@@ -653,11 +745,24 @@ export default function WalletPage() {
                           setSearch(e.target.value);
                           setPage(1);
                         }}
-                        placeholder={`Search ${tab}...`}
+                        placeholder={tab === "matchingBonus" ? "Search matching bonus..." : `Search ${tab}...`}
                         className="h-10 w-full min-w-0 rounded-[11px] border border-[#DCE4EE] bg-[#F9FBFF] pl-10 pr-3 text-[12px] font-medium text-[#193052] outline-none placeholder:text-[#9BA9BA] transition focus:border-[#5B7FBB] focus:bg-white focus:ring-4 focus:ring-blue-500/10 sm:h-11 sm:rounded-[12px] sm:px-4 sm:pl-10 sm:text-[13px]"
                       />
                     </div>
 
+
+                    {tab === "transactions" && (
+                      <select aria-label="Filter by account" value={asset}
+                        onChange={e => {setAsset(e.target.value as Asset); setPage(1);}}
+                        className="h-10 rounded-xl border border-[#DCE4EE] bg-[#F9FBFF] px-3 text-xs font-bold text-[#193052] sm:h-11">
+                        <option value="all">All accounts</option>
+                        <option value="cash">Cash</option>
+                        <option value="green">Green Coin</option>
+                        <option value="yellow">Yellow Coin</option>
+                        <option value="blue">Blue Coin</option>
+                        <option value="cv">CV</option>
+                      </select>
+                    )}
                     {/* Date Filter */}
 
                     <div className="relative min-w-0">
@@ -689,424 +794,14 @@ export default function WalletPage() {
                     </div>
 
                   </div>
-                )}
 
               </div>
 
-              {/* =================================================
-                  MATCHING BONUS EMPTY STATE
-              ================================================= */}
-
-              {tab === "matchingBonus" ? (
-
-                <div className="px-3.5 pb-5 pt-4 sm:px-6 sm:pb-6">
-
-                  <div className="flex min-h-[190px] min-w-0 flex-col items-center justify-center gap-3 rounded-[16px] border border-dashed border-[#E2E8F0] bg-[#FCFDFF] px-3 text-center sm:min-h-[220px]">
-
-                    <History
-                      size={28}
-                      strokeWidth={2}
-                      className="text-[#AFB8C5]"
-                    />
-
-                    <p className="text-[12px] font-semibold text-[#6E7A8C] sm:text-[13px]">
-                      {loading
-                        ? "Loading matching bonus..."
-                        : "Data Not Found"}
-                    </p>
-
-                  </div>
-
-                </div>
-
-              ) : (
-
-                <>
-
-                  {/* =================================================
-                      TRANSACTIONS / PAYOUTS
-                  ================================================= */}
 
                   <div className="min-w-0 px-3.5 pt-4 sm:px-6">
-
-                    {/* ============================================
-                        MOBILE CARDS
-                    ============================================ */}
-
                     {!loading && displayRows.length > 0 && (
-
-                      <div className="grid min-w-0 grid-cols-1 gap-3 lg:hidden">
-
-                        {/* Transactions Cards */}
-
-                        {tab === "transactions"
-                          ? (displayRows as WalletTransaction[]).map(
-                            (t) => {
-                              const walletAmount =
-                                getWalletTransactionAmount(t);
-
-                              const netPayableAmount =
-                                getRowNetPayable(t);
-
-                              const coins = [
-                                {
-                                  label: "Green",
-                                  value: getCoinTransactionAmount(
-                                    t.green_coin,
-                                    t
-                                  ),
-                                },
-                                {
-                                  label: "Yellow",
-                                  value: getCoinTransactionAmount(
-                                    t.yellow_coin,
-                                    t
-                                  ),
-                                },
-                                {
-                                  label: "Blue",
-                                  value: getCoinTransactionAmount(
-                                    t.blue_coin,
-                                    t
-                                  ),
-                                },
-                              ];
-
-                              return (
-                                <article
-                                  key={t.id}
-                                  className="min-w-0 overflow-hidden rounded-[15px] border border-[#E4EAF2] bg-[#FCFDFF] p-3.5 shadow-sm sm:rounded-[16px] sm:p-4"
-                                >
-
-                                  <div className="flex min-w-0 items-start justify-between gap-2.5">
-
-                                    <div className="min-w-0 flex-1">
-                                      <p className="text-[10px] font-semibold text-[#76869B] sm:text-[11px]">
-                                        {dateFmt(t.date)}
-                                      </p>
-
-                                      <span className="mt-2 inline-flex max-w-full break-words rounded-full bg-[#EDF2F9] px-2.5 py-1 text-[9px] font-semibold text-[#527099] sm:text-[10px]">
-                                        {friendly(t.category)}
-                                      </span>
-                                    </div>
-
-                                    <div className="min-w-0 shrink-0 text-right">
-                                      <p
-                                        className={`break-words text-[14px] font-extrabold tabular-nums sm:text-[16px] ${amountColor(walletAmount)}`}
-                                      >
-                                        {signed(walletAmount, "₹")}
-                                      </p>
-
-                                      {netPayableAmount !== null && (
-                                        <p
-                                          className={`mt-1 max-w-[135px] text-[9px] font-semibold tabular-nums sm:max-w-none sm:text-[11px] ${amountColor(netPayableAmount)}`}
-                                        >
-                                          Net Payable:{" "}
-                                          {signed(
-                                            netPayableAmount,
-                                            "₹"
-                                          )}
-                                        </p>
-                                      )}
-                                    </div>
-
-                                  </div>
-
-                                  {/* Coin Breakdown */}
-
-                                  <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-[11px] bg-white p-2.5 text-center ring-1 ring-[#EDF1F5] sm:gap-2 sm:p-3">
-
-                                    {coins.map(({ label, value }) => (
-                                      <div
-                                        key={label}
-                                        className="min-w-0"
-                                      >
-                                        <p className="truncate text-[9px] font-medium text-[#77869A] sm:text-[10px]">
-                                          {label}
-                                        </p>
-
-                                        <p
-                                          className={`mt-1 break-words text-[11px] font-bold tabular-nums sm:text-[12px] ${amountColor(value)}`}
-                                        >
-                                          {signed(value)}
-                                        </p>
-                                      </div>
-                                    ))}
-
-                                  </div>
-
-                                </article>
-                              );
-                            }
-                          )
-
-                          : (
-
-                            /* Payout Cards */
-
-                            (displayRows as WalletWithdrawal[]).map(
-                              (w) => (
-                                <article
-                                  key={w.id}
-                                  className="min-w-0 overflow-hidden rounded-[15px] border border-[#E4EAF2] bg-[#FCFDFF] p-3.5 sm:rounded-[16px] sm:p-4"
-                                >
-
-                                  <div className="flex min-w-0 items-start justify-between gap-2.5">
-
-                                    <div className="min-w-0">
-                                      <p className="text-[10px] text-[#77869A] sm:text-[11px]">
-                                        {dateFmt(w.date)}
-                                      </p>
-
-                                      <p className="mt-1 text-[12px] font-bold text-[#1A2D4D] sm:text-[13px]">
-                                        Withdrawal #{w.id}
-                                      </p>
-                                    </div>
-
-                                    <div className="min-w-0 shrink-0 text-right">
-                                      <p className="text-[14px] font-extrabold text-[#DC4545] sm:text-[17px]">
-                                        {signed(
-                                          -Math.abs(
-                                            numberOf(w.amount_inr)
-                                          ),
-                                          "₹"
-                                        )}
-                                      </p>
-
-                                      {w.net_payable_inr != null && (
-                                        <p className="mt-1 text-[9px] font-bold text-[#DC4545] sm:text-[11px]">
-                                          Net Payable: ₹
-                                          {fmt(w.net_payable_inr)}
-                                        </p>
-                                      )}
-                                    </div>
-
-                                  </div>
-
-                                  <div className="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-[#EDF1F5] pt-3">
-
-                                    <span
-                                      className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${String(w.status ?? "").toLowerCase() ===
-                                          "paid"
-                                          ? "bg-[#E9F7EF] text-[#168452]"
-                                          : "bg-[#FFF5E5] text-[#9F7626]"
-                                        }`}
-                                    >
-                                      {friendly(w.status)}
-                                    </span>
-
-                                    <span className="min-w-0 break-words text-right text-[10px] text-[#68788B]">
-                                      {friendly(w.remark)}
-                                    </span>
-
-                                  </div>
-
-                                </article>
-                              )
-                            )
-                          )}
-
-                      </div>
-
+                      <HistoryTable entries={displayRows} tab={tab} />
                     )}
-
-                    {/* ============================================
-                        DESKTOP TABLE
-                    ============================================ */}
-
-                    <div className="hidden max-w-full overflow-x-auto lg:block">
-
-                      {tab === "transactions" ? (
-
-                        <table className="w-full min-w-[790px] border-collapse text-left">
-
-                          <thead>
-                            <tr className="border-b border-[#E9EDF2] bg-[#F7F9FD] text-[11px] font-bold uppercase tracking-[.03em] text-[#677992]">
-
-                              {[
-                                "Date",
-                                "Category",
-                                "Wallet Change",
-                                "Net Payable",
-                                "Green",
-                                "Yellow",
-                                "Blue",
-                              ].map((h) => (
-                                <th
-                                  key={h}
-                                  className="whitespace-nowrap px-3 py-3 first:pl-0"
-                                >
-                                  {h}
-                                </th>
-                              ))}
-
-                            </tr>
-                          </thead>
-
-                          <tbody>
-
-                            {(displayRows as WalletTransaction[]).map(
-                              (t) => {
-                                const walletAmount =
-                                  getWalletTransactionAmount(t);
-
-                                const netPayableAmount =
-                                  getRowNetPayable(t);
-
-                                const coinValues = [
-                                  getCoinTransactionAmount(
-                                    t.green_coin,
-                                    t
-                                  ),
-                                  getCoinTransactionAmount(
-                                    t.yellow_coin,
-                                    t
-                                  ),
-                                  getCoinTransactionAmount(
-                                    t.blue_coin,
-                                    t
-                                  ),
-                                ];
-
-                                return (
-                                  <tr
-                                    key={t.id}
-                                    className="border-b border-[#EFF1F4] text-[12px] text-[#475367] transition-colors hover:bg-[#F7FAFF] last:border-0"
-                                  >
-
-                                    <td className="whitespace-nowrap px-3 py-3.5 pl-0">
-                                      {dateFmt(t.date)}
-                                    </td>
-
-                                    <td className="px-3 py-3.5">
-                                      <span className="rounded-md bg-[#F3F5F8] px-2 py-1 font-semibold text-[#515F73]">
-                                        {friendly(t.category)}
-                                      </span>
-                                    </td>
-
-                                    <td
-                                      className={`px-3 py-3.5 font-bold ${amountColor(walletAmount)}`}
-                                    >
-                                      {signed(walletAmount, "₹")}
-                                    </td>
-
-                                    <td
-                                      className={`whitespace-nowrap px-3 py-3.5 font-bold ${amountColor(netPayableAmount ?? 0)}`}
-                                    >
-                                      {netPayableAmount !== null
-                                        ? signed(
-                                          netPayableAmount,
-                                          "₹"
-                                        )
-                                        : "—"}
-                                    </td>
-
-                                    {coinValues.map((value, i) => (
-                                      <td
-                                        key={i}
-                                        className={`px-3 py-3.5 font-semibold ${amountColor(value)}`}
-                                      >
-                                        {signed(value)}
-                                      </td>
-                                    ))}
-
-                                  </tr>
-                                );
-                              }
-                            )}
-
-                          </tbody>
-
-                        </table>
-
-                      ) : (
-
-                        <table className="w-full min-w-[720px] border-collapse text-left">
-
-                          <thead>
-                            <tr className="border-b border-[#E9EDF2] bg-[#F7F9FD] text-[11px] font-bold uppercase tracking-[.03em] text-[#677992]">
-
-                              {[
-                                "Date",
-                                "Withdrawal ID",
-                                "Amount",
-                                "Net Payable",
-                                "Status",
-                                "Remark",
-                              ].map((h) => (
-                                <th
-                                  key={h}
-                                  className="px-3 py-3 first:pl-0"
-                                >
-                                  {h}
-                                </th>
-                              ))}
-
-                            </tr>
-                          </thead>
-
-                          <tbody>
-
-                            {(displayRows as WalletWithdrawal[]).map(
-                              (w) => (
-                                <tr
-                                  key={w.id}
-                                  className="border-b border-[#EFF1F4] text-[12px] text-[#475367] transition-colors hover:bg-[#F7FAFF] last:border-0"
-                                >
-
-                                  <td className="whitespace-nowrap px-3 py-4 pl-0">
-                                    {dateFmt(w.date)}
-                                  </td>
-
-                                  <td className="px-3 py-4 font-bold">
-                                    #{w.id}
-                                  </td>
-
-                                  <td className="px-3 py-4 font-bold text-[#DC4545]">
-                                    {signed(
-                                      -Math.abs(
-                                        numberOf(w.amount_inr)
-                                      ),
-                                      "₹"
-                                    )}
-                                  </td>
-
-                                  <td className="whitespace-nowrap px-3 py-4 font-bold text-[#DC4545]">
-                                    {w.net_payable_inr != null
-                                      ? `₹${fmt(w.net_payable_inr)}`
-                                      : "—"}
-                                  </td>
-
-                                  <td className="px-3 py-4">
-                                    <span
-                                      className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${String(w.status ?? "").toLowerCase() ===
-                                          "paid"
-                                          ? "bg-[#ECF8F1] text-[#238C5D]"
-                                          : "bg-[#F7F3E9] text-[#9F7A2D]"
-                                        }`}
-                                    >
-                                      {friendly(w.status)}
-                                    </span>
-                                  </td>
-
-                                  <td className="px-3 py-4">
-                                    {friendly(
-                                      w.remark || "Commission Payout"
-                                    )}
-                                  </td>
-
-                                </tr>
-                              )
-                            )}
-
-                          </tbody>
-
-                        </table>
-
-                      )}
-
-                    </div>
-
                     {/* ============================================
                         EMPTY STATE
                     ============================================ */}
@@ -1121,16 +816,17 @@ export default function WalletPage() {
                         />
 
                         <p className="text-[11px] font-semibold text-[#6E7A8C] sm:text-[12px]">
-                          {search || dateFilter !== "all"
+                          {search || asset !== "all" || dateFilter !== "all"
                             ? "No matching records"
-                            : "No records available"}
+                            : tab === "matchingBonus" ? "No matching bonus entries" : "No records available"}
                         </p>
 
-                        {(search || dateFilter !== "all") && (
+                        {(search || asset !== "all" || dateFilter !== "all") && (
                           <button
                             type="button"
                             onClick={() => {
                               setSearch("");
+                              setAsset("all");
                               setDateFilter("all");
                               setPage(1);
                             }}
@@ -1240,23 +936,16 @@ export default function WalletPage() {
 
                   </div>
 
-                  {/* =================================================
-                      API PAGINATION NOTE
-                  ================================================= */}
 
-                  {wallet?.has_more_transactions &&
-                    tab === "transactions" && (
-                      <p className="border-t border-[#F0F2F4] px-3.5 py-3 text-[10px] leading-4 text-[#8C6B34] sm:px-5">
-                        The API reports additional transactions beyond
-                        this response. Pagination here covers the
-                        currently returned records only.
-                      </p>
-                    )}
-
-                </>
-
-              )}
-
+                  {cursor != null && (
+                    <div className="border-t border-slate-100 p-3 text-center text-xs">
+                      <button type="button" className="font-bold text-blue-800 disabled:opacity-50"
+                        disabled={fetching} onClick={() => void fetchWallet(true, cursor)}>
+                        {fetching ? "Loading…" : "Load more wallet history"}
+                      </button>
+                      <p className="mt-1 text-slate-500">Search and filters cover loaded records.</p>
+                    </div>
+                  )}
             </section>
 
           </div>
