@@ -976,7 +976,7 @@ export function DashboardTrackingCenter({
                 </h3>
 
                 <p className="mt-1 text-[11px] text-[#8390a2]">
-                  Live CV Counter API result for selected
+                  Live CV Counter result for selected
                   account and sales week
                 </p>
               </div>

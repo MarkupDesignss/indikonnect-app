@@ -1093,8 +1093,7 @@ export default function OrderHistory() {
                 Order history
               </h2>
               <p className="mt-1 text-[11px] text-[#8090A7]">
-                Use the ⋮ menu on an order to return or cancel it. Open an order
-                and use the ⋮ menu on a product for tracking, invoice and
+                Open an order and use the ⋮ menu on a product for tracking, invoice and
                 review.
               </p>
             </div>

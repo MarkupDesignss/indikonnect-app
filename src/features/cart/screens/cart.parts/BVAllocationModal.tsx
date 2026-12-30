@@ -221,7 +221,8 @@ const findAllocationForExistingTc = (
 /* =========================================================
    EXISTING TC ROWS
 
-   Qualified TC-001 receives zero new CV. Otherwise its final minimum is 300.
+   TC-001 has a minimum new allocation of 300 CV.
+   It remains editable, so the user can assign more than 300.
    Its allocation is included in the order CV total and payload.
 ========================================================= */
 
@@ -244,14 +245,16 @@ const buildExistingTcRows = (
     const existingCV = toNumber(node?.cv_allocated);
     const allocationCV = toNumber(allocation?.cv);
 
-    const isQualified = node?.already_qualified === true;
-    const locked = key === "001" && isQualified;
+    // Ensure the final TC-001 CV never falls below 300.
     const minimumNewCV =
-      key === "001" && !locked
+      key === "001"
         ? Math.max(0, TC_001_MINIMUM_CV - existingCV)
         : 0;
 
-    const fallbackNewCV = locked ? 0 : Math.max(minimumNewCV, allocationCV);
+    const fallbackNewCV = Math.max(
+      minimumNewCV,
+      allocationCV
+    );
 
     return {
       key,
@@ -263,8 +266,8 @@ const buildExistingTcRows = (
       allocationKey: `ba:${baId || key}`,
       fallbackNewCV,
       minimumNewCV,
-      isQualified,
-      requiredCV: locked ? 0 :
+      isQualified: node?.already_qualified === true,
+      requiredCV:
         key === "001"
           ? Math.max(TC_001_MINIMUM_CV, toNumber(node?.needs_cv))
           : toNumber(node?.needs_cv),
@@ -276,7 +279,7 @@ const buildExistingTcRows = (
    INITIAL AMOUNTS
 
    Only TC-001, TC-002 and TC-003 participate in allocation.
-   Qualified TC-001 receives zero. The CV left after TC-001 is
+   TC-001 gets at least 300 CV. The CV left after TC-001 is
    divided equally between TC-002 and TC-003 (Distributor CV).
 ========================================================= */
 
@@ -444,11 +447,8 @@ export default function BVAllocationModal({
      CV AMOUNT HELPERS
   ======================================================= */
 
-  const tc001Row = existingTcRows.find((row) => row.key === "001");
-  const lockedKey = tc001Row?.isQualified ? tc001Row.allocationKey : null;
-
   const getAmount = (key: string, fallback: number): number =>
-    key === lockedKey ? 0 : toNumber(amounts[key] ?? fallback);
+    toNumber(amounts[key] ?? fallback);
 
   // All new CV allocations, including TC-001, consume the order CV.
   const editableAllocationRows = useMemo(
@@ -503,13 +503,14 @@ export default function BVAllocationModal({
      TC-001 VALIDATION
   ======================================================= */
 
+  const tc001Row = existingTcRows.find((row) => row.key === "001");
+
   const tc001FinalCV = tc001Row
     ? tc001Row.existingCV +
       getAmount(tc001Row.allocationKey, tc001Row.fallbackNewCV)
     : 0;
 
   const tc001MinimumSatisfied =
-    tc001Row?.isQualified === true ||
     tc001FinalCV >= TC_001_MINIMUM_CV - CV_EPSILON;
 
   /* =======================================================
@@ -534,9 +535,8 @@ export default function BVAllocationModal({
     )?.minimumCV ?? 0;
 
   const getMaximumForRow = (allocationKey: string): number => {
-    if (allocationKey === lockedKey) return 0;
     const otherTotal = editableAllocationRows.reduce((sum, row) => {
-      if (row.allocationKey === allocationKey || row.allocationKey === lockedKey) return sum;
+      if (row.allocationKey === allocationKey) return sum;
       return sum + getAmount(row.allocationKey, row.fallbackCV);
     }, 0);
 
@@ -552,7 +552,6 @@ export default function BVAllocationModal({
     allocationKey: string,
     rawValue: string
   ) => {
-    if (allocationKey === lockedKey) return;
     setAmounts((current) => {
       if (rawValue.trim() === "") {
         return {
@@ -567,7 +566,7 @@ export default function BVAllocationModal({
       const minimum = getMinimumForRow(allocationKey);
 
       const otherTotal = editableAllocationRows.reduce((sum, row) => {
-        if (row.allocationKey === allocationKey || row.allocationKey === lockedKey) return sum;
+        if (row.allocationKey === allocationKey) return sum;
         return (
           sum +
           toNumber(current[row.allocationKey] ?? row.fallbackCV)
@@ -629,7 +628,7 @@ export default function BVAllocationModal({
       }
 
       if (
-        row.key === "001" && !row.isQualified &&
+        row.key === "001" &&
         row.existingCV + cv < TC_001_MINIMUM_CV - CV_EPSILON
       ) {
         throw new Error("TC-001 must have a minimum of 300 CV.");
@@ -770,9 +769,8 @@ export default function BVAllocationModal({
                 </h2>
 
                 <p className="mt-1 max-w-[520px] text-[11px] leading-5 text-[#68756D]">
-                  {tc001Row?.isQualified
-                    ? "TC-001 is already qualified. Allocate all order CV to TC-002 and TC-003."
-                    : "TC-001 requires a final balance of at least 300 CV. Allocate the rest to TC-002 and TC-003."}
+                  Only TC-001, TC-002 and TC-003 are used. TC-001 requires
+                  at least 300 CV, and the remaining Distributor CV goes to TC-003.
                 </p>
               </div>
 
@@ -900,7 +898,6 @@ export default function BVAllocationModal({
                       const minimum = row.minimumNewCV;
                       const finalCV = row.existingCV + newCV;
                       const isTc001 = row.key === "001";
-                      const locked = row.allocationKey === lockedKey;
 
                       return (
                         <div
@@ -912,7 +909,7 @@ export default function BVAllocationModal({
                               <p className="text-[11px] font-semibold text-[#202B23]">
                                 {row.label}
                               </p>
-                              {isTc001 && !locked && (
+                              {isTc001 && (
                                 <span className="rounded-full bg-[#EAF7EF] px-1.5 py-0.5 text-[8px] font-bold text-[#16845B]">
                                   Minimum 300 CV
                                 </span>
@@ -930,7 +927,7 @@ export default function BVAllocationModal({
                               Final CV:{" "}
                               <span
                                 className={`font-semibold ${
-                                  isTc001 && !locked && finalCV < TC_001_MINIMUM_CV
+                                  isTc001 && finalCV < TC_001_MINIMUM_CV
                                     ? "text-[#B42318]"
                                     : "text-[#344054]"
                                 }`}
@@ -939,7 +936,7 @@ export default function BVAllocationModal({
                               </span>
                             </p>
 
-                            {isTc001 && !locked && (
+                            {isTc001 && (
                               <p className="mt-1 text-[9px] font-medium text-[#16845B]">
                                 Minimum required: 300 CV. You can allocate more.
                               </p>
@@ -965,7 +962,7 @@ export default function BVAllocationModal({
                                 )
                               }
                               disabled={
-                                busy || locked ||
+                                busy ||
                                 newCV <= minimum + CV_EPSILON
                               }
                               aria-label={`Decrease ${row.label} CV`}
@@ -981,10 +978,10 @@ export default function BVAllocationModal({
                               max={maximum}
                               step="0.0001"
                               value={
-                                locked ? "0" : amounts[row.allocationKey] ??
+                                amounts[row.allocationKey] ??
                                 String(row.fallbackNewCV)
                               }
-                              disabled={busy || locked}
+                              disabled={busy}
                               onChange={(
                                 event: ChangeEvent<HTMLInputElement>
                               ) =>
@@ -1007,7 +1004,7 @@ export default function BVAllocationModal({
                                 )
                               }
                               disabled={
-                                busy || locked ||
+                                busy ||
                                 newCV >= maximum - CV_EPSILON ||
                                 remainingCV <= CV_EPSILON
                               }
@@ -1059,7 +1056,7 @@ export default function BVAllocationModal({
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
                       Total allocation cannot exceed available CV ({formatCV(totalCV)} CV).
-                      Adjust TC-002 or TC-003 to balance the allocation.
+                      Adjust TC-002 or TC-003 while keeping TC-001 at its 300 CV minimum.
                     </span>
                   </div>
                 )}

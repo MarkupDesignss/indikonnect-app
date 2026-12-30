@@ -195,14 +195,14 @@ const Referral = () => {
       icon: Network,
       helper: "Placed on right leg",
     },
-    {
-      label: "Total CV",
-      value: formatNumber(totalCV),
-      color: BRASS,
-      bg: "#FBF4E8",
-      icon: Wallet,
-      helper: totalCV === null ? "Complete CV unavailable" : "Across all direct referrals",
-    },
+    // {
+    //   label: "Total CV",
+    //   value: formatNumber(totalCV),
+    //   color: BRASS,
+    //   bg: "#FBF4E8",
+    //   icon: Wallet,
+    //   helper: totalCV === null ? "Complete CV unavailable" : "Across all direct referrals",
+    // },
   ];
 
   // --------------------------------------------------
@@ -266,7 +266,7 @@ const Referral = () => {
       </header>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
         {stats.map(({ label, value, color, bg, icon: Icon, helper }) => (
           <div key={label} className={`${cardStyle} min-w-0 p-3.5 sm:p-5`}>
             <div className="flex items-start justify-between gap-2">
