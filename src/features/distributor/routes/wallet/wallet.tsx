@@ -171,8 +171,8 @@ function HistoryTable({ entries, tab }: { entries: HistoryRow[]; tab: WalletTab 
   const payout = tab === "withdrawals";
   const bonus = tab === "matchingBonus";
   const headings = payout
-    ? ["Date (IST)", "Withdrawal ID", "Wallet Debit", "Bank Status", "Remark"]
-    : ["Date (IST)", "Activity", "Wallet Change", "Est. Net",
+    ? ["Date", "Withdrawal ID", "Wallet Debit", "Remark"]
+    : ["Date", "Activity", "Wallet Change", "Est. Net",
        ...(bonus ? ["Related BA"] : ["Green", "Yellow", "Blue", "CV"])];
   return (
     <div className="overflow-x-auto">
@@ -199,8 +199,7 @@ function HistoryTable({ entries, tab }: { entries: HistoryRow[]; tab: WalletTab 
               </div>
             );
             const cells = payout
-              ? [displayDate(r.date), "#"+r.id, movement(r.cash,true),
-                <span key="status" className="rounded-md bg-slate-100 px-2 py-1">{friendly(r.status)}</span>,r.label]
+              ? [displayDate(r.date), "#"+r.id, movement(r.cash,true), r.label]
               : [displayDate(r.date), activity, movement(r.cash,true), net,
                 ...(bonus ? [r.related] : [movement(r.green),movement(r.yellow),movement(r.blue),
                   r.cv == null ? null : <span key="cv" className="whitespace-nowrap">{movement(r.cv)} {r.leg}</span>])];
@@ -375,7 +374,6 @@ export default function WalletPage() {
       if (tab === "transactions" && asset !== "all" && r[asset] == null) return false;
       return !needle || [r.id, r.date, displayDate(r.date), r.label, r.cash, r.green, r.yellow,
         r.blue, r.cv, r.leg, r.reason, r.reference, r.related, r.tax, r.net,
-        tab === "withdrawals" ? r.status : null,
         r.green != null ? "green" : "", r.yellow != null ? "yellow" : "", r.blue != null ? "blue" : ""
       ].some(v => String(v ?? "").toLowerCase().includes(needle));
     });

@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -9,7 +8,7 @@ import {
   Info,
   BarChart3,
   RefreshCw,
-  IndianRupee,
+  // IndianRupee,
   Coins,
 } from "lucide-react";
 
@@ -22,10 +21,10 @@ import { useGetMyAccountsQuery } from "@/lib/redux/api/distributor/userDashboard
 import { useLazyGetTrackingCvCounterQuery } from "@/lib/redux/api/distributor/trackingCvCounterApi";
 
 import {
-  ExtendedIgnite,
+  // ExtendedIgnite,
   SectionTitle,
   TrackAccount,
-  TrackHistory,
+  // TrackHistory,
   TrackWeek,
   formatNumber,
   trackDate,
@@ -44,11 +43,7 @@ import { TrackingSearchSelect } from "@/features/distributor/routes/dashboard/pa
 ========================================================= */
 
 function hasValue(value: unknown): boolean {
-  return (
-    value !== null &&
-    value !== undefined &&
-    String(value).trim() !== ""
-  );
+  return value !== null && value !== undefined && String(value).trim() !== "";
 }
 
 function getNumericValue(value: unknown): number {
@@ -62,7 +57,7 @@ function getNumericValue(value: unknown): number {
 
 export function DashboardTrackingCenter({
   dashboardData,
-  ignite,
+  // ignite,
 }: {
   dashboardData: unknown;
   ignite?: IgniteDashboard | null;
@@ -73,8 +68,7 @@ export function DashboardTrackingCenter({
 
   const accountsQuery = useGetMyAccountsQuery();
 
-  const [loadCv, cvRequest] =
-    useLazyGetTrackingCvCounterQuery();
+  const [loadCv, cvRequest] = useLazyGetTrackingCvCounterQuery();
 
   /* =======================================================
      STATES
@@ -82,24 +76,19 @@ export function DashboardTrackingCenter({
 
   const [accountId, setAccountId] = useState("");
 
-  const [baseAccountId, setBaseAccountId] =
-    useState("");
+  const [baseAccountId, setBaseAccountId] = useState("");
 
   const [year, setYear] = useState("");
 
   const [weekNo, setWeekNo] = useState("");
 
-  const [response, setResponse] =
-    useState<unknown>(null);
+  const [response, setResponse] = useState<unknown>(null);
 
-  const [selectedQuery, setSelectedQuery] =
-    useState("");
+  const [selectedQuery, setSelectedQuery] = useState("");
 
-  const [requestError, setRequestError] =
-    useState("");
+  const [requestError, setRequestError] = useState("");
 
-  const [hasSearched, setHasSearched] =
-    useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
 
   /* =======================================================
      ACCOUNTS DATA
@@ -121,28 +110,18 @@ export function DashboardTrackingCenter({
 
   const accounts: TrackAccount[] = trackList(rawAccounts)
     .flatMap((a) => {
-      const baId = String(
-        a.account_id ?? a.ba_id ?? ""
-      ).trim();
+      const baId = String(a.account_id ?? a.ba_id ?? "").trim();
 
       if (!baId) return [];
 
-      const baseId = String(
-        a.base_id ?? baId.replace(/-\d+$/, "")
-      ).trim();
+      const baseId = String(a.base_id ?? baId.replace(/-\d+$/, "")).trim();
 
-      const sequence = Number(
-        a.sequence ??
-          baId.match(/-(\d+)$/)?.[1] ??
-          0
-      );
+      const sequence = Number(a.sequence ?? baId.match(/-(\d+)$/)?.[1] ?? 0);
 
       const label = String(
         a.label ??
           a.display_label ??
-          (sequence > 0
-            ? `TC-${String(sequence).padStart(3, "0")}`
-            : baId)
+          (sequence > 0 ? `TC-${String(sequence).padStart(3, "0")}` : baId),
       ).trim();
 
       return [
@@ -150,34 +129,23 @@ export function DashboardTrackingCenter({
           baId,
           baseId,
           label,
-          sequence: Number.isFinite(sequence)
-            ? sequence
-            : 0,
+          sequence: Number.isFinite(sequence) ? sequence : 0,
           rank: String(a.rank_name ?? a.rank ?? "—"),
-          status: String(
-            a.status ?? a.membership_status ?? "—"
-          ),
+          status: String(a.status ?? a.membership_status ?? "—"),
         },
       ];
     })
-    .filter(
-      (a, i, arr) =>
-        arr.findIndex((b) => b.baId === a.baId) === i
-    )
+    .filter((a, i, arr) => arr.findIndex((b) => b.baId === a.baId) === i)
     .sort(
       (a, b) =>
         a.baseId.localeCompare(b.baseId) ||
         a.sequence - b.sequence ||
-        a.baId.localeCompare(b.baId)
+        a.baId.localeCompare(b.baId),
     );
 
-  const baseIds = [
-    ...new Set(accounts.map((a) => a.baseId)),
-  ];
+  const baseIds = [...new Set(accounts.map((a) => a.baseId))];
 
-  const visibleAccounts = accounts.filter(
-    (a) => a.baseId === baseAccountId
-  );
+  const visibleAccounts = accounts.filter((a) => a.baseId === baseAccountId);
 
   /* =======================================================
      SALES CALENDAR
@@ -187,22 +155,14 @@ export function DashboardTrackingCenter({
 
   const calendar = trackObj(db.sales_calendar);
 
-  const weeks: TrackWeek[] = trackList(
-    calendar.all_months
-  )
+  const weeks: TrackWeek[] = trackList(calendar.all_months)
     .flatMap((month) =>
       trackList(month.weeks).flatMap((w) => {
         const number = Number(w.week_no);
 
-        const wkYear = Number(
-          w.year ?? calendar.year
-        );
+        const wkYear = Number(w.year ?? calendar.year);
 
-        return (
-          Number.isFinite(number) &&
-          number > 0 &&
-          Number.isFinite(wkYear)
-        )
+        return Number.isFinite(number) && number > 0 && Number.isFinite(wkYear)
           ? [
               {
                 year: wkYear,
@@ -214,33 +174,21 @@ export function DashboardTrackingCenter({
               },
             ]
           : [];
-      })
+      }),
     )
     .filter(
       (w, i, arr) =>
         arr.findIndex(
-          (other) =>
-            other.year === w.year &&
-            other.weekNo === w.weekNo
-        ) === i
+          (other) => other.year === w.year && other.weekNo === w.weekNo,
+        ) === i,
     )
-    .sort(
-      (a, b) =>
-        a.year - b.year ||
-        a.weekNo - b.weekNo
-    );
+    .sort((a, b) => a.year - b.year || a.weekNo - b.weekNo);
 
-  const years = [
-    ...new Set(weeks.map((w) => w.year)),
-  ].sort((a, b) => b - a);
+  const years = [...new Set(weeks.map((w) => w.year))].sort((a, b) => b - a);
 
-  const weeksOfYear = weeks.filter(
-    (w) => String(w.year) === year
-  );
+  const weeksOfYear = weeks.filter((w) => String(w.year) === year);
 
-  const currentWeek = weeks.find(
-    (w) => w.isCurrent
-  );
+  const currentWeek = weeks.find((w) => w.isCurrent);
 
   /* =======================================================
      WEEK DROPDOWN ORDER
@@ -250,14 +198,10 @@ export function DashboardTrackingCenter({
      3. Upcoming weeks oldest to newest
   ======================================================= */
 
-  const compareWeeks = (
-    a: TrackWeek,
-    b: TrackWeek
-  ) => a.year - b.year || a.weekNo - b.weekNo;
+  const compareWeeks = (a: TrackWeek, b: TrackWeek) =>
+    a.year - b.year || a.weekNo - b.weekNo;
 
-  const orderedWeeksOfYear = [
-    ...weeksOfYear,
-  ].sort((a, b) => {
+  const orderedWeeksOfYear = [...weeksOfYear].sort((a, b) => {
     if (a.isCurrent !== b.isCurrent) {
       return a.isCurrent ? -1 : 1;
     }
@@ -266,17 +210,13 @@ export function DashboardTrackingCenter({
       return compareWeeks(b, a);
     }
 
-    const aIsPast =
-      compareWeeks(a, currentWeek) < 0;
+    const aIsPast = compareWeeks(a, currentWeek) < 0;
 
-    const bIsPast =
-      compareWeeks(b, currentWeek) < 0;
+    const bIsPast = compareWeeks(b, currentWeek) < 0;
 
-    const aIsFuture =
-      compareWeeks(a, currentWeek) > 0;
+    const aIsFuture = compareWeeks(a, currentWeek) > 0;
 
-    const bIsFuture =
-      compareWeeks(b, currentWeek) > 0;
+    const bIsFuture = compareWeeks(b, currentWeek) > 0;
 
     if (aIsPast && bIsPast) {
       return compareWeeks(b, a);
@@ -311,14 +251,8 @@ export function DashboardTrackingCenter({
       return;
     }
 
-    if (
-      !visibleAccounts.some(
-        (a) => a.baId === accountId
-      )
-    ) {
-      setAccountId(
-        visibleAccounts[0]?.baId ?? ""
-      );
+    if (!visibleAccounts.some((a) => a.baId === accountId)) {
+      setAccountId(visibleAccounts[0]?.baId ?? "");
 
       setResponse(null);
       setHasSearched(false);
@@ -331,13 +265,8 @@ export function DashboardTrackingCenter({
   ======================================================= */
 
   useEffect(() => {
-    if (
-      years.length &&
-      !years.some((y) => String(y) === year)
-    ) {
-      setYear(
-        String(currentWeek?.year ?? years[0])
-      );
+    if (years.length && !years.some((y) => String(y) === year)) {
+      setYear(String(currentWeek?.year ?? years[0]));
     }
   }, [dashboardData, year]);
 
@@ -348,15 +277,9 @@ export function DashboardTrackingCenter({
   useEffect(() => {
     if (
       weeksOfYear.length &&
-      !weeksOfYear.some(
-        (w) => String(w.weekNo) === weekNo
-      )
+      !weeksOfYear.some((w) => String(w.weekNo) === weekNo)
     ) {
-      setWeekNo(
-        String(
-          orderedWeeksOfYear[0]?.weekNo ?? ""
-        )
-      );
+      setWeekNo(String(orderedWeeksOfYear[0]?.weekNo ?? ""));
     }
   }, [year, dashboardData, weekNo]);
 
@@ -374,17 +297,12 @@ export function DashboardTrackingCenter({
      SELECTED ACCOUNT AND WEEK
   ======================================================= */
 
-  const selectedAccount = accounts.find(
-    (a) => a.baId === accountId
-  );
+  const selectedAccount = accounts.find((a) => a.baId === accountId);
 
-  const chosenWeek = weeksOfYear.find(
-    (w) => String(w.weekNo) === weekNo
-  );
+  const chosenWeek = weeksOfYear.find((w) => String(w.weekNo) === weekNo);
 
   const canSearch =
-    Boolean(selectedAccount && chosenWeek) &&
-    !cvRequest.isFetching;
+    Boolean(selectedAccount && chosenWeek) && !cvRequest.isFetching;
 
   /* =======================================================
      SHOW CV API
@@ -397,9 +315,7 @@ export function DashboardTrackingCenter({
     setHasSearched(true);
     setResponse(null);
 
-    setSelectedQuery(
-      `${selectedAccount.baId}|${year}|${weekNo}`
-    );
+    setSelectedQuery(`${selectedAccount.baId}|${year}|${weekNo}`);
 
     try {
       const result = await loadCv(
@@ -408,15 +324,12 @@ export function DashboardTrackingCenter({
           year: Number(year),
           week_no: Number(weekNo),
         },
-        false
+        false,
       ).unwrap();
 
       if (trackObj(result).success === false) {
         throw new Error(
-          String(
-            trackObj(result).message ??
-              "CV request failed"
-          )
+          String(trackObj(result).message ?? "CV request failed"),
         );
       }
 
@@ -429,8 +342,8 @@ export function DashboardTrackingCenter({
           trackObj(obj.data).message ??
             obj.message ??
             obj.error ??
-            "Unable to load CV data."
-        )
+            "Unable to load CV data.",
+        ),
       );
     }
   };
@@ -439,29 +352,18 @@ export function DashboardTrackingCenter({
      VALID RESPONSE
   ======================================================= */
 
-  const activeKey =
-    `${accountId}|${year}|${weekNo}`;
+  const activeKey = `${accountId}|${year}|${weekNo}`;
 
   const validResponse =
-    hasSearched &&
-    selectedQuery === activeKey &&
-    response !== null;
+    hasSearched && selectedQuery === activeKey && response !== null;
 
-  const cvPayload = trackObj(
-    trackObj(response).data ?? response
-  );
+  const cvPayload = trackObj(trackObj(response).data ?? response);
 
-  const cvCurrent = trackObj(
-    cvPayload.current
-  );
+  const cvCurrent = trackObj(cvPayload.current);
 
-  const weekResult = trackObj(
-    cvPayload.week_result
-  );
+  const weekResult = trackObj(cvPayload.week_result);
 
-  const weeklyCV = trackObj(
-    cvPayload.weekly_cv
-  );
+  const weeklyCV = trackObj(cvPayload.weekly_cv);
 
   const resultPresent =
     validResponse &&
@@ -476,17 +378,14 @@ export function DashboardTrackingCenter({
   ======================================================= */
 
   const currentRankName = String(
-    trackField(cvCurrent, "rank_name") ?? ""
+    trackField(cvCurrent, "rank_name") ?? "",
   ).trim();
 
   /* =======================================================
      LIFETIME STEPS
   ======================================================= */
 
-  const lifetimeSteps = trackField(
-    cvCurrent,
-    "total_steps"
-  );
+  const lifetimeSteps = trackField(cvCurrent, "total_steps");
 
   /* =======================================================
      CURRENT CV METRICS
@@ -507,34 +406,22 @@ export function DashboardTrackingCenter({
     },
     {
       label: "Floating Left CV",
-      value: trackField(
-        cvCurrent,
-        "floating_cv_left"
-      ),
+      value: trackField(cvCurrent, "floating_cv_left"),
       tone: "floating",
     },
     {
       label: "Floating Right CV",
-      value: trackField(
-        cvCurrent,
-        "floating_cv_right"
-      ),
+      value: trackField(cvCurrent, "floating_cv_right"),
       tone: "floating",
     },
     {
       label: "Total Left CV",
-      value: trackField(
-        cvCurrent,
-        "total_cv_left"
-      ),
+      value: trackField(cvCurrent, "total_cv_left"),
       tone: "total",
     },
     {
       label: "Total Right CV",
-      value: trackField(
-        cvCurrent,
-        "total_cv_right"
-      ),
+      value: trackField(cvCurrent, "total_cv_right"),
       tone: "total",
     },
   ];
@@ -545,25 +432,13 @@ export function DashboardTrackingCenter({
      All values from weekly_cv object.
   ======================================================= */
 
-  const weeklyLeftCV = trackField(
-    weeklyCV,
-    "left_cv"
-  );
+  const weeklyLeftCV = trackField(weeklyCV, "left_cv");
 
-  const weeklyRightCV = trackField(
-    weeklyCV,
-    "right_cv"
-  );
+  const weeklyRightCV = trackField(weeklyCV, "right_cv");
 
-  const weeklyTotalCV = trackField(
-    weeklyCV,
-    "total_cv"
-  );
+  const weeklyTotalCV = trackField(weeklyCV, "total_cv");
 
-  const weeklyTransactions = trackField(
-    weeklyCV,
-    "transaction_count"
-  );
+  const weeklyTransactions = trackField(weeklyCV, "transaction_count");
 
   const hasWeeklyCV = [
     weeklyLeftCV,
@@ -573,8 +448,7 @@ export function DashboardTrackingCenter({
   ].some(hasValue);
 
   const weeklyLabel = String(
-    trackField(weeklyCV, "week_label") ??
-      `${year}-W${weekNo}`
+    trackField(weeklyCV, "week_label") ?? `${year}-W${weekNo}`,
   );
 
   /* =======================================================
@@ -584,43 +458,27 @@ export function DashboardTrackingCenter({
   const extraWeekMetrics = [
     {
       label: "Paired CV",
-      value: trackField(
-        weekResult,
-        "paired_cv",
-        "total_paired_cv"
-      ),
+      value: trackField(weekResult, "paired_cv", "total_paired_cv"),
     },
     {
       label: "Pairing commission",
       value: trackField(
         weekResult,
         "pairing_commission",
-        "pairing_commission_usd"
+        "pairing_commission_usd",
       ),
     },
     {
       label: "Green Coins",
-      value: trackField(
-        weekResult,
-        "green_coins",
-        "green_coin"
-      ),
+      value: trackField(weekResult, "green_coins", "green_coin"),
     },
     {
       label: "Yellow Coins",
-      value: trackField(
-        weekResult,
-        "yellow_coins",
-        "yellow_coin"
-      ),
+      value: trackField(weekResult, "yellow_coins", "yellow_coin"),
     },
     {
       label: "Blue Coins",
-      value: trackField(
-        weekResult,
-        "blue_coins",
-        "blue_coin"
-      ),
+      value: trackField(weekResult, "blue_coins", "blue_coin"),
     },
   ];
 
@@ -628,111 +486,111 @@ export function DashboardTrackingCenter({
      COMMISSION HISTORY BREAKDOWN
   ======================================================= */
 
-  const history = (
-    (ignite as ExtendedIgnite | null | undefined)
-      ?.commissions_history ?? []
-  ) as TrackHistory[];
+  // const history = (
+  // (ignite as ExtendedIgnite | null | undefined)
+  // ?.commissions_history ?? []
+  // ) as TrackHistory[];
 
-  const apiBreakdown = (
-    ignite as ExtendedIgnite | null | undefined
-  )?.commission_breakdown;
+  // const apiBreakdown = (
+  // ignite as ExtendedIgnite | null | undefined
+  // )?.commission_breakdown;
 
-  const toCount = (
-    value: number | string | null | undefined
-  ): number => {
-    const n = Number(value);
+  // const toCount = (
+  // value: number | string | null | undefined
+  // ): number => {
+  // const n = Number(value);
 
-    return Number.isFinite(n) && n > 0
-      ? Math.floor(n)
-      : 0;
-  };
+  // return Number.isFinite(n) && n > 0
+  // ? Math.floor(n)
+  // : 0;
+  // };
 
-  const countByPointType = (
-    pointType: string
-  ) =>
-    history.filter(
-      (h) =>
-        String(
-          (h as any)?.point_type ?? ""
-        ).toLowerCase() === pointType
-    ).length;
+  // const countByPointType = (
+  // pointType: string
+  // ) =>
+  // history.filter(
+  // (h) =>
+  // String(
+  // (h as any)?.point_type ?? ""
+  // ).toLowerCase() === pointType
+  // ).length;
 
-  const cashCount = apiBreakdown
-    ? toCount(apiBreakdown.cash_count)
-    : countByPointType("cash_bal");
+  // const cashCount = apiBreakdown
+  // ? toCount(apiBreakdown.cash_count)
+  // : countByPointType("cash_bal");
 
-  const yellowCount = apiBreakdown
-    ? toCount(apiBreakdown.yellow_count)
-    : countByPointType("yellow_bal");
+  // const yellowCount = apiBreakdown
+  // ? toCount(apiBreakdown.yellow_count)
+  // : countByPointType("yellow_bal");
 
-  const greenCount = apiBreakdown
-    ? toCount(apiBreakdown.green_count)
-    : countByPointType("green_bal");
+  // const greenCount = apiBreakdown
+  // ? toCount(apiBreakdown.green_count)
+  // : countByPointType("green_bal");
 
-  const blueCount = apiBreakdown
-    ? toCount(apiBreakdown.blue_count)
-    : countByPointType("blue_bal");
+  // const blueCount = apiBreakdown
+  // ? toCount(apiBreakdown.blue_count)
+  // : countByPointType("blue_bal");
 
-  const breakdownGroups = [
-    {
-      category: "cash",
-      label: "Cash wallet",
-      color: "#5275b5",
-      count: cashCount,
-    },
-    {
-      category: "yellow",
-      label: "Yellow coins",
-      color: "#e5b04c",
-      count: yellowCount,
-    },
-    {
-      category: "green",
-      label: "Green coins",
-      color: "#4cae8a",
-      count: greenCount,
-    },
-    {
-      category: "blue",
-      label: "Blue coins",
-      color: "#91b4ea",
-      count: blueCount,
-    },
-  ];
+  // const breakdownGroups = [
+  // {
+  // category: "cash",
+  // label: "Cash wallet",
+  // color: "#5275b5",
+  // count: cashCount,
+  // },
+  // {
+  // category: "yellow",
+  // label: "Yellow coins",
+  // color: "#e5b04c",
+  // count: yellowCount,
+  // },
+  // {
+  // category: "green",
+  // label: "Green coins",
+  // color: "#4cae8a",
+  // count: greenCount,
+  // },
+  // {
+  // category: "blue",
+  // label: "Blue coins",
+  // color: "#91b4ea",
+  // count: blueCount,
+  // },
+  // ];
 
-  const otherBreakdownCount = apiBreakdown
-    ? toCount(apiBreakdown.other_count)
-    : 0;
+  // const otherBreakdownCount = apiBreakdown
+  // ? toCount(apiBreakdown.other_count)
+  // : 0;
 
-  const allGroups = otherBreakdownCount
-    ? [
-        ...breakdownGroups,
-        {
-          category: "other",
-          label: "Other",
-          color: "#9ca3af",
-          count: otherBreakdownCount,
-        },
-      ]
-    : breakdownGroups;
+  // const allGroups = otherBreakdownCount
+  // ? [
+  // ...breakdownGroups,
+  // {
+  // category: "other",
+  // label: "Other",
+  // color: "#9ca3af",
+  // count: otherBreakdownCount,
+  // },
+  // ]
+  // : breakdownGroups;
 
-  const sumCount = allGroups.reduce(
-    (n, g) => n + g.count,
-    0
-  );
+  // const sumCount = allGroups.reduce(
+  // (n, g) => n + g.count,
+  // 0
+  // );
 
-  let donutOffset = 0;
+  // let donutOffset = 0;
 
-  const donutStops = allGroups
-    .filter((g) => g.count > 0)
-    .map((g) => {
-      const from = donutOffset;
+  // const donutStops = allGroups
+  // .filter((g) => g.count > 0)
+  // .map((g) => {
+  // const from = donutOffset;
 
-      donutOffset +=
-        (100 * g.count) / Math.max(1, sumCount);
+  // donutOffset +=
+  // (100 * g.count) / Math.max(1, sumCount);
 
-      return `${g.color} ${from}% ${donutOffset}%`;
-    });
+  // return `${g.color} ${from}% ${donutOffset}%`;
+  // });
 
   /* =======================================================
      PANEL STYLES
@@ -755,13 +613,11 @@ export function DashboardTrackingCenter({
 
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2.5">
         <div>
-          <SectionTitle large>
-            Tracking Center
-          </SectionTitle>
+          <SectionTitle large>Tracking Center</SectionTitle>
 
           <p className="ml-11 mt-1 text-[11px] text-[#8893a5]">
-            Choose your TC account and sales week below,
-            then click Show CV to view its performance.
+            Choose your TC account and sales week below, then click Show CV to
+            view its performance.
           </p>
         </div>
 
@@ -775,11 +631,7 @@ export function DashboardTrackingCenter({
         >
           <RefreshCw
             size={14}
-            className={
-              accountsQuery.isFetching
-                ? "animate-spin"
-                : ""
-            }
+            className={accountsQuery.isFetching ? "animate-spin" : ""}
           />
           Refresh accounts
         </button>
@@ -789,7 +641,6 @@ export function DashboardTrackingCenter({
 
       <div className={panel}>
         <div className="grid grid-cols-1 items-start gap-2.5 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)_minmax(110px,.5fr)_auto]">
-
           {/* BASE BA ID */}
 
           <div className="min-w-0">
@@ -805,9 +656,7 @@ export function DashboardTrackingCenter({
                 setBaseAccountId(nextBaseId);
 
                 setAccountId(
-                  accounts.find(
-                    (a) => a.baseId === nextBaseId
-                  )?.baId ?? ""
+                  accounts.find((a) => a.baseId === nextBaseId)?.baId ?? "",
                 );
 
                 onChange();
@@ -829,9 +678,7 @@ export function DashboardTrackingCenter({
                 detail: `${a.baId} · ${a.rank} · ${a.status}`,
               }))}
               value={
-                visibleAccounts.some(
-                  (a) => a.baId === accountId
-                )
+                visibleAccounts.some((a) => a.baId === accountId)
                   ? accountId
                   : ""
               }
@@ -846,8 +693,7 @@ export function DashboardTrackingCenter({
 
             {selectedAccount && (
               <span className="mt-1 block text-[10px] text-[#8893a5]">
-                {selectedAccount.baId} ·{" "}
-                {selectedAccount.rank} ·{" "}
+                {selectedAccount.baId} · {selectedAccount.rank} ·{" "}
                 {selectedAccount.status}
               </span>
             )}
@@ -864,7 +710,7 @@ export function DashboardTrackingCenter({
               options={orderedWeeksOfYear.map((w) => ({
                 value: String(w.weekNo),
                 label: `Week ${w.weekNo} (${trackDate(
-                  w.start
+                  w.start,
                 )} – ${trackDate(w.end)} ${w.year})${
                   w.isCurrent ? " · Current" : ""
                 }`,
@@ -921,26 +767,18 @@ export function DashboardTrackingCenter({
               className="inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-[#171717] px-3 text-[12px] font-bold text-white disabled:cursor-not-allowed disabled:bg-[#d0d5dd]"
             >
               {cvRequest.isFetching ? (
-                <Loader2
-                  size={15}
-                  className="animate-spin"
-                />
+                <Loader2 size={15} className="animate-spin" />
               ) : (
                 <Search size={15} />
               )}
-
               Show CV
             </button>
           </div>
         </div>
 
         {accountsQuery.isError && (
-          <p
-            role="alert"
-            className="mt-2 text-[11px] text-[#b42318]"
-          >
-            Unable to load My Accounts. Check your
-            session or account API.
+          <p role="alert" className="mt-2 text-[11px] text-[#b42318]">
+            Unable to load My Accounts. Check your session or account API.
           </p>
         )}
 
@@ -957,9 +795,7 @@ export function DashboardTrackingCenter({
       {/* CV OVERVIEW AND COMMISSION HISTORY */}
 
       <div className="mt-2 grid min-w-0 grid-cols-1 items-start gap-2.5">
-
         <div className="min-w-0 space-y-3">
-
           {/* =================================================
               CV OVERVIEW
           ================================================= */}
@@ -969,29 +805,20 @@ export function DashboardTrackingCenter({
               <div>
                 <h3 className="text-[15px] font-bold text-[#263449]">
                   {validResponse
-                    ? String(
-                        cvPayload.ba_id ?? accountId
-                      )
+                    ? String(cvPayload.ba_id ?? accountId)
                     : "CV Overview"}
                 </h3>
 
                 <p className="mt-1 text-[11px] text-[#8390a2]">
-                  Live CV Counter result for selected
-                  account and sales week
+                  Live CV Counter result for selected account and sales week
                 </p>
               </div>
 
               {validResponse && (
                 <div className="flex items-center gap-2">
                   <span className="rounded-lg bg-[#f4f6fa] px-2 py-1 text-[10px] font-bold text-[#61718a]">
-                    Week{" "}
-                    {trackFmt(
-                      trackObj(cvPayload.week).week_no
-                    )}{" "}
-                    ·{" "}
-                    {trackFmt(
-                      trackObj(cvPayload.week).year
-                    )}
+                    Week {trackFmt(trackObj(cvPayload.week).week_no)} ·{" "}
+                    {trackFmt(trackObj(cvPayload.week).year)}
                   </span>
 
                   <span
@@ -1001,9 +828,7 @@ export function DashboardTrackingCenter({
                         : "bg-[#fff7e9] text-[#9a6b25]"
                     }`}
                   >
-                    {settled
-                      ? "Settled"
-                      : "Not settled"}
+                    {settled ? "Settled" : "Not settled"}
                   </span>
                 </div>
               )}
@@ -1016,15 +841,11 @@ export function DashboardTrackingCenter({
                 ================================================= */}
 
                 <div className="mt-3 grid min-w-0 gap-2.5 sm:grid-cols-2">
-
                   {/* CURRENT RANK */}
 
                   <div className="flex min-w-0 items-center gap-2.5 rounded-2xl border border-[#DCE7FA] bg-[#F2F6FF] p-3 sm:gap-3 sm:p-3.5">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-[#E1EBFF] text-[#3966B0]">
-                      <Trophy
-                        size={23}
-                        strokeWidth={1.9}
-                      />
+                      <Trophy size={23} strokeWidth={1.9} />
                     </span>
 
                     <div className="min-w-0 flex-1">
@@ -1058,10 +879,7 @@ export function DashboardTrackingCenter({
                     </div>
 
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-[#EAF0F9] text-[#58749C]">
-                      <TrendingUp
-                        size={21}
-                        strokeWidth={1.9}
-                      />
+                      <TrendingUp size={21} strokeWidth={1.9} />
                     </span>
                   </div>
                 </div>
@@ -1073,13 +891,9 @@ export function DashboardTrackingCenter({
                 ================================================= */}
 
                 <div className="mt-3 rounded-[15px] border border-[#DDE8F8] bg-[#F7FAFF] p-3 sm:p-3.5">
-
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Coins
-                        size={17}
-                        className="text-[#3768B8]"
-                      />
+                      <Coins size={17} className="text-[#3768B8]" />
 
                       <h4 className="text-[12px] font-extrabold text-[#304A70]">
                         Weekly CV Overview
@@ -1093,7 +907,6 @@ export function DashboardTrackingCenter({
 
                   {hasWeeklyCV ? (
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-
                       {/* WEEKLY LEFT CV */}
 
                       <div className="min-w-0 rounded-xl border border-[#DBEDE3] bg-white p-3">
@@ -1145,19 +958,14 @@ export function DashboardTrackingCenter({
 
                         <p className="dashboard-number mt-2 break-words text-[19px] font-extrabold text-[#99712B]">
                           {hasValue(weeklyTransactions)
-                            ? formatNumber(
-                                getNumericValue(
-                                  weeklyTransactions
-                                )
-                              )
+                            ? formatNumber(getNumericValue(weeklyTransactions))
                             : "N/A"}
                         </p>
                       </div>
                     </div>
                   ) : (
                     <p className="rounded-xl border border-dashed border-[#D9E2F0] bg-white px-3 py-5 text-center text-[11px] font-semibold text-[#8794A7]">
-                      Weekly CV data is not available
-                      for this selected week.
+                      Weekly CV data is not available for this selected week.
                     </p>
                   )}
                 </div>
@@ -1169,13 +977,10 @@ export function DashboardTrackingCenter({
                 ================================================= */}
 
                 <div className="mt-3 grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5">
-
                   {currentMetrics.map((m) => {
-                    const isFloating =
-                      m.tone === "floating";
+                    const isFloating = m.tone === "floating";
 
-                    const isTotal =
-                      m.tone === "total";
+                    const isTotal = m.tone === "total";
 
                     return (
                       <div
@@ -1248,15 +1053,11 @@ export function DashboardTrackingCenter({
                   </div>
                 ) : (
                   <div className="mt-3 flex items-start gap-2.5 rounded-[13px] border border-[#F2E4CC] bg-[#FFFBF4] px-3.5 py-3 text-[11px] leading-5 text-[#906B35]">
-                    <Info
-                      size={16}
-                      className="mt-0.5 shrink-0"
-                    />
+                    <Info size={16} className="mt-0.5 shrink-0" />
 
                     <p>
-                      Weekly settlement is not available
-                      yet. Current CV and floating CV are
-                      shown above. No commission is assumed.
+                      Weekly settlement is not available yet. Current CV and
+                      floating CV are shown above. No commission is assumed.
                     </p>
                   </div>
                 )}
@@ -1264,15 +1065,9 @@ export function DashboardTrackingCenter({
             ) : (
               <div className="flex min-h-[48px] flex-wrap items-center justify-center gap-2 text-center">
                 {cvRequest.isFetching ? (
-                  <Loader2
-                    size={23}
-                    className="animate-spin text-[#3966B0]"
-                  />
+                  <Loader2 size={23} className="animate-spin text-[#3966B0]" />
                 ) : (
-                  <BarChart3
-                    size={23}
-                    className="text-[#a6b1c0]"
-                  />
+                  <BarChart3 size={23} className="text-[#a6b1c0]" />
                 )}
 
                 <p className="text-[12px] font-semibold text-[#66758b]">
@@ -1285,10 +1080,7 @@ export function DashboardTrackingCenter({
           </div>
         </div>
 
-        {/* =================================================
-            COMMISSION HISTORY BREAKDOWN
-        ================================================= */}
-
+        {/* COMMISSION HISTORY BREAKDOWN - commented out
         <div className={panel}>
           <div className="flex items-center gap-2">
             <IndianRupee
@@ -1307,7 +1099,6 @@ export function DashboardTrackingCenter({
 
           <div className="mt-3 flex min-w-0 flex-wrap items-center gap-x-5 gap-y-3">
 
-            {/* DONUT CHART */}
 
             <div className="flex grow-0 basis-full justify-center sm:basis-auto">
               <div
@@ -1336,7 +1127,6 @@ export function DashboardTrackingCenter({
               </div>
             </div>
 
-            {/* CATEGORY COUNTS */}
 
             <div
               className="grid min-w-0 flex-[1_1_240px] gap-2.5"
@@ -1372,6 +1162,7 @@ export function DashboardTrackingCenter({
             </div>
           </div>
         </div>
+        */}
       </div>
     </section>
   );
