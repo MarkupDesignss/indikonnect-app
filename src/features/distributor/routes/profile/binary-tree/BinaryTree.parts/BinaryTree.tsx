@@ -1711,7 +1711,7 @@ export const BinaryTree = () => {
           <div className="flex flex-wrap items-center justify-between gap-2 border-x border-[#DCE6F2] bg-[#EDF5FF] px-4 py-3 text-[12px] sm:px-5">
             <span className="text-[#64748b]">
               Open a member to view their branch, or use Load more on
-              expandable nodes. External members remain connected with hidden identities.
+              expandable nodes.
             </span>
             <span className="font-semibold text-[#244269]">
               {nodesById.size} loaded nodes · {pendingTargets.length} expandable
