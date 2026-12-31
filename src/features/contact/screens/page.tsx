@@ -578,6 +578,7 @@ export default function ContactPage() {
       callBlock: callUs && {
         ...callUs,
         short_description: CALL_US_NUMBER,
+        description: null,
       },
 
       getInTouchBlock: findBlock("Get in touch"),
