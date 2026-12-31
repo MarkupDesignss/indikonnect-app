@@ -20,7 +20,6 @@ import { useGetFAQsQuery } from "@/lib/redux/api/faqApi";
 import { useGetFooterQuery } from "@/lib/redux/api/Home/contentApi";
 import { useGetContactContentQuery } from "@/lib/redux/api/ContactApi";
 
-
 type ContactContentBlock = {
   id: number;
   heading: string;
@@ -57,6 +56,7 @@ type ContactTileProps = {
   href: string;
 };
 
+const CALL_US_NUMBER = "1800-203-1074";
 
 const visible = {
   hidden: {
@@ -549,7 +549,6 @@ export default function ContactPage() {
 
   const { data: footerResponse } = useGetFooterQuery({});
 
-
   const {
     emailBlock,
 
@@ -571,10 +570,15 @@ export default function ContactPage() {
           block.heading?.trim().toLowerCase() === heading.toLowerCase(),
       );
 
+    const callUs = findBlock("Call us");
+
     return {
       emailBlock: findBlock("Email us"),
 
-      callBlock: findBlock("Call us"),
+      callBlock: callUs && {
+        ...callUs,
+        short_description: CALL_US_NUMBER,
+      },
 
       getInTouchBlock: findBlock("Get in touch"),
     };
